@@ -1,7 +1,8 @@
 """Build the bed-cut body, apply the requested cleanup, then add TS labels.
 
-The existing threshold, posterior cut, and largest-island steps are followed by
-opening, closing, Gaussian smoothing, hollowing, and internal-tissue extraction.
+The pipeline creates the outer body, extracts internal tissues, creates a Bone
+segment from the active volume-rendering opacity curve, closes small holes in Bone,
+and fills the remaining solid body envelope with a Fat segment.
 """
 
 import slicer
@@ -18,6 +19,9 @@ OPENING_MM = 3.0                # Morphology-kernel diameter.
 CLOSING_MM = 5.0                # Morphology-kernel diameter.
 GAUSSIAN_SIGMA_MM = 3.0         # Gaussian standard deviation.
 HOLLOW_THICKNESS_MM = 3.0       # Hollow Body itself to this inward wall thickness.
+BONE_MIN_HU = 150.0             # Lower bound for bone-like CT values.
+BONE_MIN_RENDER_OPACITY = 0.25  # Minimum opacity in the active rendering transfer function.
+BONE_HOLE_CLOSING_MM = 10.0     # Morphological closing applied to Bone at the end.
 # ---------------------------------------------------------------------------
 
 SEGMENTATION_NAME = "SolidBody"
@@ -29,16 +33,26 @@ if slicer.util.confirmYesNoDisplay(
         "Run the complete SolidBody pipeline now?\n\n"
         "This will rebuild the outer Body segmentation, cut the posterior bed, and apply "
         "Opening, Closing, Gaussian smoothing, Hollow, and Keep Largest Island. "
-        "You will be asked separately before internal-tissue segmentation.",
-        "Confirm SolidBody processing"):
+        "You will be asked separately before internal-tissue, Bone, and Fat extraction.",
+        "Start Segmentation Pipeline?"):
     progressDialog = qt.QProgressDialog(
-        "Running the anatomy extraction pipeline.\nPlease wait; keep Slicer open and do not interact with the scene until processing is complete.",
+        "Running the segmentation pipeline.\n"
+        "Internal-tissue extraction and body filling may take several minutes. Please be patient and do not interact with Slicer until the completion message appears.",
         "", 0, 0, slicer.util.mainWindow()
     )
-    progressDialog.setWindowTitle("Anatomy Extraction in Progress")
+    progressDialog.setWindowTitle("Segmentation Pipeline Running...")
     progressDialog.setCancelButton(None)
     progressDialog.setMinimumDuration(0)
     progressDialog.setAutoClose(False)
+    progressLabel = qt.QLabel(
+        "Running the segmentation pipeline.\n"
+        "Internal-tissue extraction and body filling may take several minutes. Please be patient and do not interact with Slicer until the completion message appears."
+    )
+    progressLabel.setWordWrap(True)
+    progressLabel.setAlignment(qt.Qt.AlignCenter)
+    progressLabel.setMinimumHeight(72)
+    progressDialog.setLabel(progressLabel)
+    progressDialog.setFixedSize(520, 165)
     progressDialog.setWindowModality(qt.Qt.ApplicationModal)
     progressDialog.show()
     slicer.app.processEvents()
@@ -46,8 +60,8 @@ if slicer.util.confirmYesNoDisplay(
     def updateProgress(message=None):
         # Keep the loading message simple and consistent; do not expose model/task names.
         progressDialog.setLabelText(
-            "Running the anatomy extraction pipeline.\n"
-            "Please wait; keep Slicer open and do not interact with the scene until processing is complete."
+            "Running the segmentation pipeline.\n"
+            "Internal-tissue extraction and body filling may take several minutes. Please be patient and do not interact with Slicer until the completion message appears."
         )
         slicer.app.processEvents()
 
@@ -186,6 +200,18 @@ if slicer.util.confirmYesNoDisplay(
             "GaussianStandardDeviationMm": GAUSSIAN_SIGMA_MM,
         })
 
+        # Preserve a solid filled body envelope before the visible Body segment is hollowed.
+        solid_body_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+            segmentation, body_id, volume
+        ).astype(bool)
+        solid_labels, solid_island_count = ndi.label(solid_body_mask)
+        if solid_island_count > 0:
+            solid_sizes = np.bincount(solid_labels.ravel())
+            solid_sizes[0] = 0
+            solid_body_mask = solid_labels == int(np.argmax(solid_sizes))
+        del solid_labels
+        solid_body_mask = ndi.binary_fill_holes(solid_body_mask)
+
         # 4. Hollow: same as the attached UI reference (inside surface, 3 mm).
         apply_segment_editor_effect("Hollow", {
             "ShellMode": "INSIDE_SURFACE",
@@ -253,8 +279,8 @@ if slicer.util.confirmYesNoDisplay(
         print("After optional edits, run: keepLargestIsland()")
 
 
-        # Run internal-tissue extraction after Hollow, then group its labels into
-        # the requested classes. Bone labels are intentionally discarded.
+        # Run internal-tissue extraction after Hollow, group the requested classes,
+        # then derive Bone from the active volume-rendering opacity curve.
         TS_QUALITY = "normal"       # Use "fast" to reduce runtime, with reduced accuracy.
         TS_CPU_ONLY = False         # False uses the GPU when available.
         TS_GROUP_NAMES = ["Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle", "Liver", "Heart", "OtherOrg"]
@@ -362,6 +388,71 @@ if slicer.util.confirmYesNoDisplay(
             return segment_id
 
 
+        def _add_bone_from_volume_rendering():
+            """Create Bone from the selected CT's active, shifted opacity transfer curve."""
+            updateProgress()
+            vr_logic = slicer.modules.volumerendering.logic()
+            vr_display = vr_logic.GetFirstVolumeRenderingDisplayNode(volume)
+            if vr_display is None:
+                raise RuntimeError(
+                    "No Volume Rendering settings were found for the CT. Apply the desired preset and Shift, then rerun."
+                )
+            property_node = vr_display.GetVolumePropertyNode()
+            if property_node is None:
+                raise RuntimeError("The CT Volume Rendering node has no transfer-function property.")
+            opacity_function = property_node.GetScalarOpacity()
+            if opacity_function is None or opacity_function.GetSize() < 2:
+                raise RuntimeError("The CT Volume Rendering opacity curve is empty.")
+
+            control_points = []
+            for point_index in range(opacity_function.GetSize()):
+                point = [0.0, 0.0, 0.0, 0.0]
+                opacity_function.GetNodeValue(point_index, point)
+                control_points.append((point[0], point[1]))
+            control_points.sort(key=lambda point: point[0])
+            transfer_hu = np.asarray([point[0] for point in control_points], dtype=np.float32)
+            transfer_opacity = np.asarray([point[1] for point in control_points], dtype=np.float32)
+
+            candidates = np.zeros(ct.shape, dtype=bool)
+            for slice_index in range(ct.shape[0]):
+                hu_slice = ct[slice_index].astype(np.float32, copy=False)
+                opacity_slice = np.interp(hu_slice, transfer_hu, transfer_opacity)
+                candidates[slice_index] = (
+                    (hu_slice >= BONE_MIN_HU)
+                    & (opacity_slice >= BONE_MIN_RENDER_OPACITY)
+                )
+            # Exclude voxels already identified by the posterior bed/support cut.
+            if removed_mask.shape == candidates.shape:
+                candidates &= ~removed_mask
+            if not np.any(candidates):
+                raise RuntimeError(
+                    "No Bone candidates remain. Adjust BONE_MIN_HU or BONE_MIN_RENDER_OPACITY."
+                )
+
+            island_labels, island_count = ndi.label(candidates)
+            island_sizes = np.bincount(island_labels.ravel())
+            island_sizes[0] = 0
+            largest_island = int(np.argmax(island_sizes))
+            bone_mask = island_labels == largest_island
+
+            segmentation_object = segmentation.GetSegmentation()
+            existing_bone_id = segmentation_object.GetSegmentIdBySegmentName("Bone")
+            if existing_bone_id:
+                segmentation_object.RemoveSegment(existing_bone_id)
+            bone_id = segmentation_object.AddEmptySegment(
+                "Bone", "Bone", (0.95, 0.82, 0.35)
+            )
+            slicer.util.updateSegmentBinaryLabelmapFromArray(
+                bone_mask.astype(np.uint8), segmentation, bone_id, volume
+            )
+            segmentation.GetDisplayNode().SetSegmentVisibility(bone_id, True)
+            print(
+                "Bone created from the active rendering curve; %d islands found and the largest retained."
+                % island_count
+            )
+            return bone_id
+
+
         extraction_state = {"failed": False, "skipped": False}
 
         def add_totalsegmentator_labels():
@@ -401,27 +492,68 @@ if slicer.util.confirmYesNoDisplay(
                 finally:
                     slicer.mrmlScene.RemoveNode(total_segmentation)
 
+                bone_id = _add_bone_from_volume_rendering()
+                slicer.util.selectModule("SegmentEditor")
+                editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
+                editor.setSegmentationNode(segmentation)
+                editor.setSourceVolumeNode(volume)
+                editor.setCurrentSegmentID(bone_id)
+                apply_segment_editor_effect("Smoothing", {
+                    "SmoothingMethod": "MORPHOLOGICAL_CLOSING",
+                    "KernelSizeMm": BONE_HOLE_CLOSING_MM,
+                })
+                apply_segment_editor_effect("Islands", {
+                    "Operation": "KEEP_LARGEST_ISLAND",
+                })
+                editor.setActiveEffectByName(None)
+
+                # Fill every unassigned voxel inside the pre-Hollow solid body envelope.
+                updateProgress()
+                segmentation_object = segmentation.GetSegmentation()
+                previous_fat_id = segmentation_object.GetSegmentIdBySegmentName("Fat")
+                if previous_fat_id:
+                    segmentation_object.RemoveSegment(previous_fat_id)
+                occupied = np.zeros(ct.shape, dtype=bool)
+                for segment_index in range(segmentation_object.GetNumberOfSegments()):
+                    source_id = segmentation_object.GetNthSegmentID(segment_index)
+                    occupied |= slicer.util.arrayFromSegmentBinaryLabelmap(
+                        segmentation, source_id, volume
+                    ).astype(bool)
+                fat_mask = solid_body_mask & ~occupied
+                if not np.any(fat_mask):
+                    raise RuntimeError(
+                        "No unassigned voxels remain inside the solid body envelope for the Fat segment."
+                    )
+                fat_id = segmentation_object.AddEmptySegment(
+                    "Fat", "Fat", (0.92, 0.72, 0.48)
+                )
+                slicer.util.updateSegmentBinaryLabelmapFromArray(
+                    fat_mask.astype(np.uint8), segmentation, fat_id, volume
+                )
+                segmentation.GetDisplayNode().SetSegmentVisibility(fat_id, True)
+                print("Fat filled all remaining unassigned voxels inside the solid body envelope.")
+
                 segmentation.CreateClosedSurfaceRepresentation()
                 slicer.util.selectModule("SegmentEditor")
                 editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
                 editor.setSegmentationNode(segmentation)
                 editor.setSourceVolumeNode(volume)
                 editor.setActiveEffectByName(None)
-                print("Internal-tissue extraction complete. Classes: Brain, Spinal cord, Lungs, Thyroid gland, Deep back muscle, Liver, Heart, and OtherOrg.")
-                print("All non-bone labels not assigned to a named class were grouped into OtherOrg. Bone labels were discarded.")
+                print("Internal tissues, Bone, and Fat extraction complete. Classes: Brain, Spinal cord, Lungs, Thyroid gland, Deep back muscle, Liver, Heart, OtherOrg, Bone, and Fat.")
+                print("Unassigned non-bone labels were grouped into OtherOrg; Bone was built from the CT rendering opacity curve.")
                 print("The left/right autochthon labels were combined into Deep back muscle.")
             except Exception as extraction_error:
-                message = "The outer body is complete, but internal-tissue extraction did not finish: %s" % extraction_error
+                message = "The outer body is complete, but the internal-tissue/Bone/Fat steps did not finish: %s" % extraction_error
                 print(message)
                 extraction_state["failed"] = True
                 slicer.util.errorDisplay(message)
 
         updateProgress("Outer body and Hollow are complete. Waiting for your choice...")
         proceed_with_internal_extraction = slicer.util.confirmYesNoDisplay(
-                "Outer body (skin) segmentation is complete.\n\n"
-                "Would you like to continue with internal-tissue extraction and create the requested classes? "
-                "This may take several minutes.",
-                "Continue Anatomy Extraction?")
+                "The outer-body (skin) segmentation is complete.\n\n"
+                "Would you like to continue with internal-tissue and Bone extraction, then fill the remaining body volume as Fat? "
+                "This next stage may take several minutes. Please wait for the completion message before interacting with Slicer.",
+                "Outer Body Complete")
         if proceed_with_internal_extraction:
             add_totalsegmentator_labels()
         else:
@@ -444,11 +576,11 @@ if slicer.util.confirmYesNoDisplay(
             progressDialog.close()
             slicer.app.processEvents()
             completion_message = (
-                "Outer body pipeline is complete. Internal-tissue extraction was skipped."
+                "The outer-body segmentation is complete. Internal tissues, Bone, and Fat were skipped."
                 if extraction_state["skipped"]
-                else "Pipeline complete. The segmentation is ready in the Segmentations module."
+                else "Bone, Fat, and all requested tissue classes are complete. Thank you."
             )
-            slicer.util.infoDisplay(completion_message, "Pipeline Complete")
+            slicer.util.infoDisplay(completion_message, "Segmentation Pipeline Complete")
 
     finally:
         progressDialog.close()
