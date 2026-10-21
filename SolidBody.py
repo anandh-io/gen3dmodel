@@ -1,310 +1,220 @@
-"""Fresh-scene head/neck body mask plus a visible excluded-material segment.
+"""Threshold the CT, make an adjustable posterior bed cut, and keep the body.
 
-Load the new CT, set it as the Red slice background, and run this script.
-TotalSegmentator's body task is run automatically. The main Body combines its
-body_trunc and Extremity outputs, then restores small nearby thresholded
-components (for example, nose and ears) omitted by the model. A second segment,
-Removed_bed, shows posterior thresholded objects and body voxels
-trimmed next to it. Other excluded thresholded material is kept separately
-and hidden by default. A second, range-limited back-contour cut targets mask
-extensions only on slices that contact a detected posterior bed candidate.
-A final cleanup protects details in the upper 180 mm of the head.
-
-This excluded segment is a visual audit aid; it can also contain arms or other
-non-trunk objects, so inspect it before treating it as bed.
+No AI or TotalSegmentator is used. The original threshold, posterior cut, and
+first largest-island steps are followed by Open, Close, Gaussian, Hollow, and
+a final largest-island step. Hollow makes Body itself a 3-mm shell.
 """
+
 import slicer
-import numpy as np
 import vtk
+import numpy as np
 from scipy import ndimage as ndi
 
-HU_MIN = -300
-PATCH_DISTANCE_MM = 5.0       # Restore small omitted parts close to the body mask
-MAX_PATCH_VOLUME_ML = 12.0    # Ignore large objects such as the bed/support
-MIN_BED_COMPONENT_ML = 25.0   # Ignore small disconnected non-body objects
-BED_MARGIN_MM = 6.0           # Trim model voxels close to posterior bed rails
-HEAD_PRESERVE_DEPTH_MM = 180.0  # Protect upper-head details such as nose and ears
-BACK_RANGE_X_MARGIN_MM = 10.0  # Limit the second cut to the bed-contact side range
-BACK_RANGE_EDGE_PERCENTILE = 2.0
-BACK_RANGE_EXTRA_MM = 2.5
-TEMP_NAME = "SolidBody_TotSeg_temp"
-OUTPUT_NAME = "SolidBody"
+
+# -------------------------- Adjust these values ---------------------------
+HU_MIN = -240
+POSTERIOR_CUT_DEPTH_MM = 145.0  # Existing value retained; increase to cut farther toward the patient.
+OPENING_MM = 3.0                # Morphology-kernel diameter.
+CLOSING_MM = 5.0                # Morphology-kernel diameter.
+GAUSSIAN_SIGMA_MM = 3.0         # Gaussian standard deviation.
+HOLLOW_THICKNESS_MM = 3.0       # Hollow Body itself to this inward wall thickness.
+# ---------------------------------------------------------------------------
+
+SEGMENTATION_NAME = "SolidBody"
+BODY_NAME = "Body"
+REMOVED_NAME = "RemovedBed_support"
 
 
-def active_ct():
+def get_active_ct():
+    """Use the Red slice background volume, or the only loaded scalar volume."""
     try:
         node = slicer.app.layoutManager().sliceWidget("Red").sliceLogic().GetBackgroundLayer().GetVolumeNode()
         if node is not None:
             return node
     except Exception:
         pass
-    nodes = slicer.util.getNodesByClass("vtkMRMLScalarVolumeNode")
-    if len(nodes) == 1:
-        return nodes[0]
-    if len(nodes) > 1:
-        raise RuntimeError("Several volumes are loaded. Select the new CT as the Red slice background.")
-    return None
+
+    volumes = slicer.util.getNodesByClass("vtkMRMLScalarVolumeNode")
+    if len(volumes) == 1:
+        return volumes[0]
+    if not volumes:
+        raise RuntimeError("Load the CT first, then run this script.")
+    raise RuntimeError("Several volumes are loaded. Set the CT as the Red slice background and rerun.")
 
 
-def largest_component(mask):
-    labels, count = ndi.label(mask)
-    if count <= 1:
-        return mask
-    sizes = np.bincount(labels.ravel())
-    sizes[0] = 0
-    return labels == int(sizes.argmax())
+def ras_y_for_slice(matrix, k, j_indices, i_indices):
+    """Return RAS Y coordinates for selected voxels in one K slice."""
+    return (matrix.GetElement(1, 0) * i_indices
+            + matrix.GetElement(1, 1) * j_indices
+            + matrix.GetElement(1, 2) * k
+            + matrix.GetElement(1, 3))
 
 
-volume = active_ct()
-if volume is None:
-    raise RuntimeError("Load the new CT and select it as the Red slice background.")
+volume = get_active_ct()
+ct = slicer.util.arrayFromVolume(volume)
+candidate = ct > HU_MIN
+if not np.any(candidate):
+    raise RuntimeError("No voxels exceed the threshold. Check that the selected volume is the CT.")
 
-try:
-    slicer.util.selectModule("TotalSegmentator")
-    widget = slicer.modules.totalsegmentator.widgetRepresentation().self()
-except Exception as exc:
-    raise RuntimeError("TotalSegmentator is not available. Install/load its Slicer extension, then rerun.") from exc
-
-for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"):
-    if node.GetName() == TEMP_NAME:
-        slicer.mrmlScene.RemoveNode(node)
-
-temp_seg = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", TEMP_NAME)
-temp_seg.CreateDefaultDisplayNodes()
-temp_seg.SetReferenceImageGeometryParameterFromVolumeNode(volume)
-widget.ui.inputVolumeSelector.setCurrentNode(volume)
-task_index = widget.ui.taskComboBox.findData("body")
-if task_index < 0:
-    slicer.mrmlScene.RemoveNode(temp_seg)
-    raise RuntimeError("This TotalSegmentator version does not provide the CT body task.")
-widget.ui.taskComboBox.setCurrentIndex(task_index)
-widget.ui.outputSegmentationSelector.setCurrentNode(temp_seg)
-slicer.app.processEvents()
-widget.onApplyButton()
-slicer.app.processEvents()
-
-# Read the trunk and extremity outputs separately so posterior bed contact can
-# be trimmed from the extremity mask while retaining the trunk.
-segmentation = temp_seg.GetSegmentation()
-available = []
-trunk_ids = []
-extremity_ids = []
-whole_body_ids = []
-for i in range(segmentation.GetNumberOfSegments()):
-    sid = segmentation.GetNthSegmentID(i)
-    name = segmentation.GetSegment(sid).GetName()
-    available.append(name)
-    key = name.strip().lower().replace(" ", "_")
-    if key == "body_trunc":
-        trunk_ids.append(sid)
-    elif key in ("extremity", "extremities", "body_extremities"):
-        extremity_ids.append(sid)
-    elif key in ("body", "body_mask"):
-        whole_body_ids.append(sid)
-
-if not trunk_ids and not whole_body_ids:
-    slicer.mrmlScene.RemoveNode(temp_seg)
-    raise RuntimeError("No body_trunc/body segment found. Returned: " + ", ".join(available))
-
-array_shape = slicer.util.arrayFromVolume(volume).shape
-trunk = np.zeros(array_shape, dtype=bool)
-extremities = np.zeros(array_shape, dtype=bool)
-for source_id in trunk_ids:
-    part = slicer.util.arrayFromSegmentBinaryLabelmap(temp_seg, source_id, volume)
-    if part is not None:
-        trunk |= part.astype(bool)
-for source_id in extremity_ids:
-    part = slicer.util.arrayFromSegmentBinaryLabelmap(temp_seg, source_id, volume)
-    if part is not None:
-        extremities |= part.astype(bool)
-
-if not trunk_ids:
-    for source_id in whole_body_ids:
-        part = slicer.util.arrayFromSegmentBinaryLabelmap(temp_seg, source_id, volume)
-        if part is not None:
-            trunk |= part.astype(bool)
-    extremities[:] = False
-
-body = trunk | extremities
-
-if not np.any(body):
-    slicer.mrmlScene.RemoveNode(temp_seg)
-    raise RuntimeError("The TotalSegmentator body masks are empty.")
-
-# Find large posterior objects outside the model mask. There may be several
-# separate rails, so consider all qualifying connected components.
-hu = slicer.util.arrayFromVolume(volume)
-excluded = (hu > HU_MIN) & ~body
-excluded_labels, excluded_count = ndi.label(excluded)
-bed_candidate = np.zeros(body.shape, dtype=bool)
-bed_removed_from_model = np.zeros(body.shape, dtype=bool)
-near_bed = np.zeros(body.shape, dtype=bool)
-bed_spacing = volume.GetSpacing()[::-1]
-body_center_kji = ndi.center_of_mass(trunk if np.any(trunk) else body)
+# Determine the most posterior (lowest RAS Y) foreground voxel. Work one slice
+# at a time to avoid allocating a second full-volume coordinate array.
 ijk_to_ras = vtk.vtkMatrix4x4()
 volume.GetIJKToRASMatrix(ijk_to_ras)
+posterior_y_min = np.inf
+for k in range(candidate.shape[0]):
+    j_idx, i_idx = np.nonzero(candidate[k])
+    if i_idx.size:
+        y_values = ras_y_for_slice(ijk_to_ras, k, j_idx, i_idx)
+        posterior_y_min = min(posterior_y_min, float(y_values.min()))
 
-def ras_y(center_kji):
-    p = ijk_to_ras.MultiplyPoint((center_kji[2], center_kji[1], center_kji[0], 1.0))
-    return p[1]
-
-def ras_z(center_kji):
-    p = ijk_to_ras.MultiplyPoint((center_kji[2], center_kji[1], center_kji[0], 1.0))
-    return p[2]
-
-if excluded_count:
-    sizes = np.bincount(excluded_labels.ravel())
-    sizes[0] = 0
-    min_bed_voxels = int((MIN_BED_COMPONENT_ML * 1000.0) / np.prod(volume.GetSpacing()))
-    candidate_ids = np.flatnonzero(sizes >= min_bed_voxels)
-    candidate_ids = candidate_ids[candidate_ids > 0]
-    if candidate_ids.size:
-        centers = ndi.center_of_mass(excluded, excluded_labels, candidate_ids.tolist())
-        posterior_ids = [
-            int(label_id) for label_id, center in zip(candidate_ids, centers)
-            if np.isfinite(center[0]) and ras_y(center) < ras_y(body_center_kji)
-        ]
-        if posterior_ids:
-            bed_candidate = np.isin(excluded_labels, posterior_ids)
-            bed_radii = np.ceil(BED_MARGIN_MM / np.asarray(bed_spacing)).astype(int)
-            bk, bj, bi = np.ogrid[-bed_radii[0]:bed_radii[0] + 1,
-                                  -bed_radii[1]:bed_radii[1] + 1,
-                                  -bed_radii[2]:bed_radii[2] + 1]
-            bed_structure = ((bk * bed_spacing[0]) ** 2
-                             + (bj * bed_spacing[1]) ** 2
-                             + (bi * bed_spacing[2]) ** 2) <= BED_MARGIN_MM ** 2
-            near_bed = ndi.binary_dilation(bed_candidate, structure=bed_structure)
-            bed_removed_from_model = body & near_bed
-            body &= ~near_bed
-
-# Second, range-limited posterior cut. On only the CT slices that touched a
-# detected bed candidate, estimate the main back contour robustly and trim
-# small mask extensions behind it, near the actual contact side.
-back_range_cut = np.zeros(body.shape, dtype=bool)
-for k in range(body.shape[0]):
-    contact_j, contact_i = np.where(bed_removed_from_model[k])
-    if contact_i.size == 0:
-        continue
-    body_j, body_i = np.where(body[k])
-    if body_i.size < 200:
-        continue
-
-    contact_x = (ijk_to_ras.GetElement(0, 0) * contact_i
-                 + ijk_to_ras.GetElement(0, 1) * contact_j
-                 + ijk_to_ras.GetElement(0, 2) * k
-                 + ijk_to_ras.GetElement(0, 3))
-    body_x = (ijk_to_ras.GetElement(0, 0) * body_i
-              + ijk_to_ras.GetElement(0, 1) * body_j
-              + ijk_to_ras.GetElement(0, 2) * k
-              + ijk_to_ras.GetElement(0, 3))
-    body_y = (ijk_to_ras.GetElement(1, 0) * body_i
-              + ijk_to_ras.GetElement(1, 1) * body_j
+# RAS Y increases toward the front (anterior), so this plane cuts a posterior
+# slab while preserving everything in front of the adjustable boundary.
+cut_plane_ras_y = posterior_y_min + float(POSTERIOR_CUT_DEPTH_MM)
+body_mask = candidate.copy()
+cut_mask = np.zeros(candidate.shape, dtype=bool)
+i_grid = np.arange(candidate.shape[2], dtype=np.float32)[None, :]
+j_grid = np.arange(candidate.shape[1], dtype=np.float32)[:, None]
+for k in range(candidate.shape[0]):
+    y_grid = (ijk_to_ras.GetElement(1, 0) * i_grid
+              + ijk_to_ras.GetElement(1, 1) * j_grid
               + ijk_to_ras.GetElement(1, 2) * k
               + ijk_to_ras.GetElement(1, 3))
-    x_min = float(np.min(contact_x)) - BACK_RANGE_X_MARGIN_MM
-    x_max = float(np.max(contact_x)) + BACK_RANGE_X_MARGIN_MM
-    in_contact_range = (body_x >= x_min) & (body_x <= x_max)
-    if np.count_nonzero(in_contact_range) < 200:
-        continue
-    posterior_edge_y = float(np.percentile(
-        body_y[in_contact_range], BACK_RANGE_EDGE_PERCENTILE
-    ))
-    remove_here = in_contact_range & (body_y < posterior_edge_y - BACK_RANGE_EXTRA_MM)
-    if np.any(remove_here):
-        back_range_cut[k, body_j[remove_here], body_i[remove_here]] = True
-    del contact_j, contact_i, contact_x, body_j, body_i, body_x, body_y
+    posterior_region = y_grid < cut_plane_ras_y
+    cut_mask[k] = body_mask[k] & posterior_region
+    body_mask[k] &= ~posterior_region
 
-body &= ~back_range_cut
-bed_removed_from_model |= back_range_cut
-bed_removed = bed_candidate | bed_removed_from_model
+if not np.any(body_mask):
+    raise RuntimeError(
+        "The posterior cut removed the whole threshold mask. Lower "
+        "POSTERIOR_CUT_DEPTH_MM and rerun."
+    )
 
-# Restore small CT-positive components near the body, except in the bed margin.
-spacing_kji = volume.GetSpacing()[::-1]
-radii = np.ceil(PATCH_DISTANCE_MM / np.asarray(spacing_kji)).astype(int)
-kk, jj, ii = np.ogrid[-radii[0]:radii[0] + 1,
-                       -radii[1]:radii[1] + 1,
-                       -radii[2]:radii[2] + 1]
-nearby_structure = ((kk * spacing_kji[0]) ** 2
-                    + (jj * spacing_kji[1]) ** 2
-                    + (ii * spacing_kji[2]) ** 2) <= PATCH_DISTANCE_MM ** 2
-near_body = ndi.binary_dilation(body, structure=nearby_structure)
-patch_source = (hu > HU_MIN) & ~body & ~near_bed
-component_labels, patch_count = ndi.label(patch_source)
-if patch_count:
-    sizes = np.bincount(component_labels.ravel())
-    touching_labels = np.unique(component_labels[near_body & patch_source])
-    max_patch_voxels = int((MAX_PATCH_VOLUME_ML * 1000.0) / np.prod(volume.GetSpacing()))
-    patch_ids = touching_labels[
-        (touching_labels > 0) & (sizes[touching_labels] <= max_patch_voxels)
-    ]
-    if patch_ids.size:
-        body |= np.isin(component_labels, patch_ids)
+# Keep the largest remaining connected region. This original step is unchanged.
+labels, component_count = ndi.label(body_mask)
+component_sizes = np.bincount(labels.ravel())
+component_sizes[0] = 0
+largest_label = int(np.argmax(component_sizes))
+largest_body = labels == largest_label
+removed_mask = candidate & ~largest_body
 
-# Remove small disconnected posterior fragments that remain inside the model
-# mask (or were restored above), while protecting nose/ear details in the
-# upper head region.
-body_k, body_j, body_i = np.where(body)
-body_z = (ijk_to_ras.GetElement(2, 0) * body_i
-          + ijk_to_ras.GetElement(2, 1) * body_j
-          + ijk_to_ras.GetElement(2, 2) * body_k
-          + ijk_to_ras.GetElement(2, 3))
-upper_head_cutoff_z = float(np.max(body_z)) - HEAD_PRESERVE_DEPTH_MM
-del body_k, body_j, body_i, body_z
-
-body_labels, body_component_count = ndi.label(body)
-if body_component_count:
-    body_sizes = np.bincount(body_labels.ravel())
-    max_fragment_voxels = int((MAX_PATCH_VOLUME_ML * 1000.0) / np.prod(volume.GetSpacing()))
-    small_body_ids = np.flatnonzero((body_sizes > 0) & (body_sizes <= max_fragment_voxels))
-    small_body_ids = small_body_ids[small_body_ids > 0]
-    if small_body_ids.size:
-        body_centers = ndi.center_of_mass(body, body_labels, small_body_ids.tolist())
-        posterior_fragment_ids = [
-            int(label_id) for label_id, center in zip(small_body_ids, body_centers)
-            if (ras_y(center) < ras_y(body_center_kji)
-                and ras_z(center) < upper_head_cutoff_z)
-        ]
-        if posterior_fragment_ids:
-            posterior_fragments = np.isin(body_labels, posterior_fragment_ids)
-            body &= ~posterior_fragments
-            bed_removed |= posterior_fragments
-del body_labels
-
-# Recompute the final excluded material after bed removal and small-part repair.
-excluded = (hu > HU_MIN) & ~body
-bed_removed &= excluded
-other_excluded = excluded & ~bed_removed
-
+# Replace output from an earlier run of this script.
 for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"):
-    if node.GetName() == OUTPUT_NAME:
+    if node.GetName() == SEGMENTATION_NAME:
         slicer.mrmlScene.RemoveNode(node)
 
-out = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", OUTPUT_NAME)
-out.CreateDefaultDisplayNodes()
-out.SetReferenceImageGeometryParameterFromVolumeNode(volume)
-outseg = out.GetSegmentation()
+segmentation = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", SEGMENTATION_NAME)
+segmentation.CreateDefaultDisplayNodes()
+segmentation.SetReferenceImageGeometryParameterFromVolumeNode(volume)
+seg = segmentation.GetSegmentation()
+body_id = seg.AddEmptySegment(BODY_NAME, BODY_NAME)
+removed_id = seg.AddEmptySegment(REMOVED_NAME, REMOVED_NAME)
+seg.GetSegment(body_id).SetColor(0.35, 0.72, 0.42)
+seg.GetSegment(removed_id).SetColor(0.95, 0.38, 0.12)
+slicer.util.updateSegmentBinaryLabelmapFromArray(largest_body.astype(np.uint8), segmentation, body_id, volume)
+slicer.util.updateSegmentBinaryLabelmapFromArray(removed_mask.astype(np.uint8), segmentation, removed_id, volume)
+segmentation.CreateClosedSurfaceRepresentation()
 
-body_id = outseg.AddEmptySegment("Body", "Body")
-outseg.GetSegment(body_id).SetColor(0.35, 0.72, 0.42)
-slicer.util.updateSegmentBinaryLabelmapFromArray(body.astype(np.uint8), out, body_id, volume)
+# ---------------------- Newly appended cleanup steps ----------------------
+# Run the same Segment Editor effects and parameter values as the manual UI.
+slicer.util.selectModule("SegmentEditor")
+editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
+editor.setSegmentationNode(segmentation)
+editor.setSourceVolumeNode(volume)
+editor.setCurrentSegmentID(body_id)
 
-bed_id = outseg.AddEmptySegment("Removed_bed", "Removed bed/support")
-outseg.GetSegment(bed_id).SetColor(0.95, 0.35, 0.12)
-slicer.util.updateSegmentBinaryLabelmapFromArray(bed_removed.astype(np.uint8), out, bed_id, volume)
-other_id = outseg.AddEmptySegment("Other_excluded", "Other excluded thresholded material")
-outseg.GetSegment(other_id).SetColor(0.95, 0.65, 0.15)
-slicer.util.updateSegmentBinaryLabelmapFromArray(other_excluded.astype(np.uint8), out, other_id, volume)
-out.GetDisplayNode().SetSegmentVisibility(bed_id, True)
-out.GetDisplayNode().SetSegmentVisibility(other_id, False)
-out.CreateClosedSurfaceRepresentation()
-slicer.mrmlScene.RemoveNode(temp_seg)
+
+def apply_segment_editor_effect(effect_name, parameters):
+    editor.setActiveEffectByName(effect_name)
+    effect = editor.activeEffect()
+    if effect is None:
+        raise RuntimeError("Could not activate Segment Editor effect: " + effect_name)
+    for parameter_name, parameter_value in parameters.items():
+        effect.setParameter(parameter_name, parameter_value)
+    slicer.app.processEvents()
+    effect.self().onApply()
+    slicer.app.processEvents()
+
+
+# 1. Smoothing: Morphological opening, 3 mm.
+apply_segment_editor_effect("Smoothing", {
+    "SmoothingMethod": "MORPHOLOGICAL_OPENING",
+    "KernelSizeMm": OPENING_MM,
+})
+
+# 2. Smoothing: Morphological closing, 5 mm.
+apply_segment_editor_effect("Smoothing", {
+    "SmoothingMethod": "MORPHOLOGICAL_CLOSING",
+    "KernelSizeMm": CLOSING_MM,
+})
+
+# 3. Smoothing: Gaussian, 3 mm standard deviation.
+apply_segment_editor_effect("Smoothing", {
+    "SmoothingMethod": "GAUSSIAN",
+    "GaussianStandardDeviationMm": GAUSSIAN_SIGMA_MM,
+})
+
+# 4. Hollow: same as the attached UI reference (inside surface, 3 mm).
+apply_segment_editor_effect("Hollow", {
+    "ShellMode": "INSIDE_SURFACE",
+    "ShellThicknessMm": HOLLOW_THICKNESS_MM,
+})
+
+# 5. Islands: Keep largest island.
+apply_segment_editor_effect("Islands", {
+    "Operation": "KEEP_LARGEST_ISLAND",
+})
+
+editor.setActiveEffectByName(None)  # Do not leave Scissors or another tool active.
+segmentation.CreateClosedSurfaceRepresentation()
+final_body = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, body_id, volume).astype(bool)
+
+
+def keepLargestIsland():
+    """Re-run after any optional Scissors touch-up to keep Body's largest island."""
+    current_seg = slicer.util.getNode(SEGMENTATION_NAME)
+    current_body_id = current_seg.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
+    current_removed_id = current_seg.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
+    current_body = slicer.util.arrayFromSegmentBinaryLabelmap(current_seg, current_body_id, volume).astype(bool)
+    labels_now, count_now = ndi.label(current_body)
+    if count_now == 0:
+        raise RuntimeError("Body is empty. Undo the cut or rerun with a smaller posterior cut depth.")
+    sizes_now = np.bincount(labels_now.ravel())
+    sizes_now[0] = 0
+    largest_now = labels_now == int(np.argmax(sizes_now))
+    moved_to_removed = current_body & ~largest_now
+    previous_removed = slicer.util.arrayFromSegmentBinaryLabelmap(
+        current_seg, current_removed_id, volume
+    ).astype(bool)
+    slicer.util.updateSegmentBinaryLabelmapFromArray(
+        largest_now.astype(np.uint8), current_seg, current_body_id, volume
+    )
+    slicer.util.updateSegmentBinaryLabelmapFromArray(
+        (previous_removed | moved_to_removed).astype(np.uint8), current_seg, current_removed_id, volume
+    )
+    current_seg.CreateClosedSurfaceRepresentation()
+    print("Kept Body's largest connected island.")
+
+
+try:
+    slicer.util.selectModule("SegmentEditor")
+    editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
+    editor.setSegmentationNode(segmentation)
+    editor.setSourceVolumeNode(volume)
+    editor.setCurrentSegmentID(body_id)
+    editor.setActiveEffectByName(None)
+except Exception as exc:
+    print("Could not clear the active Segment Editor effect: " + str(exc))
 
 spacing = volume.GetSpacing()
-body_ml = int(np.count_nonzero(body)) * float(np.prod(spacing)) / 1000.0
-excluded_ml = int(np.count_nonzero(bed_removed)) * float(np.prod(spacing)) / 1000.0
-print("Created SolidBody from:", volume.GetName())
-print("Body volume after small-part restoration: %.1f mL" % body_ml)
-back_cut_ml = int(np.count_nonzero(back_range_cut)) * float(np.prod(spacing)) / 1000.0
-print("Additional range-limited back cut: %.1f mL" % back_cut_ml)
-print("Removed posterior bed/support candidates: %.1f mL" % excluded_ml)
-print("Inspect green Body and orange Removed_bed; confirm the orange components are bed rails before use.")
+voxel_ml = abs(spacing[0] * spacing[1] * spacing[2]) / 1000.0
+print("Completed original flow, then Opening, Closing, Gaussian, 3-mm Hollow on Body, and final Keep Largest Island.")
+print("CT: " + volume.GetName())
+print("POSTERIOR_CUT_DEPTH_MM = %.1f mm; RAS Y cut plane = %.2f mm" % (POSTERIOR_CUT_DEPTH_MM, cut_plane_ras_y))
+print("Opening %.1f mm; Closing %.1f mm; Gaussian sigma %.1f mm; Hollow shell %.1f mm" %
+      (OPENING_MM, CLOSING_MM, GAUSSIAN_SIGMA_MM, HOLLOW_THICKNESS_MM))
+print("Final Body volume: %.1f mL" % (final_body.sum() * voxel_ml))
+print("RemovedBed_support volume: %.1f mL" % (removed_mask.sum() * voxel_ml))
+print("Green = Body itself, hollowed to a 3-mm wall; orange = removed bed/support candidates.")
+print("Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.")
+print("No Segment Editor effect is selected.")
+print("After optional edits, run: keepLargestIsland()")
