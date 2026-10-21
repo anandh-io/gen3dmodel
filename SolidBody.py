@@ -3,9 +3,8 @@
 Load the new CT, set it as the Red slice background, and run this script.
 TotalSegmentator's body task is run automatically. The main Body combines its
 body_trunc and Extremity outputs, then restores small nearby thresholded
-components (for example, nose and ears) omitted by the model. Small posterior
-components present only in the AI Extremity mask are removed before merging.
-A second segment, Removed_bed, shows posterior thresholded objects and body voxels
+components (for example, nose and ears) omitted by the model. A second segment,
+Removed_bed, shows posterior thresholded objects and body voxels
 trimmed next to it. Other excluded thresholded material is kept separately
 and hidden by default. A final cleanup removes small disconnected posterior
 fragments while protecting details in the upper 180 mm of the head.
@@ -21,8 +20,8 @@ from scipy import ndimage as ndi
 HU_MIN = -300
 PATCH_DISTANCE_MM = 5.0       # Restore small omitted parts close to the body mask
 MAX_PATCH_VOLUME_ML = 12.0    # Ignore large objects such as the bed/support
-MIN_BED_COMPONENT_ML = 2.0    # Include smaller separated bed/support pieces
-BED_MARGIN_MM = 8.0           # Remove a narrow safety margin beside detected support
+MIN_BED_COMPONENT_ML = 25.0   # Ignore small disconnected non-body objects
+BED_MARGIN_MM = 6.0           # Trim model voxels close to posterior bed rails
 HEAD_PRESERVE_DEPTH_MM = 180.0  # Protect upper-head details such as nose and ears
 TEMP_NAME = "SolidBody_TotSeg_temp"
 OUTPUT_NAME = "SolidBody"
@@ -149,42 +148,6 @@ def ras_z(center_kji):
     p = ijk_to_ras.MultiplyPoint((center_kji[2], center_kji[1], center_kji[0], 1.0))
     return p[2]
 
-# Inspect voxels contributed only by TotalSegmentator's Extremity output.
-# Small posterior extremity-only components can be support prongs attached to
-# the trunk mask. Remove those before combining masks; preserve the trunk and
-# the upper head where nose/ear detail is located.
-source_removed = np.zeros(body.shape, dtype=bool)
-if np.any(trunk) and np.any(extremities):
-    extremity_only = extremities & ~trunk
-    extremity_labels, extremity_count = ndi.label(extremity_only)
-    if extremity_count:
-        extremity_sizes = np.bincount(extremity_labels.ravel())
-        max_fragment_voxels = int((MAX_PATCH_VOLUME_ML * 1000.0) / np.prod(volume.GetSpacing()))
-        small_ids = np.flatnonzero((extremity_sizes > 0) & (extremity_sizes <= max_fragment_voxels))
-        small_ids = small_ids[small_ids > 0]
-        if small_ids.size:
-            centers = ndi.center_of_mass(extremity_only, extremity_labels, small_ids.tolist())
-            tk, tj, ti = np.where(trunk)
-            trunk_z = (ijk_to_ras.GetElement(2, 0) * ti
-                       + ijk_to_ras.GetElement(2, 1) * tj
-                       + ijk_to_ras.GetElement(2, 2) * tk
-                       + ijk_to_ras.GetElement(2, 3))
-            upper_head_cutoff_z = float(np.max(trunk_z)) - HEAD_PRESERVE_DEPTH_MM
-            del tk, tj, ti, trunk_z
-            posterior_ids = [
-                int(label_id) for label_id, center in zip(small_ids, centers)
-                if (ras_y(center) < ras_y(body_center_kji)
-                    and ras_z(center) < upper_head_cutoff_z)
-            ]
-            if posterior_ids:
-                source_removed = np.isin(extremity_labels, posterior_ids)
-                extremities &= ~source_removed
-                body = trunk | extremities
-    del extremity_labels
-
-excluded = (hu > HU_MIN) & ~body
-excluded_labels, excluded_count = ndi.label(excluded)
-
 if excluded_count:
     sizes = np.bincount(excluded_labels.ravel())
     sizes[0] = 0
@@ -209,7 +172,7 @@ if excluded_count:
             near_bed = ndi.binary_dilation(bed_candidate, structure=bed_structure)
             bed_removed_from_model = body & near_bed
             body &= ~near_bed
-bed_removed = source_removed | bed_candidate | bed_removed_from_model
+bed_removed = bed_candidate | bed_removed_from_model
 
 # Restore small CT-positive components near the body, except in the bed margin.
 spacing_kji = volume.GetSpacing()[::-1]
@@ -221,7 +184,7 @@ nearby_structure = ((kk * spacing_kji[0]) ** 2
                     + (jj * spacing_kji[1]) ** 2
                     + (ii * spacing_kji[2]) ** 2) <= PATCH_DISTANCE_MM ** 2
 near_body = ndi.binary_dilation(body, structure=nearby_structure)
-patch_source = (hu > HU_MIN) & ~body & ~near_bed & ~source_removed
+patch_source = (hu > HU_MIN) & ~body & ~near_bed
 component_labels, patch_count = ndi.label(patch_source)
 if patch_count:
     sizes = np.bincount(component_labels.ravel())
@@ -297,7 +260,5 @@ body_ml = int(np.count_nonzero(body)) * float(np.prod(spacing)) / 1000.0
 excluded_ml = int(np.count_nonzero(bed_removed)) * float(np.prod(spacing)) / 1000.0
 print("Created SolidBody from:", volume.GetName())
 print("Body volume after small-part restoration: %.1f mL" % body_ml)
-source_removed_ml = int(np.count_nonzero(source_removed)) * float(np.prod(spacing)) / 1000.0
-print("Posterior Extremity-only pieces removed: %.1f mL" % source_removed_ml)
 print("Removed posterior bed/support candidates: %.1f mL" % excluded_ml)
 print("Inspect green Body and orange Removed_bed; confirm the orange components are bed rails before use.")
