@@ -6,8 +6,9 @@ body_trunc and Extremity outputs, then restores small nearby thresholded
 components (for example, nose and ears) omitted by the model. A second segment,
 Removed_bed, shows posterior thresholded objects and body voxels
 trimmed next to it. Other excluded thresholded material is kept separately
-and hidden by default. A final cleanup removes small disconnected posterior
-fragments while protecting details in the upper 180 mm of the head.
+and hidden by default. A second, range-limited back-contour cut targets mask
+extensions only on slices that contact a detected posterior bed candidate.
+A final cleanup protects details in the upper 180 mm of the head.
 
 This excluded segment is a visual audit aid; it can also contain arms or other
 non-trunk objects, so inspect it before treating it as bed.
@@ -23,6 +24,9 @@ MAX_PATCH_VOLUME_ML = 12.0    # Ignore large objects such as the bed/support
 MIN_BED_COMPONENT_ML = 25.0   # Ignore small disconnected non-body objects
 BED_MARGIN_MM = 6.0           # Trim model voxels close to posterior bed rails
 HEAD_PRESERVE_DEPTH_MM = 180.0  # Protect upper-head details such as nose and ears
+BACK_RANGE_X_MARGIN_MM = 10.0  # Limit the second cut to the bed-contact side range
+BACK_RANGE_EDGE_PERCENTILE = 2.0
+BACK_RANGE_EXTRA_MM = 2.5
 TEMP_NAME = "SolidBody_TotSeg_temp"
 OUTPUT_NAME = "SolidBody"
 
@@ -172,6 +176,46 @@ if excluded_count:
             near_bed = ndi.binary_dilation(bed_candidate, structure=bed_structure)
             bed_removed_from_model = body & near_bed
             body &= ~near_bed
+
+# Second, range-limited posterior cut. On only the CT slices that touched a
+# detected bed candidate, estimate the main back contour robustly and trim
+# small mask extensions behind it, near the actual contact side.
+back_range_cut = np.zeros(body.shape, dtype=bool)
+for k in range(body.shape[0]):
+    contact_j, contact_i = np.where(bed_removed_from_model[k])
+    if contact_i.size == 0:
+        continue
+    body_j, body_i = np.where(body[k])
+    if body_i.size < 200:
+        continue
+
+    contact_x = (ijk_to_ras.GetElement(0, 0) * contact_i
+                 + ijk_to_ras.GetElement(0, 1) * contact_j
+                 + ijk_to_ras.GetElement(0, 2) * k
+                 + ijk_to_ras.GetElement(0, 3))
+    body_x = (ijk_to_ras.GetElement(0, 0) * body_i
+              + ijk_to_ras.GetElement(0, 1) * body_j
+              + ijk_to_ras.GetElement(0, 2) * k
+              + ijk_to_ras.GetElement(0, 3))
+    body_y = (ijk_to_ras.GetElement(1, 0) * body_i
+              + ijk_to_ras.GetElement(1, 1) * body_j
+              + ijk_to_ras.GetElement(1, 2) * k
+              + ijk_to_ras.GetElement(1, 3))
+    x_min = float(np.min(contact_x)) - BACK_RANGE_X_MARGIN_MM
+    x_max = float(np.max(contact_x)) + BACK_RANGE_X_MARGIN_MM
+    in_contact_range = (body_x >= x_min) & (body_x <= x_max)
+    if np.count_nonzero(in_contact_range) < 200:
+        continue
+    posterior_edge_y = float(np.percentile(
+        body_y[in_contact_range], BACK_RANGE_EDGE_PERCENTILE
+    ))
+    remove_here = in_contact_range & (body_y < posterior_edge_y - BACK_RANGE_EXTRA_MM)
+    if np.any(remove_here):
+        back_range_cut[k, body_j[remove_here], body_i[remove_here]] = True
+    del contact_j, contact_i, contact_x, body_j, body_i, body_x, body_y
+
+body &= ~back_range_cut
+bed_removed_from_model |= back_range_cut
 bed_removed = bed_candidate | bed_removed_from_model
 
 # Restore small CT-positive components near the body, except in the bed margin.
@@ -260,5 +304,7 @@ body_ml = int(np.count_nonzero(body)) * float(np.prod(spacing)) / 1000.0
 excluded_ml = int(np.count_nonzero(bed_removed)) * float(np.prod(spacing)) / 1000.0
 print("Created SolidBody from:", volume.GetName())
 print("Body volume after small-part restoration: %.1f mL" % body_ml)
+back_cut_ml = int(np.count_nonzero(back_range_cut)) * float(np.prod(spacing)) / 1000.0
+print("Additional range-limited back cut: %.1f mL" % back_cut_ml)
 print("Removed posterior bed/support candidates: %.1f mL" % excluded_ml)
 print("Inspect green Body and orange Removed_bed; confirm the orange components are bed rails before use.")
