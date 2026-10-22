@@ -21,19 +21,25 @@ GAUSSIAN_SIGMA_MM = 3.0         # Gaussian standard deviation.
 HOLLOW_THICKNESS_MM = 3.0       # Hollow Body itself to this inward wall thickness.
 BONE_MIN_HU = 150.0             # Lower bound for bone-like CT values.
 BONE_HOLE_CLOSING_MM = 10.0     # Morphological closing applied to Bone at the end.
+AIR_PADDING_MM = 2.5            # About one voxel of clearance at 2.5-mm CT spacing.
+AIR_LENGTH_FROM_TOP_MM = 300.0  # Air spans from the superior end down this far (adjust to neck end).
+AIR_MAX_HU = -300.0             # Includes partial-volume air at cavity boundaries.
+AIR_OPENING_CLOSE_MM = 15.0     # Closes nasal/oral openings before filling air cavities.
+AIR_PROFILE_VERSION = "internal-cavity-v6-trachea-largest-island"
 # ---------------------------------------------------------------------------
 
 SEGMENTATION_NAME = "SolidBody"
 BODY_NAME = "Body"
 REMOVED_NAME = "RemovedBed_support"
+INTERNAL_LABEL_NAMES = [
+    "Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle",
+    "Liver", "Heart", "OtherOrg", "Bone",
+]
+FAT_LABEL_NAME = "Fat"
+AIR_LABEL_NAME = "Air"
 
 
-if slicer.util.confirmYesNoDisplay(
-        "Run the complete SolidBody pipeline now?\n\n"
-        "This will rebuild the outer Body segmentation, cut the posterior bed, and apply "
-        "Opening, Closing, Gaussian smoothing, Hollow, and Keep Largest Island. "
-        "You will be asked separately before internal-tissue, Bone, and Fat extraction.",
-        "Start Segmentation Pipeline?"):
+def _run_pipeline():
     progressDialog = qt.QProgressDialog(
         "Running the segmentation pipeline.\n"
         "Internal-tissue extraction and body filling may take several minutes. Please be patient and do not interact with Slicer until the completion message appears.",
@@ -93,82 +99,9 @@ if slicer.util.confirmYesNoDisplay(
         updateProgress("Reading the selected CT volume...")
         volume = get_active_ct()
         ct = slicer.util.arrayFromVolume(volume)
-        candidate = ct > HU_MIN
-        if not np.any(candidate):
-            raise RuntimeError("No voxels exceed the threshold. Check that the selected volume is the CT.")
-
-        updateProgress("Finding the posterior bed-cut boundary...")
-        # Determine the most posterior (lowest RAS Y) foreground voxel. Work one slice
-        # at a time to avoid allocating a second full-volume coordinate array.
-        ijk_to_ras = vtk.vtkMatrix4x4()
-        volume.GetIJKToRASMatrix(ijk_to_ras)
-        posterior_y_min = np.inf
-        for k in range(candidate.shape[0]):
-            j_idx, i_idx = np.nonzero(candidate[k])
-            if i_idx.size:
-                y_values = ras_y_for_slice(ijk_to_ras, k, j_idx, i_idx)
-                posterior_y_min = min(posterior_y_min, float(y_values.min()))
-
-        # RAS Y increases toward the front (anterior), so this plane cuts a posterior
-        # slab while preserving everything in front of the adjustable boundary.
-        cut_plane_ras_y = posterior_y_min + float(POSTERIOR_CUT_DEPTH_MM)
-        body_mask = candidate.copy()
-        cut_mask = np.zeros(candidate.shape, dtype=bool)
-        i_grid = np.arange(candidate.shape[2], dtype=np.float32)[None, :]
-        j_grid = np.arange(candidate.shape[1], dtype=np.float32)[:, None]
-        for k in range(candidate.shape[0]):
-            y_grid = (ijk_to_ras.GetElement(1, 0) * i_grid
-                      + ijk_to_ras.GetElement(1, 1) * j_grid
-                      + ijk_to_ras.GetElement(1, 2) * k
-                      + ijk_to_ras.GetElement(1, 3))
-            posterior_region = y_grid < cut_plane_ras_y
-            cut_mask[k] = body_mask[k] & posterior_region
-            body_mask[k] &= ~posterior_region
-
-        if not np.any(body_mask):
-            raise RuntimeError(
-                "The posterior cut removed the whole threshold mask. Lower "
-                "POSTERIOR_CUT_DEPTH_MM and rerun."
-            )
-
-        updateProgress("Keeping the largest body region and creating the initial segments...")
-        # Keep the largest remaining connected region. This original step is unchanged.
-        labels, component_count = ndi.label(body_mask)
-        component_sizes = np.bincount(labels.ravel())
-        component_sizes[0] = 0
-        largest_label = int(np.argmax(component_sizes))
-        largest_body = labels == largest_label
-        removed_mask = candidate & ~largest_body
-
-        # Replace output from an earlier run of this script.
-        for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"):
-            if node.GetName() == SEGMENTATION_NAME:
-                slicer.mrmlScene.RemoveNode(node)
-
-        segmentation = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", SEGMENTATION_NAME)
-        segmentation.CreateDefaultDisplayNodes()
-        segmentation.SetReferenceImageGeometryParameterFromVolumeNode(volume)
-        seg = segmentation.GetSegmentation()
-        body_id = seg.AddEmptySegment(BODY_NAME, BODY_NAME)
-        removed_id = seg.AddEmptySegment(REMOVED_NAME, REMOVED_NAME)
-        seg.GetSegment(body_id).SetColor(0.35, 0.72, 0.42)
-        seg.GetSegment(removed_id).SetColor(0.95, 0.38, 0.12)
-        slicer.util.updateSegmentBinaryLabelmapFromArray(largest_body.astype(np.uint8), segmentation, body_id, volume)
-        slicer.util.updateSegmentBinaryLabelmapFromArray(removed_mask.astype(np.uint8), segmentation, removed_id, volume)
-        segmentation.GetDisplayNode().SetSegmentVisibility(body_id, True)
-        segmentation.GetDisplayNode().SetSegmentVisibility(removed_id, False)
-        segmentation.CreateClosedSurfaceRepresentation()
-
-        # ---------------------- Newly appended cleanup steps ----------------------
-        # Run the same Segment Editor effects and parameter values as the manual UI.
-        slicer.util.selectModule("SegmentEditor")
-        editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
-        editor.setSegmentationNode(segmentation)
-        editor.setSourceVolumeNode(volume)
-        editor.setCurrentSegmentID(body_id)
-
 
         def apply_segment_editor_effect(effect_name, parameters):
+            editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
             updateProgress("Applying %s..." % effect_name)
             editor.setActiveEffectByName(effect_name)
             effect = editor.activeEffect()
@@ -180,51 +113,183 @@ if slicer.util.confirmYesNoDisplay(
             effect.self().onApply()
             slicer.app.processEvents()
 
+        # Resume after Hollow when this segmentation already has the completed
+        # Body and removed-bed labels. New runs record this stage marker.
+        segmentation = None
+        for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"):
+            if node.GetName() == SEGMENTATION_NAME:
+                segmentation = node
+                break
+        segmentation_object = segmentation.GetSegmentation() if segmentation else None
+        body_id = segmentation_object.GetSegmentIdBySegmentName(BODY_NAME) if segmentation_object else None
+        removed_id = segmentation_object.GetSegmentIdBySegmentName(REMOVED_NAME) if segmentation_object else None
+        existing_body = None
+        if body_id and removed_id:
+            existing_body = slicer.util.arrayFromSegmentBinaryLabelmap(
+                segmentation, body_id, volume
+            ).astype(bool)
+        existing_names = set()
+        if segmentation_object:
+            existing_names = set(
+                segmentation_object.GetNthSegment(i).GetName()
+                for i in range(segmentation_object.GetNumberOfSegments())
+            )
+        saved_stage = segmentation.GetAttribute("SolidBody.PipelineStage") if segmentation else None
+        inferred_hollow = False
+        if existing_body is not None and np.any(existing_body):
+            filled_slices = np.stack(
+                [ndi.binary_fill_holes(slice_mask) for slice_mask in existing_body], axis=0
+            )
+            inferred_hollow = filled_slices.sum() > max(existing_body.sum() * 1.25, existing_body.sum() + 1000)
+        resume_body = bool(
+            existing_body is not None
+            and np.any(existing_body)
+            and (saved_stage in ("hollow_complete", "internal_complete", "fat_complete")
+                 or any(name in existing_names for name in INTERNAL_LABEL_NAMES + [FAT_LABEL_NAME])
+                 or inferred_hollow)
+        )
 
-        # 1. Smoothing: Morphological opening, 3 mm.
-        apply_segment_editor_effect("Smoothing", {
-            "SmoothingMethod": "MORPHOLOGICAL_OPENING",
-            "KernelSizeMm": OPENING_MM,
-        })
+        if resume_body:
+            print("Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.")
+            final_body = existing_body
+            removed_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                segmentation, removed_id, volume
+            ).astype(bool)
+            # The original solid envelope is not stored by earlier script versions.
+            # Reconstruct each filled cross-section from the saved Hollow shell for Fat.
+            solid_body_mask = filled_slices
+            segmentation.CreateClosedSurfaceRepresentation()
+        else:
+            candidate = ct > HU_MIN
+            if not np.any(candidate):
+                raise RuntimeError("No voxels exceed the threshold. Check that the selected volume is the CT.")
 
-        # 2. Smoothing: Morphological closing, 5 mm.
-        apply_segment_editor_effect("Smoothing", {
-            "SmoothingMethod": "MORPHOLOGICAL_CLOSING",
-            "KernelSizeMm": CLOSING_MM,
-        })
+            updateProgress("Finding the posterior bed-cut boundary...")
+            # Determine the most posterior (lowest RAS Y) foreground voxel. Work one slice
+            # at a time to avoid allocating a second full-volume coordinate array.
+            ijk_to_ras = vtk.vtkMatrix4x4()
+            volume.GetIJKToRASMatrix(ijk_to_ras)
+            posterior_y_min = np.inf
+            for k in range(candidate.shape[0]):
+                j_idx, i_idx = np.nonzero(candidate[k])
+                if i_idx.size:
+                    y_values = ras_y_for_slice(ijk_to_ras, k, j_idx, i_idx)
+                    posterior_y_min = min(posterior_y_min, float(y_values.min()))
 
-        # 3. Smoothing: Gaussian, 3 mm standard deviation.
-        apply_segment_editor_effect("Smoothing", {
-            "SmoothingMethod": "GAUSSIAN",
-            "GaussianStandardDeviationMm": GAUSSIAN_SIGMA_MM,
-        })
+            # RAS Y increases toward the front (anterior), so this plane cuts a posterior
+            # slab while preserving everything in front of the adjustable boundary.
+            cut_plane_ras_y = posterior_y_min + float(POSTERIOR_CUT_DEPTH_MM)
+            body_mask = candidate.copy()
+            cut_mask = np.zeros(candidate.shape, dtype=bool)
+            i_grid = np.arange(candidate.shape[2], dtype=np.float32)[None, :]
+            j_grid = np.arange(candidate.shape[1], dtype=np.float32)[:, None]
+            for k in range(candidate.shape[0]):
+                y_grid = (ijk_to_ras.GetElement(1, 0) * i_grid
+                          + ijk_to_ras.GetElement(1, 1) * j_grid
+                          + ijk_to_ras.GetElement(1, 2) * k
+                          + ijk_to_ras.GetElement(1, 3))
+                posterior_region = y_grid < cut_plane_ras_y
+                cut_mask[k] = body_mask[k] & posterior_region
+                body_mask[k] &= ~posterior_region
 
-        # Preserve a solid filled body envelope before the visible Body segment is hollowed.
-        solid_body_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
-            segmentation, body_id, volume
-        ).astype(bool)
-        solid_labels, solid_island_count = ndi.label(solid_body_mask)
-        if solid_island_count > 0:
-            solid_sizes = np.bincount(solid_labels.ravel())
-            solid_sizes[0] = 0
-            solid_body_mask = solid_labels == int(np.argmax(solid_sizes))
-        del solid_labels
-        solid_body_mask = ndi.binary_fill_holes(solid_body_mask)
+            if not np.any(body_mask):
+                raise RuntimeError(
+                    "The posterior cut removed the whole threshold mask. Lower "
+                    "POSTERIOR_CUT_DEPTH_MM and rerun."
+                )
 
-        # 4. Hollow: same as the attached UI reference (inside surface, 3 mm).
-        apply_segment_editor_effect("Hollow", {
-            "ShellMode": "INSIDE_SURFACE",
-            "ShellThicknessMm": HOLLOW_THICKNESS_MM,
-        })
+            updateProgress("Keeping the largest body region and creating the initial segments...")
+            # Keep the largest remaining connected region. This original step is unchanged.
+            labels, component_count = ndi.label(body_mask)
+            component_sizes = np.bincount(labels.ravel())
+            component_sizes[0] = 0
+            largest_label = int(np.argmax(component_sizes))
+            largest_body = labels == largest_label
+            removed_mask = candidate & ~largest_body
 
-        # 5. Islands: Keep largest island.
-        apply_segment_editor_effect("Islands", {
-            "Operation": "KEEP_LARGEST_ISLAND",
-        })
+            # Replace output from an earlier run of this script.
+            for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"):
+                if node.GetName() == SEGMENTATION_NAME:
+                    slicer.mrmlScene.RemoveNode(node)
 
-        editor.setActiveEffectByName(None)  # Do not leave Scissors or another tool active.
-        segmentation.CreateClosedSurfaceRepresentation()
-        final_body = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, body_id, volume).astype(bool)
+            segmentation = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", SEGMENTATION_NAME)
+            segmentation.CreateDefaultDisplayNodes()
+            segmentation.SetReferenceImageGeometryParameterFromVolumeNode(volume)
+            seg = segmentation.GetSegmentation()
+            body_id = seg.AddEmptySegment(BODY_NAME, BODY_NAME)
+            removed_id = seg.AddEmptySegment(REMOVED_NAME, REMOVED_NAME)
+            seg.GetSegment(body_id).SetColor(0.35, 0.72, 0.42)
+            seg.GetSegment(removed_id).SetColor(0.95, 0.38, 0.12)
+            slicer.util.updateSegmentBinaryLabelmapFromArray(largest_body.astype(np.uint8), segmentation, body_id, volume)
+            slicer.util.updateSegmentBinaryLabelmapFromArray(removed_mask.astype(np.uint8), segmentation, removed_id, volume)
+            segmentation.GetDisplayNode().SetSegmentVisibility(body_id, True)
+            segmentation.GetDisplayNode().SetSegmentVisibility(removed_id, False)
+            segmentation.CreateClosedSurfaceRepresentation()
+
+            # ---------------------- Newly appended cleanup steps ----------------------
+            # Run the same Segment Editor effects and parameter values as the manual UI.
+            slicer.util.selectModule("SegmentEditor")
+            editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
+            editor.setSegmentationNode(segmentation)
+            editor.setSourceVolumeNode(volume)
+            editor.setCurrentSegmentID(body_id)
+
+
+            # 1. Smoothing: Morphological opening, 3 mm.
+            apply_segment_editor_effect("Smoothing", {
+                "SmoothingMethod": "MORPHOLOGICAL_OPENING",
+                "KernelSizeMm": OPENING_MM,
+            })
+
+            # 2. Smoothing: Morphological closing, 5 mm.
+            apply_segment_editor_effect("Smoothing", {
+                "SmoothingMethod": "MORPHOLOGICAL_CLOSING",
+                "KernelSizeMm": CLOSING_MM,
+            })
+
+            # 3. Smoothing: Gaussian, 3 mm standard deviation.
+            apply_segment_editor_effect("Smoothing", {
+                "SmoothingMethod": "GAUSSIAN",
+                "GaussianStandardDeviationMm": GAUSSIAN_SIGMA_MM,
+            })
+
+            # Preserve a solid filled body envelope before the visible Body segment is hollowed.
+            solid_body_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                segmentation, body_id, volume
+            ).astype(bool)
+            solid_labels, solid_island_count = ndi.label(solid_body_mask)
+            if solid_island_count > 0:
+                solid_sizes = np.bincount(solid_labels.ravel())
+                solid_sizes[0] = 0
+                solid_body_mask = solid_labels == int(np.argmax(solid_sizes))
+            del solid_labels
+            # Fill each axial body outline so the saved envelope includes the
+            # internal cavity, while excluding air/noise outside the silhouette.
+            solid_body_mask = np.stack(
+                [ndi.binary_fill_holes(slice_mask) for slice_mask in solid_body_mask], axis=0
+            )
+
+            # 4. Hollow: same as the attached UI reference (inside surface, 3 mm).
+            apply_segment_editor_effect("Hollow", {
+                "ShellMode": "INSIDE_SURFACE",
+                "ShellThicknessMm": HOLLOW_THICKNESS_MM,
+            })
+
+            # 5. Islands: Keep largest island.
+            apply_segment_editor_effect("Islands", {
+                "Operation": "KEEP_LARGEST_ISLAND",
+            })
+
+            editor.setActiveEffectByName(None)  # Do not leave Scissors or another tool active.
+            segmentation.CreateClosedSurfaceRepresentation()
+            final_body = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, body_id, volume).astype(bool)
+
+            segmentation.SetAttribute("SolidBody.PipelineStage", "hollow_complete")
+            segmentation.SetAttribute("SolidBody.PosteriorCutPlaneRAS_Y", str(cut_plane_ras_y))
+
+        if resume_body:
+            saved_cut_plane = segmentation.GetAttribute("SolidBody.PosteriorCutPlaneRAS_Y")
+            cut_plane_ras_y = float(saved_cut_plane) if saved_cut_plane else float("nan")
 
 
         def keepLargestIsland():
@@ -284,7 +349,7 @@ if slicer.util.confirmYesNoDisplay(
         # does not override this API argument.
         TS_QUALITY = "fast"
         TS_CPU_ONLY = False         # False uses the GPU when available.
-        TS_GROUP_NAMES = ["Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle", "Liver", "Heart", "OtherOrg"]
+        TS_GROUP_NAMES = ["Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle", "Liver", "Heart", "Air", "OtherOrg"]
 
 
         def _normalize_ts_name(name):
@@ -351,6 +416,8 @@ if slicer.util.confirmYesNoDisplay(
         def _group_total_label(segment_id):
             """Map a TotalSegmentator machine label to one final class."""
             name = _normalize_ts_name(segment_id)
+            if name == "trachea":
+                return "Air"
             if name == "spinalcord":
                 return "Spinal cord"
             if name == "brain":
@@ -431,7 +498,11 @@ if slicer.util.confirmYesNoDisplay(
             return bone_id
 
 
-        extraction_state = {"failed": False, "skipped": False}
+        extraction_state = {
+            "failed": False,
+            "internal_skipped": False,
+            "fat_skipped": False,
+        }
 
         def add_totalsegmentator_labels():
             try:
@@ -448,6 +519,7 @@ if slicer.util.confirmYesNoDisplay(
                         "Deep back muscle": (0.84, 0.72, 0.28),
                         "Liver": (0.70, 0.38, 0.22),
                         "Heart": (0.90, 0.18, 0.20),
+                        "Air": (0.20, 0.72, 0.92),
                         "OtherOrg": (0.78, 0.52, 0.34),
                     }
                     # Merge one final class at a time to limit temporary memory use.
@@ -484,13 +556,150 @@ if slicer.util.confirmYesNoDisplay(
                     "Operation": "KEEP_LARGEST_ISLAND",
                 })
                 editor.setActiveEffectByName(None)
+                segmentation.SetAttribute("SolidBody.PipelineStage", "internal_complete")
 
-                # Fill every unassigned voxel inside the pre-Hollow solid body envelope.
-                updateProgress()
+                print("Internal tissues and Bone extraction complete. Classes: Brain, Spinal cord, Lungs, Thyroid gland, Deep back muscle, Liver, Heart, OtherOrg, and Bone.")
+                print("Unassigned non-bone labels were grouped into OtherOrg; Bone was built from the CT threshold.")
+                print("The left/right autochthon labels were combined into Deep back muscle.")
+            except Exception as extraction_error:
+                message = "The outer body is complete, but internal-tissue and Bone extraction did not finish: %s" % extraction_error
+                print(message)
+                extraction_state["failed"] = True
+                slicer.util.errorDisplay(message)
+
+        def fill_remaining_as_fat():
+            """Label internal cavity air, then fill remaining body voxels as Fat."""
+            try:
+                updateProgress("Creating the internal Air cavity before filling Fat...")
                 segmentation_object = segmentation.GetSegmentation()
+                # Preserve the TotalSegmentator trachea mask already grouped as Air.
+                # The new CT-derived cavity mask is combined with it below.
+                previous_air_id = segmentation_object.GetSegmentIdBySegmentName(AIR_LABEL_NAME)
+                trachea_air_mask = np.zeros(ct.shape, dtype=bool)
+                if previous_air_id:
+                    trachea_air_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                        segmentation, previous_air_id, volume
+                    ).astype(bool)
+                    segmentation_object.RemoveSegment(previous_air_id)
                 previous_fat_id = segmentation_object.GetSegmentIdBySegmentName("Fat")
                 if previous_fat_id:
                     segmentation_object.RemoveSegment(previous_fat_id)
+
+                # Make a physical, adjustable clearance kernel in K,J,I order.
+                radius_mm = max(0.0, float(AIR_PADDING_MM))
+                spacing_xyz = volume.GetSpacing()
+                spacing_kji = (spacing_xyz[2], spacing_xyz[1], spacing_xyz[0])
+                extent = tuple(int(np.ceil(radius_mm / axis_spacing)) for axis_spacing in spacing_kji)
+                kk, jj, ii = np.ogrid[-extent[0]:extent[0] + 1,
+                                      -extent[1]:extent[1] + 1,
+                                      -extent[2]:extent[2] + 1]
+                air_kernel = (
+                    (kk * spacing_kji[0]) ** 2
+                    + (jj * spacing_kji[1]) ** 2
+                    + (ii * spacing_kji[2]) ** 2
+                    <= radius_mm ** 2
+                )
+                # Close narrow openings on each axial slice, then fill the
+                # resulting silhouette so nasal/oral air cavities connected to
+                # the exterior are inside the cavity search area.
+                close_radius = max(0.0, float(AIR_OPENING_CLOSE_MM))
+                extent_j = int(np.ceil(close_radius / spacing_xyz[1]))
+                extent_i = int(np.ceil(close_radius / spacing_xyz[0]))
+                close_j, close_i = np.ogrid[-extent_j:extent_j + 1,
+                                            -extent_i:extent_i + 1]
+                air_closing_kernel = (
+                    (close_j * spacing_xyz[1]) ** 2
+                    + (close_i * spacing_xyz[0]) ** 2
+                    <= close_radius ** 2
+                )
+                air_envelope = np.stack([
+                    ndi.binary_fill_holes(
+                        ndi.binary_closing(slice_mask, structure=air_closing_kernel)
+                    )
+                    for slice_mask in solid_body_mask
+                ], axis=0)
+                safe_body_interior = ndi.binary_erosion(air_envelope, structure=air_kernel)
+                low_hu_air = ct.astype(np.float32, copy=False) <= AIR_MAX_HU
+                occupied_before_air = np.zeros(ct.shape, dtype=bool)
+                for segment_index in range(segmentation_object.GetNumberOfSegments()):
+                    source_id = segmentation_object.GetNthSegmentID(segment_index)
+                    source_name = segmentation_object.GetSegment(source_id).GetName()
+                    if source_name in (AIR_LABEL_NAME, FAT_LABEL_NAME):
+                        continue
+                    # Reassign low-HU airway voxels out of the catch-all group
+                    # into the dedicated Air segment below.
+                    if source_name == "OtherOrg":
+                        continue
+                    occupied_before_air |= slicer.util.arrayFromSegmentBinaryLabelmap(
+                        segmentation, source_id, volume
+                    ).astype(bool)
+
+                # Air is limited to low-HU unassigned voxels inside the body
+                # silhouette. Erosion leaves a clean margin at the outer contour,
+                # preventing the exterior background and scanner noise from joining it.
+                air_mask = safe_body_interior & ~occupied_before_air & low_hu_air
+
+                # Limit the cavity label from the superior end down to the
+                # adjustable neck cutoff; do not create a lower back slab.
+                ijk_to_ras = vtk.vtkMatrix4x4()
+                volume.GetIJKToRASMatrix(ijk_to_ras)
+                i_grid = np.arange(ct.shape[2], dtype=np.float32)[None, :]
+                j_grid = np.arange(ct.shape[1], dtype=np.float32)[:, None]
+                body_superior_z = -np.inf
+                for slice_index in range(solid_body_mask.shape[0]):
+                    body_j, body_i = np.nonzero(solid_body_mask[slice_index])
+                    if body_i.size:
+                        body_z = (
+                            ijk_to_ras.GetElement(2, 0) * body_i
+                            + ijk_to_ras.GetElement(2, 1) * body_j
+                            + ijk_to_ras.GetElement(2, 2) * slice_index
+                            + ijk_to_ras.GetElement(2, 3)
+                        )
+                        body_superior_z = max(body_superior_z, float(body_z.max()))
+                air_inferior_cutoff_z = body_superior_z - float(AIR_LENGTH_FROM_TOP_MM)
+                for slice_index in range(ct.shape[0]):
+                    slice_z = (
+                        ijk_to_ras.GetElement(2, 0) * i_grid
+                        + ijk_to_ras.GetElement(2, 1) * j_grid
+                        + ijk_to_ras.GetElement(2, 2) * slice_index
+                        + ijk_to_ras.GetElement(2, 3)
+                    )
+                    air_mask[slice_index] &= slice_z >= air_inferior_cutoff_z
+
+                # Include the TotalSegmentator trachea voxels in Air, then remove
+                # small disconnected noise from the combined Air result.
+                air_mask |= trachea_air_mask
+                air_labels, air_island_count = ndi.label(air_mask)
+                if air_island_count > 0:
+                    air_sizes = np.bincount(air_labels.ravel())
+                    air_sizes[0] = 0
+                    air_mask = air_labels == int(np.argmax(air_sizes))
+                del air_labels
+
+                other_org_id = segmentation_object.GetSegmentIdBySegmentName("OtherOrg")
+                if other_org_id and np.any(air_mask):
+                    other_org_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                        segmentation, other_org_id, volume
+                    ).astype(bool)
+                    other_org_mask &= ~air_mask
+                    slicer.util.updateSegmentBinaryLabelmapFromArray(
+                        other_org_mask.astype(np.uint8), segmentation, other_org_id, volume
+                    )
+
+                air_id = segmentation_object.AddEmptySegment(
+                    AIR_LABEL_NAME, AIR_LABEL_NAME, (0.20, 0.72, 0.92)
+                )
+                slicer.util.updateSegmentBinaryLabelmapFromArray(
+                    air_mask.astype(np.uint8), segmentation, air_id, volume
+                )
+                segmentation.GetDisplayNode().SetSegmentVisibility(air_id, True)
+                print(
+                    "Air combines CT cavity voxels (<= %.1f HU) and TotalSegmentator trachea; opening close %.1f mm; contour clearance %.1f mm; superior-to-cutoff extent %.1f mm; retained largest of %d Air islands (%d voxels)."
+                    % (AIR_MAX_HU, AIR_OPENING_CLOSE_MM, AIR_PADDING_MM,
+                       AIR_LENGTH_FROM_TOP_MM, air_island_count, int(air_mask.sum()))
+                )
+
+                updateProgress("Filling the remaining Body space as Fat...")
                 occupied = np.zeros(ct.shape, dtype=bool)
                 for segment_index in range(segmentation_object.GetNumberOfSegments()):
                     source_id = segmentation_object.GetNthSegmentID(segment_index)
@@ -509,34 +718,88 @@ if slicer.util.confirmYesNoDisplay(
                     fat_mask.astype(np.uint8), segmentation, fat_id, volume
                 )
                 segmentation.GetDisplayNode().SetSegmentVisibility(fat_id, True)
-                print("Fat filled all remaining unassigned voxels inside the solid body envelope.")
-
                 segmentation.CreateClosedSurfaceRepresentation()
                 slicer.util.selectModule("SegmentEditor")
                 editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
                 editor.setSegmentationNode(segmentation)
                 editor.setSourceVolumeNode(volume)
                 editor.setActiveEffectByName(None)
-                print("Internal tissues, Bone, and Fat extraction complete. Classes: Brain, Spinal cord, Lungs, Thyroid gland, Deep back muscle, Liver, Heart, OtherOrg, Bone, and Fat.")
-                print("Unassigned non-bone labels were grouped into OtherOrg; Bone was built from the CT threshold.")
-                print("The left/right autochthon labels were combined into Deep back muscle.")
-            except Exception as extraction_error:
-                message = "The outer body is complete, but the internal-tissue/Bone/Fat steps did not finish: %s" % extraction_error
+                segmentation.SetAttribute("SolidBody.PipelineStage", "fat_complete")
+                segmentation.SetAttribute("SolidBody.AirProfile", AIR_PROFILE_VERSION)
+                print("Fat filled the remaining unassigned Body voxels after the Air segment was created.")
+            except Exception as fat_error:
+                message = "Internal tissues and Bone are complete, but Fat filling did not finish: %s" % fat_error
                 print(message)
                 extraction_state["failed"] = True
                 slicer.util.errorDisplay(message)
 
-        updateProgress("Outer body and Hollow are complete. Waiting for your choice...")
-        proceed_with_internal_extraction = slicer.util.confirmYesNoDisplay(
-                "The outer-body (skin) segmentation is complete.\n\n"
-                "Would you like to continue with internal-tissue and Bone extraction, then fill the remaining body volume as Fat? "
-                "This next stage may take several minutes. Please wait for the completion message before interacting with Slicer.",
-                "Outer Body Complete")
-        if proceed_with_internal_extraction:
-            add_totalsegmentator_labels()
+        segmentation_object = segmentation.GetSegmentation()
+        existing_names = set(
+            segmentation_object.GetNthSegment(i).GetName()
+            for i in range(segmentation_object.GetNumberOfSegments())
+        )
+        missing_internal = [name for name in INTERNAL_LABEL_NAMES if name not in existing_names]
+        if missing_internal:
+            print("Missing internal labels %s; the complete internal group will be rebuilt if you continue." % missing_internal)
         else:
-            extraction_state["skipped"] = True
-            print("Internal-tissue segmentation was skipped. The completed outer Body remains in the scene.")
+            print("Verified all internal and Bone segment names are present; skipping that completed stage.")
+
+        if missing_internal:
+            updateProgress("Body and Hollow are complete. Waiting to resume internal extraction...")
+            proceed_with_internal_extraction = slicer.util.confirmYesNoDisplay(
+                "The outer Body and Hollow steps are complete.\n\n"
+                "Some internal labels were missing, so the full internal and Bone group will be rebuilt. "
+                "This extraction may take several minutes. After continuing, do not use any Slicer options until the next completion message appears.",
+                "Body Complete — Resume Internal Extraction")
+            if proceed_with_internal_extraction:
+                # Remove partial/old members only after the user chooses to rerun
+                # the entire batch, so declining leaves the current scene intact.
+                segmentation_object = segmentation.GetSegmentation()
+                for label_name in INTERNAL_LABEL_NAMES + [AIR_LABEL_NAME, FAT_LABEL_NAME]:
+                    old_id = segmentation_object.GetSegmentIdBySegmentName(label_name)
+                    if old_id:
+                        segmentation_object.RemoveSegment(old_id)
+                add_totalsegmentator_labels()
+            else:
+                extraction_state["internal_skipped"] = True
+                extraction_state["fat_skipped"] = True
+        else:
+            print("Internal extraction is already complete; continuing from the next unfinished stage.")
+
+        if not extraction_state["failed"] and not extraction_state["internal_skipped"]:
+            segmentation_object = segmentation.GetSegmentation()
+            names_after_internal = set(
+                segmentation_object.GetNthSegment(i).GetName()
+                for i in range(segmentation_object.GetNumberOfSegments())
+            )
+            internals_complete = all(name in names_after_internal for name in INTERNAL_LABEL_NAMES)
+            fat_id = segmentation_object.GetSegmentIdBySegmentName(FAT_LABEL_NAME)
+            air_id = segmentation_object.GetSegmentIdBySegmentName(AIR_LABEL_NAME)
+            fat_is_present = bool(
+                fat_id
+                and air_id
+                and segmentation.GetAttribute("SolidBody.PipelineStage") != "internal_complete"
+                and segmentation.GetAttribute("SolidBody.AirProfile") == AIR_PROFILE_VERSION
+            )
+            if internals_complete and not fat_is_present:
+                slicer.app.processEvents()
+                proceed_with_fat = slicer.util.confirmYesNoDisplay(
+                    "Internal tissues and Bone are complete.\n\n"
+                    "Continue by filling the remaining unassigned space inside the Body as Fat?\n\n"
+                    "Please do not use any Slicer options while Fat is being created. Wait for the final completion message.",
+                    "Internal Segmentation Complete — Continue to Fat"
+                )
+                if proceed_with_fat:
+                    fill_remaining_as_fat()
+                else:
+                    extraction_state["fat_skipped"] = True
+            elif internals_complete and fat_is_present:
+                print("Verified Body, internal classes, Bone, and Fat; no processing stages need to be repeated.")
+            elif not extraction_state["failed"]:
+                extraction_state["failed"] = True
+                slicer.util.errorDisplay(
+                    "Internal extraction finished without all expected labels. Rerun the script to rebuild the complete internal group."
+                )
 
         # Prepare the finished scene for review: show all segments except the
         # removed bed/support mask, and make the 3D surface translucent.
@@ -553,15 +816,17 @@ if slicer.util.confirmYesNoDisplay(
         if not extraction_state["failed"]:
             progressDialog.close()
             slicer.app.processEvents()
-            completion_message = (
-                "The outer-body segmentation is complete. Internal tissues, Bone, and Fat were skipped."
-                if extraction_state["skipped"]
-                else "Bone, Fat, and all requested tissue classes are complete. Thank you."
-            )
+            if extraction_state["internal_skipped"]:
+                completion_message = "The outer Body and Hollow are complete. The remaining steps were skipped. Processing has stopped; you may now use Slicer. Thank you."
+            elif extraction_state["fat_skipped"]:
+                completion_message = "Internal tissues and Bone are complete. Fat filling was skipped. Processing has stopped; you may now use Slicer. Thank you."
+            else:
+                completion_message = "The full segmentation pipeline is complete: Body, internal tissues, Bone, Air, and Fat. Processing has finished; you may now use Slicer. Thank you."
             slicer.util.infoDisplay(completion_message, "Segmentation Pipeline Complete")
 
     finally:
         progressDialog.close()
         slicer.app.processEvents()
-else:
-    print("SolidBody processing cancelled before any scene changes.")
+
+
+_run_pipeline()
