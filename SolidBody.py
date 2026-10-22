@@ -1,8 +1,8 @@
 """Build the bed-cut body, apply the requested cleanup, then add TS labels.
 
 The pipeline creates the outer body, extracts internal tissues, creates a Bone
-segment from the active volume-rendering opacity curve, closes small holes in Bone,
-and fills the remaining solid body envelope with a Fat segment.
+segment from a CT intensity threshold, closes small holes in Bone, and fills the
+remaining solid body envelope with a Fat segment.
 """
 
 import slicer
@@ -20,7 +20,6 @@ CLOSING_MM = 5.0                # Morphology-kernel diameter.
 GAUSSIAN_SIGMA_MM = 3.0         # Gaussian standard deviation.
 HOLLOW_THICKNESS_MM = 3.0       # Hollow Body itself to this inward wall thickness.
 BONE_MIN_HU = 150.0             # Lower bound for bone-like CT values.
-BONE_MIN_RENDER_OPACITY = 0.25  # Minimum opacity in the active rendering transfer function.
 BONE_HOLE_CLOSING_MM = 10.0     # Morphological closing applied to Bone at the end.
 # ---------------------------------------------------------------------------
 
@@ -280,8 +279,10 @@ if slicer.util.confirmYesNoDisplay(
 
 
         # Run internal-tissue extraction after Hollow, group the requested classes,
-        # then derive Bone from the active volume-rendering opacity curve.
-        TS_QUALITY = "normal"       # Use "fast" to reduce runtime, with reduced accuracy.
+        # then derive Bone from the adjustable CT intensity threshold.
+        # Pass speed explicitly to the extension; its visible radio-button state
+        # does not override this API argument.
+        TS_QUALITY = "fast"
         TS_CPU_ONLY = False         # False uses the GPU when available.
         TS_GROUP_NAMES = ["Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle", "Liver", "Heart", "OtherOrg"]
 
@@ -388,45 +389,22 @@ if slicer.util.confirmYesNoDisplay(
             return segment_id
 
 
-        def _add_bone_from_volume_rendering():
-            """Create Bone from the selected CT's active, shifted opacity transfer curve."""
+        def _add_bone_from_threshold():
+            """Create Bone using the adjustable CT threshold and retain its largest island."""
             updateProgress()
-            vr_logic = slicer.modules.volumerendering.logic()
-            vr_display = vr_logic.GetFirstVolumeRenderingDisplayNode(volume)
-            if vr_display is None:
-                raise RuntimeError(
-                    "No Volume Rendering settings were found for the CT. Apply the desired preset and Shift, then rerun."
-                )
-            property_node = vr_display.GetVolumePropertyNode()
-            if property_node is None:
-                raise RuntimeError("The CT Volume Rendering node has no transfer-function property.")
-            opacity_function = property_node.GetScalarOpacity()
-            if opacity_function is None or opacity_function.GetSize() < 2:
-                raise RuntimeError("The CT Volume Rendering opacity curve is empty.")
-
-            control_points = []
-            for point_index in range(opacity_function.GetSize()):
-                point = [0.0, 0.0, 0.0, 0.0]
-                opacity_function.GetNodeValue(point_index, point)
-                control_points.append((point[0], point[1]))
-            control_points.sort(key=lambda point: point[0])
-            transfer_hu = np.asarray([point[0] for point in control_points], dtype=np.float32)
-            transfer_opacity = np.asarray([point[1] for point in control_points], dtype=np.float32)
-
-            candidates = np.zeros(ct.shape, dtype=bool)
-            for slice_index in range(ct.shape[0]):
-                hu_slice = ct[slice_index].astype(np.float32, copy=False)
-                opacity_slice = np.interp(hu_slice, transfer_hu, transfer_opacity)
-                candidates[slice_index] = (
-                    (hu_slice >= BONE_MIN_HU)
-                    & (opacity_slice >= BONE_MIN_RENDER_OPACITY)
-                )
+            # Build Bone directly from CT values. No Volume Rendering node,
+            # preset, or Shift setting is needed for this threshold method.
+            candidates = ct.astype(np.float32, copy=False) >= BONE_MIN_HU
+            # Prevent a high-density scanner table/support outside the patient
+            # envelope from becoming the retained Bone island.
+            if solid_body_mask.shape == candidates.shape:
+                candidates &= solid_body_mask
             # Exclude voxels already identified by the posterior bed/support cut.
             if removed_mask.shape == candidates.shape:
                 candidates &= ~removed_mask
             if not np.any(candidates):
                 raise RuntimeError(
-                    "No Bone candidates remain. Adjust BONE_MIN_HU or BONE_MIN_RENDER_OPACITY."
+                    "No Bone candidates remain. Adjust BONE_MIN_HU."
                 )
 
             island_labels, island_count = ndi.label(candidates)
@@ -447,8 +425,8 @@ if slicer.util.confirmYesNoDisplay(
             )
             segmentation.GetDisplayNode().SetSegmentVisibility(bone_id, True)
             print(
-                "Bone created from the active rendering curve; %d islands found and the largest retained."
-                % island_count
+                "Bone created from CT values >= %.1f HU; %d islands found and the largest retained."
+                % (BONE_MIN_HU, island_count)
             )
             return bone_id
 
@@ -492,7 +470,7 @@ if slicer.util.confirmYesNoDisplay(
                 finally:
                     slicer.mrmlScene.RemoveNode(total_segmentation)
 
-                bone_id = _add_bone_from_volume_rendering()
+                bone_id = _add_bone_from_threshold()
                 slicer.util.selectModule("SegmentEditor")
                 editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
                 editor.setSegmentationNode(segmentation)
@@ -540,7 +518,7 @@ if slicer.util.confirmYesNoDisplay(
                 editor.setSourceVolumeNode(volume)
                 editor.setActiveEffectByName(None)
                 print("Internal tissues, Bone, and Fat extraction complete. Classes: Brain, Spinal cord, Lungs, Thyroid gland, Deep back muscle, Liver, Heart, OtherOrg, Bone, and Fat.")
-                print("Unassigned non-bone labels were grouped into OtherOrg; Bone was built from the CT rendering opacity curve.")
+                print("Unassigned non-bone labels were grouped into OtherOrg; Bone was built from the CT threshold.")
                 print("The left/right autochthon labels were combined into Deep back muscle.")
             except Exception as extraction_error:
                 message = "The outer body is complete, but the internal-tissue/Bone/Fat steps did not finish: %s" % extraction_error
