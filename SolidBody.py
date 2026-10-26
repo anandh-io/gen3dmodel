@@ -20,6 +20,7 @@ CLOSING_MM = 5.0                # Morphology-kernel diameter.
 GAUSSIAN_SIGMA_MM = 3.0         # Gaussian standard deviation.
 HOLLOW_THICKNESS_MM = 3.0       # Hollow Body itself to this inward wall thickness.
 BONE_MIN_HU = 150.0             # Lower bound for bone-like CT values.
+BONE_MIN_COMPONENT_MM3 = 125.0  # Remove only tiny disconnected Bone noise; preserve all larger bones.
 BONE_HOLE_CLOSING_MM = 10.0     # Morphological closing applied to Bone at the end.
 AIR_PADDING_MM = 2.5            # About one voxel of clearance at 2.5-mm CT spacing.
 AIR_LENGTH_FROM_TOP_MM = 300.0  # Air spans from the superior end down this far (adjust to neck end).
@@ -457,13 +458,13 @@ def _run_pipeline():
 
 
         def _add_bone_from_threshold():
-            """Create Bone using the adjustable CT threshold and retain its largest island."""
+            """Create Bone from CT threshold, apply the bed cut, and remove only tiny islands."""
             updateProgress()
             # Build Bone directly from CT values. No Volume Rendering node,
             # preset, or Shift setting is needed for this threshold method.
             candidates = ct.astype(np.float32, copy=False) >= BONE_MIN_HU
-            # Prevent a high-density scanner table/support outside the patient
-            # envelope from becoming the retained Bone island.
+            # Limit bone to the body and use the same posterior bed/support cut
+            # as the Body. This preserves multiple separate anatomical bones.
             if solid_body_mask.shape == candidates.shape:
                 candidates &= solid_body_mask
             # Exclude voxels already identified by the posterior bed/support cut.
@@ -477,8 +478,20 @@ def _run_pipeline():
             island_labels, island_count = ndi.label(candidates)
             island_sizes = np.bincount(island_labels.ravel())
             island_sizes[0] = 0
-            largest_island = int(np.argmax(island_sizes))
-            bone_mask = island_labels == largest_island
+            voxel_volume_mm3 = float(np.prod(volume.GetSpacing()))
+            min_component_voxels = max(
+                1, int(np.ceil(float(BONE_MIN_COMPONENT_MM3) / voxel_volume_mm3))
+            )
+            retained_labels = np.flatnonzero(island_sizes >= min_component_voxels)
+            retained_labels = retained_labels[retained_labels != 0]
+            removed_noise_count = island_count - int(retained_labels.size)
+            bone_mask = np.isin(island_labels, retained_labels)
+            del island_labels, island_sizes
+            if not np.any(bone_mask):
+                raise RuntimeError(
+                    "All Bone components were smaller than BONE_MIN_COMPONENT_MM3. "
+                    "Lower that value or adjust BONE_MIN_HU."
+                )
 
             segmentation_object = segmentation.GetSegmentation()
             existing_bone_id = segmentation_object.GetSegmentIdBySegmentName("Bone")
@@ -492,8 +505,9 @@ def _run_pipeline():
             )
             segmentation.GetDisplayNode().SetSegmentVisibility(bone_id, True)
             print(
-                "Bone created from CT values >= %.1f HU; %d islands found and the largest retained."
-                % (BONE_MIN_HU, island_count)
+                "Bone created from CT values >= %.1f HU; posterior bed cut applied; retained %d of %d connected components and removed %d noise components below %.1f mm^3."
+                % (BONE_MIN_HU, int(retained_labels.size), island_count,
+                   removed_noise_count, BONE_MIN_COMPONENT_MM3)
             )
             return bone_id
 
