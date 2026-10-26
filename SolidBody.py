@@ -1,5 +1,4 @@
 """Threshold the CT, clean the body mask, and add the requested TS labels.
-
 The pipeline applies Open, Close, Gaussian, and Hollow to the body before
 retaining its largest island. TotalSegmentator adds the requested labels after
 the body-processing steps finish.
