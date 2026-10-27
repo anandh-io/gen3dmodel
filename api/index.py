@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import secrets
 
@@ -8,6 +9,53 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 app = FastAPI(title="SolidBody API", version="1.0.0")
 bearer_scheme = HTTPBearer(auto_error=False)
 API_TOKEN = "anandh123"
+PIPELINE_MODULES = (
+    "config",
+    "body",
+    "air_fat",
+    "bone",
+    "slicer_support",
+    "totalsegmentator",
+    "pipeline",
+)
+
+
+def build_pipeline_script(outer_body: int) -> str:
+    """Bundle the modular pipeline into one script that runs inside Slicer."""
+    project_dir = Path(__file__).resolve().parent.parent
+    package_dir = project_dir / "solidbody_pipeline"
+    module_sources = {
+        module_name: (package_dir / (module_name + ".py")).read_text(encoding="utf-8")
+        for module_name in PIPELINE_MODULES
+    }
+
+    return (
+        "import sys\n"
+        "import types\n\n"
+        "_solidbody_package_name = 'solidbody_pipeline'\n"
+        "_solidbody_package = sys.modules.get(_solidbody_package_name)\n"
+        "if _solidbody_package is None:\n"
+        "    _solidbody_package = types.ModuleType(_solidbody_package_name)\n"
+        "    _solidbody_package.__path__ = []\n"
+        "    sys.modules[_solidbody_package_name] = _solidbody_package\n\n"
+        "_solidbody_module_sources = "
+        + json.dumps(module_sources, ensure_ascii=True)
+        + "\n"
+        "_solidbody_module_order = "
+        + json.dumps(PIPELINE_MODULES)
+        + "\n"
+        "for _solidbody_module_name in _solidbody_module_order:\n"
+        "    _solidbody_full_name = _solidbody_package_name + '.' + _solidbody_module_name\n"
+        "    _solidbody_module = types.ModuleType(_solidbody_full_name)\n"
+        "    _solidbody_module.__package__ = _solidbody_package_name\n"
+        "    sys.modules[_solidbody_full_name] = _solidbody_module\n"
+        "    setattr(_solidbody_package, _solidbody_module_name, _solidbody_module)\n"
+        "    exec(compile(_solidbody_module_sources[_solidbody_module_name], "
+        "'<' + _solidbody_full_name + '>', 'exec'), _solidbody_module.__dict__)\n\n"
+        "sys.modules['solidbody_pipeline.pipeline'].run_pipeline(outer_body="
+        + str(outer_body)
+        + ")\n"
+    )
 
 
 @app.get("/pipeline", response_class=PlainTextResponse)
@@ -27,15 +75,5 @@ def get_solidbody_code(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    code_path = Path(__file__).resolve().parent.parent / "SolidBody.py"
-    script = code_path.read_text(encoding="utf-8")
-    mode_setting = "OUTER_BODY_MODE = 0"
-    if script.count(mode_setting) != 1:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Could not configure the requested outer-body mode.",
-        )
-    script = script.replace(
-        mode_setting, "OUTER_BODY_MODE = %d" % outer_body, 1
-    )
+    script = build_pipeline_script(outer_body)
     return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")
