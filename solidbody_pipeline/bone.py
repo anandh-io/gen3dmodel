@@ -26,7 +26,7 @@ def create_bone_from_totalsegmentator(
     progress_label,
     add_final_segment,
 ):
-    """Create Bone, Eyes, and jugular-vein labels from TS task outputs."""
+    """Create Bone, Eyes, Parotid, and jugular-vein labels from TS outputs."""
     update_progress()
     slicer_bin = slicer.app.applicationDirPath()
     slicer_root = os.path.dirname(slicer_bin)
@@ -54,6 +54,14 @@ def create_bone_from_totalsegmentator(
     )
     craniofacial_only = {"skull", "teeth_upper", "teeth_lower"}
     eye_label_names = {"eye_left", "eye_right"}
+    def parotid_side(label_name):
+        normalized_name = label_name.lower().replace("_", "").replace(" ", "")
+        if normalized_name in ("parotidglandleft", "parotidleft"):
+            return "left"
+        if normalized_name in ("parotidglandright", "parotidright"):
+            return "right"
+        return None
+
     jugular_label_names = {
         "internal_jugular_vein_left",
         "internal_jugular_vein_right",
@@ -134,9 +142,11 @@ def create_bone_from_totalsegmentator(
         labels_used.add(label_name)
 
     eyes_mask = np.zeros(ct.shape, dtype=bool)
+    parotid_mask = np.zeros(ct.shape, dtype=bool)
     jugular_veins_mask = np.zeros(ct.shape, dtype=bool)
     craniofacial_found = set()
     eye_labels_found = set()
+    parotid_labels_found = set()
     jugular_labels_found = set()
     with tempfile.TemporaryDirectory(prefix="SlicerBoneSeg_") as work_dir:
         ct_path = os.path.join(work_dir, "input_ct.nii.gz")
@@ -157,8 +167,9 @@ def create_bone_from_totalsegmentator(
             )
             for filepath in glob.glob(os.path.join(task_output_dir, "*.nii*")):
                 label_name = label_name_from_file(filepath)
+                parotid_label_side = parotid_side(label_name)
                 if task_name == "head_glands_cavities":
-                    if label_name not in eye_label_names:
+                    if label_name not in eye_label_names and parotid_label_side is None:
                         continue
                 elif task_name == "headneck_bones_vessels":
                     if (not is_selected_bone_label(label_name)
@@ -171,7 +182,10 @@ def create_bone_from_totalsegmentator(
                 if task_name == "craniofacial_structures":
                     craniofacial_found.add(label_name)
                 if task_name == "head_glands_cavities":
-                    eye_labels_found.add(label_name)
+                    if label_name in eye_label_names:
+                        eye_labels_found.add(label_name)
+                    if parotid_label_side is not None:
+                        parotid_labels_found.add(parotid_label_side)
                 if task_name == "headneck_bones_vessels" and label_name in jugular_label_names:
                     jugular_labels_found.add(label_name)
                 label_node = slicer.util.loadLabelVolume(filepath)
@@ -189,6 +203,8 @@ def create_bone_from_totalsegmentator(
                     label_mask = label_array > 0
                     if label_name in eye_label_names:
                         eyes_mask |= label_mask
+                    elif parotid_label_side is not None:
+                        parotid_mask |= label_mask
                     elif label_name in jugular_label_names:
                         jugular_veins_mask |= label_mask
                     else:
@@ -209,6 +225,12 @@ def create_bone_from_totalsegmentator(
             raise RuntimeError(
                 "head_glands_cavities did not produce required eye labels: %s"
                 % ", ".join(sorted(missing_eyes))
+            )
+        missing_parotid = {"left", "right"} - parotid_labels_found
+        if missing_parotid:
+            raise RuntimeError(
+                "head_glands_cavities did not produce required Parotid labels: %s"
+                % ", ".join(sorted(missing_parotid))
             )
         missing_jugular = jugular_label_names - jugular_labels_found
         if missing_jugular:
@@ -258,6 +280,7 @@ def create_bone_from_totalsegmentator(
         "Bone", bone_mask, (0.90, 0.78, 0.48), visible=True
     )
     add_final_segment("Eyes", eyes_mask, (0.35, 0.82, 0.92))
+    add_final_segment("Parotid", parotid_mask, (0.72, 0.46, 0.75))
     add_final_segment(
         "Internal jugular vein", jugular_veins_mask, (0.85, 0.25, 0.35)
     )
@@ -266,5 +289,6 @@ def create_bone_from_totalsegmentator(
         % ", ".join(sorted(labels_used))
     )
     print("Added one Eyes segment from left/right eye labels.")
+    print("Added one Parotid segment combining left/right parotid labels.")
     print("Added one Internal jugular vein segment from left/right labels.")
     return bone_id

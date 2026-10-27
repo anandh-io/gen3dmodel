@@ -28,7 +28,7 @@ BODY_NAME = "Body"
 REMOVED_NAME = "RemovedBed_support"
 INTERNAL_LABEL_NAMES = [
     "Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle",
-    "Liver", "Heart", "OtherOrg", "Bone",
+    "Liver", "Heart", "OtherOrg", "Bone", "Parotid",
 ]
 FAT_LABEL_NAME = "Fat"
 AIR_LABEL_NAME = "Air"

@@ -357,7 +357,7 @@ def run_pipeline(outer_body=0):
                 editor.setActiveEffectByName(None)
                 segmentation.SetAttribute("SolidBody.PipelineStage", "internal_complete")
 
-                print("Internal tissues and Bone extraction complete. Added Eyes and Internal jugular vein segments.")
+                print("Internal tissues, Bone, Eyes, Parotid, and Internal jugular vein extraction complete.")
                 print("Unassigned non-bone labels were grouped into OtherOrg.")
                 print("Bone uses selected TotalSegmentator labels and retains separate bone components.")
                 print("The left/right autochthon labels were combined into Deep back muscle.")
