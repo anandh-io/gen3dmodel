@@ -1,0 +1,34 @@
+"""User-adjustable parameters and shared segment names."""
+
+# -------------------------- Adjust these values ---------------------------
+HU_MIN = -240
+POSTERIOR_CUT_DEPTH_MM = 145.0  # Existing value retained; increase to cut farther toward the patient.
+OPENING_MM = 3.0                # Morphology-kernel diameter.
+CLOSING_MM = 5.0                # Morphology-kernel diameter.
+GAUSSIAN_SIGMA_MM = 3.0         # Gaussian standard deviation.
+HOLLOW_THICKNESS_MM = 3.0       # Hollow Body itself to this inward wall thickness.
+BONE_TOTALSEG_DEVICE = "gpu"    # Change to "cpu" if GPU processing is unavailable.
+BONE_SMOOTHING_KERNEL_MM = 1.0  # Set to 0 to disable median smoothing.
+BONE_POSTERIOR_CUT_RAS_Y_MM = None  # Leave None to retain all segmented bone.
+AIR_PADDING_MM = 2.5            # About one voxel of clearance at 2.5-mm CT spacing.
+AIR_LENGTH_FROM_TOP_MM = 300.0  # Air spans from the superior end down this far (adjust to neck end).
+AIR_MAX_HU = -300.0             # Includes partial-volume air at cavity boundaries.
+AIR_OPENING_CLOSE_MM = 15.0     # Closes nasal/oral openings before filling air cavities.
+AIR_PROFILE_VERSION = "internal-cavity-v6-trachea-largest-island"
+TS_QUALITY = "fast"
+TS_CPU_ONLY = False
+TS_GROUP_NAMES = [
+    "Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle",
+    "Liver", "Heart", "Air", "OtherOrg",
+]
+# ---------------------------------------------------------------------------
+
+SEGMENTATION_NAME = "SolidBody"
+BODY_NAME = "Body"
+REMOVED_NAME = "RemovedBed_support"
+INTERNAL_LABEL_NAMES = [
+    "Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle",
+    "Liver", "Heart", "OtherOrg", "Bone",
+]
+FAT_LABEL_NAME = "Fat"
+AIR_LABEL_NAME = "Air"
