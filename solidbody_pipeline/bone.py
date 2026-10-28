@@ -81,12 +81,8 @@ def create_bone_from_totalsegmentator(
             or label_name.startswith(bone_name_prefixes)
         )
 
-    def run_bone_task(ct_path, output_dir, task_name, log_file):
+    def start_bone_task(ct_path, output_dir, task_name, log_file):
         os.makedirs(output_dir, exist_ok=True)
-        progress_label.setText(
-            "Running the {} task to create Bone. Please wait.".format(task_name)
-        )
-        slicer.app.processEvents()
         command = [
             python_slicer,
             totalsegmentator_exe,
@@ -98,23 +94,15 @@ def create_bone_from_totalsegmentator(
         ]
         # Omitting acceleration flags selects Normal quality and the
         # normal-resolution model.
-        with open(log_file, "w", encoding="utf-8") as output_log:
+        output_log = open(log_file, "w", encoding="utf-8")
+        try:
             process = subprocess.Popen(
                 command, stdout=output_log, stderr=subprocess.STDOUT
             )
-            while process.poll() is None:
-                slicer.app.processEvents()
-                time.sleep(0.1)
-        if process.returncode != 0:
-            try:
-                with open(log_file, "r", encoding="utf-8", errors="replace") as f:
-                    log_text = f.read()[-5000:]
-            except Exception:
-                log_text = "Could not read the TotalSegmentator log."
-            raise RuntimeError(
-                "TotalSegmentator task '%s' failed.\n\n%s"
-                % (task_name, log_text)
-            )
+        except Exception:
+            output_log.close()
+            raise
+        return process, output_log
 
     bone_mask = np.zeros(ct.shape, dtype=bool)
     labels_used = set()
@@ -156,18 +144,66 @@ def create_bone_from_totalsegmentator(
         if not slicer.util.saveNode(volume, ct_path):
             raise RuntimeError("Could not save the CT as a temporary NIfTI.")
 
-        for task_name in (
+        task_names = (
             "craniofacial_structures",
             "headneck_bones_vessels",
             "head_glands_cavities",
-        ):
-            task_output_dir = os.path.join(work_dir, task_name)
-            run_bone_task(
-                ct_path,
-                task_output_dir,
-                task_name,
-                os.path.join(task_output_dir, "totalsegmentator.log"),
+        )
+        task_processes = {}
+        try:
+            for task_name in task_names:
+                task_output_dir = os.path.join(work_dir, task_name)
+                progress_label.setText(
+                    "Starting the {} task in parallel. Please wait.".format(
+                        task_name
+                    )
+                )
+                slicer.app.processEvents()
+                task_processes[task_name] = start_bone_task(
+                    ct_path,
+                    task_output_dir,
+                    task_name,
+                    os.path.join(task_output_dir, "totalsegmentator.log"),
+                )
+
+            progress_label.setText(
+                "Running the Bone tasks in parallel. Please wait."
             )
+            while any(
+                process.poll() is None
+                for process, _ in task_processes.values()
+            ):
+                slicer.app.processEvents()
+                time.sleep(0.1)
+
+            task_failures = []
+            for task_name, (process, _) in task_processes.items():
+                if process.returncode == 0:
+                    continue
+                task_output_dir = os.path.join(work_dir, task_name)
+                log_file = os.path.join(task_output_dir, "totalsegmentator.log")
+                try:
+                    with open(
+                        log_file, "r", encoding="utf-8", errors="replace"
+                    ) as f:
+                        log_text = f.read()[-5000:]
+                except Exception:
+                    log_text = "Could not read the TotalSegmentator log."
+                task_failures.append(
+                    "TotalSegmentator task '%s' failed.\n\n%s"
+                    % (task_name, log_text)
+                )
+            if task_failures:
+                raise RuntimeError("\n\n".join(task_failures))
+        finally:
+            for process, output_log in task_processes.values():
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait()
+                output_log.close()
+
+        for task_name in task_names:
+            task_output_dir = os.path.join(work_dir, task_name)
             for filepath in glob.glob(os.path.join(task_output_dir, "*.nii*")):
                 label_name = label_name_from_file(filepath)
                 parotid_label_side = parotid_side(label_name)
