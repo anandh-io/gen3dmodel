@@ -30,7 +30,7 @@ def run_total_task(
     ts_logic.useStandardSegmentNames = True
     ts_logic.robustCrop = False
     ts_logic.removeSmallBlobs = False
-    ts_logic.higherOrderResampling = False
+    ts_logic.higherOrderResampling = True
     ts_logic.bodyCrop = False
 
     temp_name = "_TS_Temporary_" + task_name

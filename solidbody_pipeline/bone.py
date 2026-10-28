@@ -94,6 +94,7 @@ def create_bone_from_totalsegmentator(
             "-o", output_dir,
             "--device", BONE_TOTALSEG_DEVICE,
             "--task", task_name,
+            "--higher_order_resampling",
         ]
         # Omitting acceleration flags selects Normal quality and the
         # normal-resolution model.
@@ -279,7 +280,7 @@ def create_bone_from_totalsegmentator(
         )
 
     bone_id = add_final_segment(
-        "Bone", bone_mask, (0.90, 0.78, 0.48), visible=True
+        "Bone", bone_mask, (0.83, 0.83, 0.83), visible=True
     )
     add_final_segment("Eyes", eyes_mask, (0.35, 0.82, 0.92))
     add_final_segment("Parotid", parotid_mask, (0.72, 0.46, 0.75))
