@@ -141,7 +141,7 @@ def run_pipeline(outer_body=0):
             volume.GetIJKToRASMatrix(ijk_to_ras)
             if outer_body == 1:
                 largest_body = create_totalsegmentator_outer_body(
-                    slicer, volume, ct.shape, updateProgress
+                    slicer, volume, ct.shape, updateProgress, TS_QUALITY
                 )
                 removed_mask = np.zeros(ct.shape, dtype=bool)
                 cut_plane_ras_y = float("nan")

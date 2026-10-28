@@ -15,7 +15,7 @@ AIR_LENGTH_FROM_TOP_MM = 300.0  # Air spans from the superior end down this far 
 AIR_MAX_HU = -300.0             # Includes partial-volume air at cavity boundaries.
 AIR_OPENING_CLOSE_MM = 15.0     # Closes nasal/oral openings before filling air cavities.
 AIR_PROFILE_VERSION = "internal-cavity-v6-trachea-largest-island"
-TS_QUALITY = "fast"
+TS_QUALITY = "normal"
 TS_CPU_ONLY = False
 TS_GROUP_NAMES = [
     "Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle",

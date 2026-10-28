@@ -95,6 +95,8 @@ def create_bone_from_totalsegmentator(
             "--device", BONE_TOTALSEG_DEVICE,
             "--task", task_name,
         ]
+        # Omitting acceleration flags selects Normal quality and the
+        # normal-resolution model.
         with open(log_file, "w", encoding="utf-8") as output_log:
             process = subprocess.Popen(
                 command, stdout=output_log, stderr=subprocess.STDOUT
