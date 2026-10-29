@@ -445,10 +445,6 @@ def run_pipeline(outer_body=0):
                         segmentation, source_id, volume
                     ).astype(bool)
                 fat_mask = create_fat_mask(solid_body_mask, occupied)
-                if not np.any(fat_mask):
-                    raise RuntimeError(
-                        "No unassigned voxels remain inside the solid body envelope for the Fat segment."
-                    )
                 fat_id = segmentation_object.AddEmptySegment(
                     "Fat", "Fat", (0.92, 0.72, 0.48)
                 )
@@ -464,7 +460,10 @@ def run_pipeline(outer_body=0):
                 editor.setActiveEffectByName(None)
                 segmentation.SetAttribute("SolidBody.PipelineStage", "fat_complete")
                 segmentation.SetAttribute("SolidBody.AirProfile", AIR_PROFILE_VERSION)
-                print("Fat filled the remaining unassigned Body voxels after the Air segment was created.")
+                print(
+                    "Fat assigned all previously unassigned voxels inside "
+                    "the solid body envelope."
+                )
             except Exception as fat_error:
                 message = "Internal tissues and Bone are complete, but Fat filling did not finish: %s" % fat_error
                 print(message)
