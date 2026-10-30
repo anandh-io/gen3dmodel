@@ -196,10 +196,34 @@ def run_pipeline(outer_body=0):
             solid_body_mask, _ = largest_island(solid_body_mask)
             solid_body_mask = fill_axial_holes(solid_body_mask)
 
-            apply_segment_editor_effect(slicer, updateProgress, "Hollow", {
-                "ShellMode": "INSIDE_SURFACE",
-                "ShellThicknessMm": HOLLOW_THICKNESS_MM,
-            })
+            # Build the skin as an inward-only shell from the smoothed outer
+            # envelope. This guarantees the skin stays on the patient side of
+            # the contour and leaves the inner volume available for labels.
+            updateProgress("Creating the inward skin shell...")
+            spacing_xyz = volume.GetSpacing()
+            spacing_kji = (spacing_xyz[2], spacing_xyz[1], spacing_xyz[0])
+            shell_extent = tuple(
+                int(np.ceil(HOLLOW_THICKNESS_MM / axis_spacing))
+                for axis_spacing in spacing_kji
+            )
+            shell_k, shell_j, shell_i = np.ogrid[
+                -shell_extent[0]:shell_extent[0] + 1,
+                -shell_extent[1]:shell_extent[1] + 1,
+                -shell_extent[2]:shell_extent[2] + 1,
+            ]
+            shell_kernel = (
+                (shell_k * spacing_kji[0]) ** 2
+                + (shell_j * spacing_kji[1]) ** 2
+                + (shell_i * spacing_kji[2]) ** 2
+                <= HOLLOW_THICKNESS_MM ** 2
+            )
+            inner_body = ndi.binary_erosion(
+                solid_body_mask, structure=shell_kernel, border_value=0
+            )
+            skin_shell = solid_body_mask & ~inner_body
+            slicer.util.updateSegmentBinaryLabelmapFromArray(
+                skin_shell.astype(np.uint8), segmentation, body_id, volume
+            )
             apply_segment_editor_effect(slicer, updateProgress, "Islands", {
                 "Operation": "KEEP_LARGEST_ISLAND",
             })
