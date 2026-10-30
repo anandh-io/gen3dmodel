@@ -283,6 +283,9 @@ def run_pipeline(outer_body=0):
                 raise RuntimeError(
                     "Mask for '%s' does not match the selected CT geometry." % segment_name
                 )
+            # The pre-Hollow mask is the patient's outer skin envelope. Use it
+            # as a hard containment boundary for every generated inner label.
+            mask = mask.astype(bool, copy=False) & solid_body_mask
             segment_id = segmentation.GetSegmentation().AddEmptySegment(
                 segment_name, segment_name, color
             )
@@ -413,6 +416,7 @@ def run_pipeline(outer_body=0):
                     opening_close_mm=AIR_OPENING_CLOSE_MM,
                     length_from_top_mm=AIR_LENGTH_FROM_TOP_MM,
                 )
+                air_mask &= solid_body_mask
 
                 other_org_id = segmentation_object.GetSegmentIdBySegmentName("OtherOrg")
                 if other_org_id and np.any(air_mask):
