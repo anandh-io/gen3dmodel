@@ -432,7 +432,7 @@ def run_pipeline(outer_body=0):
                 )
                 segmentation.GetDisplayNode().SetSegmentVisibility(air_id, True)
                 print(
-                    "Air combines CT cavity voxels (<= %.1f HU) and TotalSegmentator trachea; opening close %.1f mm; contour clearance %.1f mm; superior-to-cutoff extent %.1f mm; retained largest of %d Air islands (%d voxels)."
+                    "Air combines all CT cavity components (<= %.1f HU) and TotalSegmentator trachea; opening close %.1f mm; contour clearance %.1f mm; superior-to-cutoff extent %.1f mm; found %d Air components (%d voxels)."
                     % (AIR_MAX_HU, AIR_OPENING_CLOSE_MM, AIR_PADDING_MM,
                        AIR_LENGTH_FROM_TOP_MM, air_island_count, int(air_mask.sum()))
                 )

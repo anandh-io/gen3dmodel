@@ -3,9 +3,6 @@
 import numpy as np
 from scipy import ndimage as ndi
 
-from .body import largest_island
-
-
 def create_air_mask(
     ct,
     solid_body_mask,
@@ -84,8 +81,13 @@ def create_air_mask(
         )
         air_mask[slice_index] &= slice_z >= inferior_cutoff_z
 
+    # The nasal and oral cavities can be disconnected from the trachea in the
+    # thresholded mask (especially where mucosa or partial-volume voxels exceed
+    # max_hu). Keep every candidate cavity and the TotalSegmentator trachea;
+    # retaining only the largest island drops the small but valid upper-airway
+    # regions in some patients.
     air_mask |= trachea_air_mask
-    air_mask, island_count = largest_island(air_mask)
+    _, island_count = ndi.label(air_mask)
     return air_mask, island_count
 
 
