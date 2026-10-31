@@ -43,8 +43,8 @@ from .body import (
 )
 from .slicer_support import (
     apply_segment_editor_effect,
-    get_required_0_5mm_ct,
-    validate_required_0_5mm_ct,
+    get_required_interpolated_ct,
+    validate_interpolated_ct,
 )
 from .totalsegmentator import group_total_label, run_total_task
 
@@ -54,8 +54,8 @@ def run_pipeline(outer_body=0):
     outer_body_mode = "totalsegmentator" if outer_body == 1 else "manual"
 
     try:
-        volume = get_required_0_5mm_ct(slicer)
-        ct = validate_required_0_5mm_ct(slicer, volume)
+        volume = get_required_interpolated_ct(slicer)
+        ct = validate_interpolated_ct(slicer, volume)
     except (MemoryError, RuntimeError, ValueError) as exc:
         slicer.util.errorDisplay(str(exc))
         raise
@@ -131,7 +131,7 @@ def run_pipeline(outer_body=0):
                 )
 
             segmentation_name = slicer.mrmlScene.GenerateUniqueName(
-                SEGMENTATION_NAME + "_CT_Interpolated_0_5mm"
+                SEGMENTATION_NAME + "_" + volume.GetName()
             )
             segmentation = slicer.mrmlScene.AddNewNodeByClass(
                 "vtkMRMLSegmentationNode", segmentation_name
@@ -152,7 +152,7 @@ def run_pipeline(outer_body=0):
                 "SolidBody.InputVolumeName", volume.GetName()
             )
             segmentation.SetAttribute(
-                "SolidBody.PipelineVersion", "validated-0.5mm-input-v1"
+                "SolidBody.PipelineVersion", "validated-interpolated-input-v2"
             )
             seg = segmentation.GetSegmentation()
             body_id = seg.AddEmptySegment(BODY_NAME, BODY_NAME)

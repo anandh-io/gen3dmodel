@@ -7,10 +7,18 @@ from scipy import ndimage
 import vtk
 
 
-CT_0_5MM_NAME = "CT_Interpolated_0_5mm"
+CT_INTERPOLATED_VOLUMES = {
+    "CT_Interpolated_1mm": {
+        "spacing": (1.0, 1.0, 1.0),
+        "provenance": "linear-1mm-v2",
+    },
+    "CT_Interpolated_0_5mm": {
+        "spacing": (0.5, 0.5, 0.5),
+        "provenance": "linear-0.5mm-v1",
+    },
+}
 CT_INTERPOLATION_PROVENANCE = "CTInterpolation.Pipeline"
 CT_INTERPOLATION_SOURCE_ID = "CTInterpolation.SourceVolumeID"
-CT_INTERPOLATION_PROVENANCE_VALUE = "linear-0.5mm-v1"
 CT_VALIDATION_SAMPLE_LIMIT = 750000
 CT_VALIDATION_SLAB_DEPTH = 4
 CT_HU_PERCENTILES = (1, 5, 25, 50, 75, 95, 99)
@@ -41,23 +49,22 @@ def get_active_ct(slicer):
     )
 
 
-def get_required_0_5mm_ct(slicer):
-    """Select the exact 0.5-mm volume name without consulting the active view."""
-    matches = [
-        node
-        for node in slicer.util.getNodesByClass("vtkMRMLScalarVolumeNode")
-        if node.GetName() == CT_0_5MM_NAME
-    ]
-    if not matches:
-        raise RuntimeError(
-            "CT_Interpolated_0_5mm not found. Run the CT enhancement pipeline first."
-        )
-    if len(matches) != 1:
-        raise RuntimeError(
-            "Multiple scalar volumes are named CT_Interpolated_0_5mm. "
-            "Resolve the duplicate node names before running segmentation."
-        )
-    return matches[0]
+def get_required_interpolated_ct(slicer):
+    """Prefer the exact 1-mm output, then the validated legacy 0.5-mm output."""
+    volumes = slicer.util.getNodesByClass("vtkMRMLScalarVolumeNode")
+    for name in CT_INTERPOLATED_VOLUMES:
+        matches = [node for node in volumes if node.GetName() == name]
+        if len(matches) > 1:
+            raise RuntimeError(
+                "Multiple scalar volumes are named %s. Resolve the duplicate "
+                "node names before running segmentation." % name
+            )
+        if matches:
+            return matches[0]
+    raise RuntimeError(
+        "Neither CT_Interpolated_1mm nor CT_Interpolated_0_5mm was found. "
+        "Run the CT enhancement pipeline first."
+    )
 
 
 def _volume_ijk_to_ras(volume):
@@ -259,31 +266,36 @@ def synchronize_output_ct_display(
         )
 
 
-def validate_required_0_5mm_ct(slicer, volume):
-    """Validate 0.5-mm geometry and HU data before any segmentation work."""
-    if volume.GetName() != CT_0_5MM_NAME:
+def validate_interpolated_ct(slicer, volume):
+    """Validate a supported interpolated CT geometry and HU data."""
+    volume_name = volume.GetName()
+    volume_config = CT_INTERPOLATED_VOLUMES.get(volume_name)
+    if volume_config is None:
         raise RuntimeError(
-            "Segmentation input must be named exactly %s." % CT_0_5MM_NAME
+            "Segmentation input must be named CT_Interpolated_1mm or "
+            "CT_Interpolated_0_5mm."
         )
+    expected_spacing = np.asarray(volume_config["spacing"], dtype=np.float64)
+    expected_provenance = volume_config["provenance"]
     if volume.GetTransformNodeID():
         raise RuntimeError(
-            "The selected 0.5-mm CT has a parent transform; refusing to "
+            "The selected interpolated CT has a parent transform; refusing to "
             "segment unvalidated transformed geometry."
         )
     image_data = volume.GetImageData()
     if image_data is None or image_data.GetPointData().GetScalars() is None:
-        raise RuntimeError("CT_Interpolated_0_5mm has no scalar image data.")
+        raise RuntimeError("%s has no scalar image data." % volume_name)
 
     output_array = slicer.util.arrayFromVolume(volume)
     output_dimensions = tuple(image_data.GetDimensions())
     if tuple(output_array.shape) != tuple(reversed(output_dimensions)):
         raise RuntimeError(
-            "The 0.5-mm CT array shape does not match its image dimensions."
+            "The interpolated CT array shape does not match its image dimensions."
         )
     if output_array.dtype != np.dtype(np.float32):
         raise RuntimeError(
-            "CT_Interpolated_0_5mm must retain Float32 intensity data; "
-            "observed %s." % output_array.dtype
+            "%s must retain Float32 intensity data; observed %s."
+            % (volume_name, output_array.dtype)
         )
     output_matrix = _volume_ijk_to_ras(volume)
     output_spacing = np.linalg.norm(output_matrix[:3, :3], axis=0)
@@ -292,20 +304,20 @@ def validate_required_0_5mm_ct(slicer, volume):
         or np.any(~np.isfinite(output_spacing))
         or np.any(output_spacing <= 0)
     ):
-        raise RuntimeError("The 0.5-mm CT has invalid IJK-to-RAS geometry.")
+        raise RuntimeError("The interpolated CT has invalid IJK-to-RAS geometry.")
     output_direction = output_matrix[:3, :3] / output_spacing[np.newaxis, :]
-    if not np.allclose(output_spacing, (0.5, 0.5, 0.5), atol=1e-4):
+    if not np.allclose(output_spacing, expected_spacing, atol=1e-4):
         raise RuntimeError(
-            "CT_Interpolated_0_5mm spacing must be 0.5 mm on each axis; "
-            "observed %s." % (tuple(output_spacing),)
+            "%s spacing must be %s mm; observed %s."
+            % (volume_name, tuple(expected_spacing), tuple(output_spacing))
         )
     if not np.allclose(output_direction.T @ output_direction, np.eye(3), atol=1e-5):
-        raise RuntimeError("The 0.5-mm CT orientation is not orthonormal.")
+        raise RuntimeError("The interpolated CT orientation is not orthonormal.")
 
-    if volume.GetAttribute(CT_INTERPOLATION_PROVENANCE) != CT_INTERPOLATION_PROVENANCE_VALUE:
+    if volume.GetAttribute(CT_INTERPOLATION_PROVENANCE) != expected_provenance:
         raise RuntimeError(
-            "CT_Interpolated_0_5mm does not have the expected interpolation "
-            "provenance; refusing to use an unverified volume."
+            "%s does not have the expected interpolation provenance; "
+            "refusing to use an unverified volume." % volume_name
         )
     source_id = volume.GetAttribute(CT_INTERPOLATION_SOURCE_ID)
     source_volume = slicer.mrmlScene.GetNodeByID(source_id) if source_id else None
@@ -315,12 +327,12 @@ def validate_required_0_5mm_ct(slicer, volume):
         or source_volume is volume
     ):
         raise RuntimeError(
-            "The original CT referenced by CT_Interpolated_0_5mm is not "
-            "available; physical alignment cannot be verified."
+            "The original CT referenced by %s is not available; physical "
+            "alignment cannot be verified." % volume_name
         )
     if source_volume.GetAttribute(CT_INTERPOLATION_PROVENANCE):
         raise RuntimeError(
-            "The 0.5-mm CT references another interpolated volume instead of "
+            "The interpolated CT references another interpolated volume instead of "
             "the original CT; refusing to chain resampling geometries."
         )
     if source_volume.GetTransformNodeID():
@@ -346,15 +358,17 @@ def validate_required_0_5mm_ct(slicer, volume):
     source_direction = source_matrix[:3, :3] / source_spacing[np.newaxis, :]
     if not np.allclose(source_direction, output_direction, atol=1e-5):
         raise RuntimeError(
-            "The 0.5-mm CT orientation does not match its referenced original CT."
+            "The interpolated CT orientation does not match its referenced "
+            "original CT."
         )
 
+    target_spacing = float(expected_spacing[0])
     expected_dimensions = tuple(
         max(
             1,
             int(
                 math.ceil(
-                    source_dimensions[axis] * source_spacing[axis] / 0.5 - 1e-10
+                    source_dimensions[axis] * source_spacing[axis] / target_spacing - 1e-10
                 )
             ),
         )
@@ -362,15 +376,15 @@ def validate_required_0_5mm_ct(slicer, volume):
     )
     if output_dimensions != expected_dimensions:
         raise RuntimeError(
-            "The 0.5-mm CT dimensions %s do not match the source-derived "
-            "dimensions %s." % (output_dimensions, expected_dimensions)
+            "%s dimensions %s do not match the source-derived dimensions %s."
+            % (volume_name, output_dimensions, expected_dimensions)
         )
     expected_origin = source_matrix[:3, 3] + source_direction @ (
-        np.full(3, 0.5, dtype=np.float64) - source_spacing
+        expected_spacing - source_spacing
     ) / 2.0
     if not np.allclose(output_matrix[:3, 3], expected_origin, atol=1e-4):
         raise RuntimeError(
-            "The 0.5-mm CT origin does not match its source-derived physical grid."
+            "The interpolated CT origin does not match its source-derived physical grid."
         )
 
     source_corners = _volume_support_corners(source_matrix, source_dimensions)
@@ -386,15 +400,15 @@ def validate_required_0_5mm_ct(slicer, volume):
             output_corner_ijk[:, axis] > output_dimensions[axis] - 0.5 + 1e-4
         ):
             raise RuntimeError(
-                "The 0.5-mm CT does not cover the original CT's physical bounds."
+                "The interpolated CT does not cover the original CT's physical bounds."
             )
 
     output_stats = _streaming_intensity_statistics(output_array)
     source_stats = _streaming_intensity_statistics(source_array)
     if output_stats["nan_count"] or output_stats["infinite_count"]:
         raise RuntimeError(
-            "CT_Interpolated_0_5mm contains %d NaN and %d infinite values."
-            % (output_stats["nan_count"], output_stats["infinite_count"])
+            "%s contains %d NaN and %d infinite values."
+            % (volume_name, output_stats["nan_count"], output_stats["infinite_count"])
         )
     if source_stats["nan_count"] or source_stats["infinite_count"]:
         raise RuntimeError(
@@ -498,7 +512,7 @@ def validate_required_0_5mm_ct(slicer, volume):
             source_stats["percentiles"],
         )
     )
-    print("Physical RAS HU comparison (source -> 0.5 mm output):")
+    print("Physical RAS HU comparison (source -> %s output):" % volume_name)
     for coordinate, source_value, output_value in zip(
         ras_samples, source_hu, output_hu
     ):
@@ -514,8 +528,9 @@ def validate_required_0_5mm_ct(slicer, volume):
             )
         )
     print(
-        "Validation result: PASS (0.5-mm geometry, physical coverage/alignment, "
+        "Validation result: PASS (%g-mm geometry, physical coverage/alignment, "
         "finite HU values, source-range consistency, and RAS samples)."
+        % target_spacing
     )
     print("Reference volume for every segmentation result: %s (%s)." % (
         volume.GetName(), volume.GetID()
