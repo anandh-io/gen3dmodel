@@ -134,6 +134,18 @@ def _validate_output_ownership(output_volume, source_volume):
     if output_volume is None:
         return
     if output_volume.GetAttribute(PROVENANCE_ATTRIBUTE) != "linear-v1":
+        image_data = output_volume.GetImageData()
+        is_empty_placeholder = (
+            (image_data is None or image_data.GetNumberOfPoints() == 0)
+            and not output_volume.GetStorageNodeID()
+            and not output_volume.GetTransformNodeID()
+        )
+        if is_empty_placeholder:
+            print(
+                "Reusing the empty, unlinked '%s' placeholder left by an "
+                "incomplete interpolation run." % OUTPUT_VOLUME_NAME
+            )
+            return
         raise RuntimeError(
             "A volume named '%s' already exists but was not created by this "
             "interpolation pipeline. It was left unchanged."
@@ -388,11 +400,11 @@ def run_ct_interpolation():
         )
     if output_volume.GetDisplayNode() is None:
         output_volume.CreateDefaultDisplayNodes()
+    output_volume.SetAttribute(PROVENANCE_ATTRIBUTE, "linear-v1")
+    output_volume.SetAttribute(SOURCE_ID_ATTRIBUTE, source_volume.GetID())
     slicer.util.updateVolumeFromArray(output_volume, output_array)
     output_volume.SetIJKToRASMatrix(output_matrix_vtk)
     output_volume.SetName(OUTPUT_VOLUME_NAME)
-    output_volume.SetAttribute(PROVENANCE_ATTRIBUTE, "linear-v1")
-    output_volume.SetAttribute(SOURCE_ID_ATTRIBUTE, source_volume.GetID())
     output_volume.SetAttribute(
         "CTInterpolation.TargetSpacingXYZmm",
         ",".join("%.6f" % value for value in TARGET_SPACING_XYZ_MM),
