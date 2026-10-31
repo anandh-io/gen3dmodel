@@ -207,7 +207,9 @@ def _sample_corresponding_hu(source_array, output_array, source_matrix, output_m
     return ras, source_samples, output_samples
 
 
-def synchronize_output_ct_display(source_volume, output_volume):
+def synchronize_output_ct_display(
+    source_volume, output_volume, lock_window_level=False
+):
     """Match the output display to the current source display without changing source."""
     source_display = source_volume.GetDisplayNode()
     output_display = output_volume.GetDisplayNode()
@@ -229,15 +231,18 @@ def synchronize_output_ct_display(source_volume, output_volume):
     window = float(source_display.GetWindow())
     level = float(source_display.GetLevel())
     auto_window_level = bool(source_display.GetAutoWindowLevel())
+    output_auto_window_level = (
+        False if lock_window_level else auto_window_level
+    )
     output_display.SetAutoWindowLevel(False)
     output_display.SetWindow(window)
     output_display.SetLevel(level)
-    output_display.SetAutoWindowLevel(auto_window_level)
+    output_display.SetAutoWindowLevel(output_auto_window_level)
     if (
         output_display.GetColorNodeID() != color_node_id
         or float(output_display.GetWindow()) != window
         or float(output_display.GetLevel()) != level
-        or bool(output_display.GetAutoWindowLevel()) != auto_window_level
+        or bool(output_display.GetAutoWindowLevel()) != output_auto_window_level
     ):
         raise RuntimeError(
             "The interpolated CT display does not match the original CT."
@@ -247,6 +252,11 @@ def synchronize_output_ct_display(source_volume, output_volume):
         "auto-window-level=%s."
         % (window, level, color_node_id, auto_window_level)
     )
+    if lock_window_level and auto_window_level:
+        print(
+            "The output auto-window-level mode is disabled to keep its "
+            "window/level identical to the original CT for comparison."
+        )
 
 
 def validate_required_0_5mm_ct(slicer, volume):

@@ -7,11 +7,12 @@ import slicer
 import vtk
 from scipy import ndimage
 
-from .slicer_support import get_active_ct
+from .slicer_support import get_active_ct, synchronize_output_ct_display
 
 
 OUTPUT_VOLUME_NAME = "CT_Interpolated_1mm"
-TARGET_SPACING_XYZ_MM = (1.1, 1.1, 1.0)
+TARGET_SPACING_XYZ_MM = (1.0, 1.0, 1.0)
+PROVENANCE_VALUE = "linear-1mm-v2"
 LAYOUT_ID = slicer.vtkMRMLLayoutNode.SlicerLayoutUserView
 LAYOUT_ATTRIBUTE = "CTInterpolation.SideBySideLayout"
 LAYOUT_XML = """<layout type="horizontal">
@@ -125,6 +126,30 @@ def _find_existing_output():
     return matches[0] if matches else None
 
 
+def _select_original_ct():
+    volume = get_active_ct(slicer)
+    if not volume.GetAttribute(PROVENANCE_ATTRIBUTE):
+        return volume
+
+    source_id = volume.GetAttribute(SOURCE_ID_ATTRIBUTE)
+    source_volume = slicer.mrmlScene.GetNodeByID(source_id) if source_id else None
+    if (
+        source_volume is not None
+        and source_volume.IsA("vtkMRMLScalarVolumeNode")
+        and not source_volume.GetAttribute(PROVENANCE_ATTRIBUTE)
+    ):
+        print(
+            "The active volume %r is an interpolation output; using its "
+            "referenced original CT %r instead."
+            % (volume.GetName(), source_volume.GetName())
+        )
+        return source_volume
+    raise RuntimeError(
+        "The active volume is an interpolation output, and its original CT "
+        "cannot be identified. Select the original CT and rerun."
+    )
+
+
 def _validate_output_ownership(output_volume, source_volume):
     if output_volume is source_volume:
         raise RuntimeError(
@@ -133,7 +158,10 @@ def _validate_output_ownership(output_volume, source_volume):
         )
     if output_volume is None:
         return
-    if output_volume.GetAttribute(PROVENANCE_ATTRIBUTE) != "linear-v1":
+    if output_volume.GetAttribute(PROVENANCE_ATTRIBUTE) not in (
+        "linear-v1",
+        PROVENANCE_VALUE,
+    ):
         image_data = output_volume.GetImageData()
         is_empty_placeholder = (
             (image_data is None or image_data.GetNumberOfPoints() == 0)
@@ -167,30 +195,41 @@ def _make_output_geometry(source_volume):
         raise RuntimeError("The CT has invalid voxel spacing.")
 
     direction = source_matrix[:3, :3] / source_spacing[np.newaxis, :]
+    if not np.all(np.isfinite(source_matrix)) or not np.allclose(
+        direction.T @ direction, np.eye(3), atol=1e-5
+    ):
+        raise RuntimeError(
+            "The original CT has invalid or non-orthonormal IJK-to-RAS "
+            "geometry; refusing to resample."
+        )
     dimensions = source_volume.GetImageData().GetDimensions()
     output_dimensions = []
-    output_spacing = []
     for axis, (size, old_spacing, requested_spacing) in enumerate(
         zip(dimensions, source_spacing, TARGET_SPACING_XYZ_MM)
     ):
         if size < 1:
             raise RuntimeError("The CT has an invalid dimension on axis %d." % axis)
-        if size == 1:
-            output_dimensions.append(1)
-            output_spacing.append(float(requested_spacing))
-            continue
-        center_to_center_extent = (size - 1) * old_spacing
-        new_size = max(
-            2,
-            int(round(center_to_center_extent / requested_spacing)) + 1,
+        output_dimensions.append(
+            max(
+                1,
+                int(
+                    np.ceil(
+                        size * old_spacing / requested_spacing - 1e-10
+                    )
+                )
+            )
         )
-        output_dimensions.append(new_size)
-        # Preserve both end-voxel centers while staying close to target spacing.
-        output_spacing.append(center_to_center_extent / (new_size - 1))
 
     output_matrix = np.eye(4, dtype=np.float64)
-    output_matrix[:3, :3] = direction * np.asarray(output_spacing)[np.newaxis, :]
-    output_matrix[:3, 3] = source_matrix[:3, 3]
+    output_matrix[:3, :3] = (
+        direction * np.asarray(TARGET_SPACING_XYZ_MM)[np.newaxis, :]
+    )
+    center_shift_ijk = (
+        np.asarray(TARGET_SPACING_XYZ_MM, dtype=np.float64) - source_spacing
+    ) / 2.0
+    output_matrix[:3, 3] = (
+        source_matrix[:3, 3] + direction @ center_shift_ijk
+    )
     return source_matrix, output_matrix, dimensions, tuple(output_dimensions)
 
 
@@ -253,15 +292,24 @@ def _resample_linear(source_array, source_matrix, output_matrix, output_dimensio
             prefilter=False,
             output=np.float32,
         )
+        if output_k % 8 == 0 or output_k == output_dimensions[2] - 1:
+            print(
+                "1-mm CT resampling: slice %d/%d (%.1f%%)."
+                % (
+                    output_k + 1,
+                    output_dimensions[2],
+                    100.0 * (output_k + 1) / output_dimensions[2],
+                )
+            )
+            slicer.app.processEvents()
     return output_array
 
 
 def _validate_geometry(
     source_matrix, output_matrix, source_dimensions, output_dimensions
 ):
-    if not np.allclose(source_matrix[:3, 3], output_matrix[:3, 3], atol=1e-5):
-        raise RuntimeError("The output volume origin does not match the CT origin.")
-
+    source_spacing = np.linalg.norm(source_matrix[:3, :3], axis=0)
+    output_spacing = np.linalg.norm(output_matrix[:3, :3], axis=0)
     source_directions = source_matrix[:3, :3] / np.linalg.norm(
         source_matrix[:3, :3], axis=0
     )[np.newaxis, :]
@@ -270,28 +318,156 @@ def _validate_geometry(
     )[np.newaxis, :]
     if not np.allclose(source_directions, output_directions, atol=1e-6):
         raise RuntimeError("The output orientation does not match the CT.")
+    if not np.allclose(output_spacing, TARGET_SPACING_XYZ_MM, atol=1e-6):
+        raise RuntimeError("The output spacing is not exactly 1 mm isotropic.")
 
-    source_last = np.asarray(source_dimensions, dtype=np.float64) - 1
-    output_last = np.asarray(output_dimensions, dtype=np.float64) - 1
-    for i in (0.0, source_last[0]):
-        for j in (0.0, source_last[1]):
-            for k in (0.0, source_last[2]):
-                source_ijk = np.array((i, j, k, 1.0))
-                output_ijk = np.array(
-                    (
-                        0.0 if i == 0 else output_last[0],
-                        0.0 if j == 0 else output_last[1],
-                        0.0 if k == 0 else output_last[2],
-                        1.0,
-                    )
+    expected_origin = source_matrix[:3, 3] + source_directions @ (
+        np.asarray(TARGET_SPACING_XYZ_MM, dtype=np.float64) - source_spacing
+    ) / 2.0
+    if not np.allclose(output_matrix[:3, 3], expected_origin, atol=1e-5):
+        raise RuntimeError(
+            "The output origin does not preserve the source voxel-support bounds."
+        )
+
+    expected_dimensions = tuple(
+        max(
+            1,
+            int(
+                np.ceil(
+                    source_dimensions[axis]
+                    * source_spacing[axis]
+                    / TARGET_SPACING_XYZ_MM[axis]
+                    - 1e-10
                 )
-                source_ras = source_matrix @ source_ijk
-                output_ras = output_matrix @ output_ijk
-                if not np.allclose(source_ras, output_ras, atol=1e-4):
-                    raise RuntimeError(
-                        "The output physical bounds do not match the CT voxel "
-                        "center bounds."
-                    )
+            ),
+        )
+        for axis in range(3)
+    )
+    if tuple(output_dimensions) != expected_dimensions:
+        raise RuntimeError(
+            "Output dimensions %s do not match the physical-extent calculation %s."
+            % (tuple(output_dimensions), expected_dimensions)
+        )
+
+    source_corners = []
+    for i in (-0.5, source_dimensions[0] - 0.5):
+        for j in (-0.5, source_dimensions[1] - 0.5):
+            for k in (-0.5, source_dimensions[2] - 0.5):
+                source_corners.append(source_matrix @ np.array((i, j, k, 1.0)))
+    inverse_output = np.linalg.inv(output_matrix)
+    for source_corner in source_corners:
+        output_ijk = inverse_output @ source_corner
+        if any(
+            output_ijk[axis] < -0.5 - 1e-5
+            or output_ijk[axis] > output_dimensions[axis] - 0.5 + 1e-5
+            for axis in range(3)
+        ):
+            raise RuntimeError(
+                "The output grid does not cover the original physical bounds."
+            )
+
+
+def _physical_bounds(matrix, dimensions):
+    corners = np.asarray(
+        [
+            (matrix @ np.array((i, j, k, 1.0)))[:3]
+            for i in (-0.5, dimensions[0] - 0.5)
+            for j in (-0.5, dimensions[1] - 0.5)
+            for k in (-0.5, dimensions[2] - 0.5)
+        ],
+        dtype=np.float64,
+    )
+    return corners.min(axis=0), corners.max(axis=0)
+
+
+def _intensity_statistics(array):
+    if array.size == 0:
+        raise RuntimeError("Cannot calculate statistics for an empty CT array.")
+    minimum = float("inf")
+    maximum = float("-inf")
+    total = 0.0
+    voxel_count = 0
+    for z_start in range(0, array.shape[0], 16):
+        slab = array[z_start:z_start + 16]
+        if not np.all(np.isfinite(slab)):
+            raise RuntimeError("The CT array contains NaN or infinite intensity values.")
+        minimum = min(minimum, float(np.min(slab)))
+        maximum = max(maximum, float(np.max(slab)))
+        total += float(np.sum(slab, dtype=np.float64))
+        voxel_count += int(slab.size)
+    return minimum, maximum, total / voxel_count
+
+
+def _copy_display_settings(source_volume, output_volume):
+    synchronize_output_ct_display(
+        source_volume, output_volume, lock_window_level=True
+    )
+
+
+def _compare_corresponding_ras_samples(
+    source_array, output_array, source_matrix, output_matrix, source_dimensions
+):
+    source_ijk = np.asarray(
+        [
+            (0.25 * (source_dimensions[0] - 1), 0.25 * (source_dimensions[1] - 1), 0.25 * (source_dimensions[2] - 1)),
+            (0.50 * (source_dimensions[0] - 1), 0.50 * (source_dimensions[1] - 1), 0.50 * (source_dimensions[2] - 1)),
+            (0.75 * (source_dimensions[0] - 1), 0.75 * (source_dimensions[1] - 1), 0.75 * (source_dimensions[2] - 1)),
+        ],
+        dtype=np.float64,
+    )
+    ras_points = (
+        source_matrix
+        @ np.column_stack(
+            (source_ijk, np.ones(source_ijk.shape[0], dtype=np.float64))
+        ).T
+    ).T
+    output_ijk = (
+        np.linalg.inv(output_matrix) @ ras_points.T
+    ).T[:, :3]
+    round_trip_ras = (
+        output_matrix
+        @ np.column_stack(
+            (output_ijk, np.ones(output_ijk.shape[0], dtype=np.float64))
+        ).T
+    ).T
+    if not np.allclose(round_trip_ras, ras_points, atol=1e-5):
+        raise RuntimeError(
+            "Corresponding RAS sample coordinates do not round-trip through "
+            "the output geometry."
+        )
+
+    source_values = ndimage.map_coordinates(
+        source_array,
+        np.vstack((source_ijk[:, 2], source_ijk[:, 1], source_ijk[:, 0])),
+        order=1,
+        mode="nearest",
+        prefilter=False,
+        output=np.float64,
+    )
+    output_values = ndimage.map_coordinates(
+        output_array,
+        np.vstack((output_ijk[:, 2], output_ijk[:, 1], output_ijk[:, 0])),
+        order=1,
+        mode="nearest",
+        prefilter=False,
+        output=np.float64,
+    )
+    print("Corresponding-location HU samples (same physical RAS coordinates):")
+    for ras, source_value, output_value in zip(
+        ras_points[:, :3], source_values, output_values
+    ):
+        print(
+            "  RAS=(%.2f, %.2f, %.2f) mm: source=%.2f HU, output=%.2f HU, "
+            "difference=%.2f HU"
+            % (
+                ras[0],
+                ras[1],
+                ras[2],
+                source_value,
+                output_value,
+                output_value - source_value,
+            )
+        )
 
 
 def _find_solidbody_segmentation():
@@ -355,7 +531,7 @@ def _configure_comparison_views(source_volume, output_volume, segmentation_node)
 
 
 def run_ct_interpolation():
-    source_volume = get_active_ct(slicer)
+    source_volume = _select_original_ct()
     if source_volume.GetTransformNodeID():
         raise RuntimeError(
             "The selected CT has a parent transform. This pipeline currently "
@@ -380,11 +556,70 @@ def run_ct_interpolation():
         raise RuntimeError(
             "The CT array shape does not match its image geometry dimensions."
         )
+    source_statistics = _intensity_statistics(source_array)
     _validate_geometry(
         source_matrix, output_matrix, source_dimensions, output_dimensions
     )
-    output_array = _resample_linear(
-        source_array, source_matrix, output_matrix, output_dimensions
+    print("CT interpolation source: %s (%s)" % (source_volume.GetName(), source_volume.GetID()))
+    print("Original dimensions IJK: %s" % (tuple(source_dimensions),))
+    print("Original spacing XYZ (mm): %s" % tuple(np.linalg.norm(source_matrix[:3, :3], axis=0)))
+    print("Original IJK-to-RAS:\n%s" % source_matrix)
+    source_bounds_min, source_bounds_max = _physical_bounds(
+        source_matrix, source_dimensions
+    )
+    output_bounds_min, output_bounds_max = _physical_bounds(
+        output_matrix, output_dimensions
+    )
+    print(
+        "Original voxel-support RAS extent min/max: %s / %s"
+        % (tuple(source_bounds_min), tuple(source_bounds_max))
+    )
+    print("Output dimensions IJK: %s" % (tuple(output_dimensions),))
+    print("Requested output spacing XYZ (mm): %s" % (TARGET_SPACING_XYZ_MM,))
+    print("Output IJK-to-RAS:\n%s" % output_matrix)
+    print(
+        "Output origin is offset by half the source/target voxel-width "
+        "difference along each axis so the lower physical support bounds "
+        "remain aligned; source locations are mapped through RAS."
+    )
+    print(
+        "Output voxel-support RAS extent min/max: %s / %s"
+        % (tuple(output_bounds_min), tuple(output_bounds_max))
+    )
+    print(
+        "Original intensity range/mean: min=%.3f max=%.3f mean=%.3f HU."
+        % source_statistics
+    )
+    print("Interpolation method: linear trilinear interpolation in physical RAS coordinates.")
+    try:
+        output_array = _resample_linear(
+            source_array, source_matrix, output_matrix, output_dimensions
+        )
+    except MemoryError as exc:
+        raise MemoryError(
+            "Insufficient memory to create the 1-mm interpolated CT. "
+            "The original CT was not modified."
+        ) from exc
+
+    output_statistics = _intensity_statistics(output_array)
+    intensity_tolerance = max(
+        0.01,
+        abs(source_statistics[1] - source_statistics[0]) * 1e-6,
+    )
+    if (
+        output_statistics[0] < source_statistics[0] - intensity_tolerance
+        or output_statistics[1] > source_statistics[1] + intensity_tolerance
+    ):
+        raise RuntimeError(
+            "Linear interpolation produced values outside the original CT "
+            "intensity range; refusing to create the output."
+        )
+    _compare_corresponding_ras_samples(
+        source_array,
+        output_array,
+        source_matrix,
+        output_matrix,
+        source_dimensions,
     )
 
     output_matrix_vtk = vtk.vtkMatrix4x4()
@@ -400,27 +635,24 @@ def run_ct_interpolation():
         )
     if output_volume.GetDisplayNode() is None:
         output_volume.CreateDefaultDisplayNodes()
-    output_volume.SetAttribute(PROVENANCE_ATTRIBUTE, "linear-v1")
+    output_volume.SetAttribute(PROVENANCE_ATTRIBUTE, PROVENANCE_VALUE)
     output_volume.SetAttribute(SOURCE_ID_ATTRIBUTE, source_volume.GetID())
     slicer.util.updateVolumeFromArray(output_volume, output_array)
+    del output_array
     output_volume.SetIJKToRASMatrix(output_matrix_vtk)
     output_volume.SetName(OUTPUT_VOLUME_NAME)
     output_volume.SetAttribute(
         "CTInterpolation.TargetSpacingXYZmm",
         ",".join("%.6f" % value for value in TARGET_SPACING_XYZ_MM),
     )
-    source_display_node = source_volume.GetDisplayNode()
-    output_display_node = output_volume.GetDisplayNode()
-    if source_display_node is not None and output_display_node is not None:
-        output_display_node.SetWindow(source_display_node.GetWindow())
-        output_display_node.SetLevel(source_display_node.GetLevel())
-
     actual_output_matrix_vtk = vtk.vtkMatrix4x4()
     output_volume.GetIJKToRASMatrix(actual_output_matrix_vtk)
     actual_output_matrix = _matrix_to_array(actual_output_matrix_vtk)
     actual_dimensions = output_volume.GetImageData().GetDimensions()
     if tuple(actual_dimensions) != tuple(output_dimensions):
         raise RuntimeError("Slicer created an output with unexpected dimensions.")
+    if output_volume.GetImageData().GetScalarType() != vtk.VTK_FLOAT:
+        raise RuntimeError("The interpolated CT is not stored as Float32.")
     if not np.allclose(actual_output_matrix, output_matrix, atol=1e-5):
         raise RuntimeError("Slicer did not preserve the requested output geometry.")
     _validate_geometry(
@@ -433,6 +665,7 @@ def run_ct_interpolation():
     _configure_comparison_views(
         source_volume, output_volume, segmentation_node
     )
+    _copy_display_settings(source_volume, output_volume)
 
     if _volume_snapshot(source_volume) != source_snapshot:
         raise RuntimeError("The original CT changed during interpolation.")
@@ -444,19 +677,20 @@ def run_ct_interpolation():
             "The SolidBody segmentation data changed during interpolation."
         )
 
+    actual_spacing = np.linalg.norm(actual_output_matrix[:3, :3], axis=0)
+    print("Created %s using linear interpolation." % OUTPUT_VOLUME_NAME)
+    print("New dimensions IJK: %s" % (tuple(actual_dimensions),))
+    print("New spacing XYZ (mm): %s" % (tuple(actual_spacing),))
+    print("New origin RAS (mm): %s" % (tuple(actual_output_matrix[:3, 3]),))
     print(
-        "Created %s using linear interpolation. Dimensions IJK: %s; "
-        "spacing XYZ (mm): %s."
-        % (
-            OUTPUT_VOLUME_NAME,
-            tuple(actual_dimensions),
-            tuple(
-                float(value)
-                for value in np.linalg.norm(
-                    actual_output_matrix[:3, :3], axis=0
-                )
-            ),
-        )
+        "New intensity range/mean: min=%.3f max=%.3f mean=%.3f HU."
+        % output_statistics
+    )
+    print(
+        "Output covers the original physical voxel-support bounds: PASS."
+    )
+    print(
+        "Intensity values are finite and remain within source HU range: PASS."
     )
     print("Original CT voxel data and geometry verified unchanged.")
     if segmentation_node is None:
