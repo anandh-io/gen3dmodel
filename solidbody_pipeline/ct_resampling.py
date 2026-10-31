@@ -562,7 +562,10 @@ def run_ct_interpolation():
     )
     print("CT interpolation source: %s (%s)" % (source_volume.GetName(), source_volume.GetID()))
     print("Original dimensions IJK: %s" % (tuple(source_dimensions),))
-    print("Original spacing XYZ (mm): %s" % tuple(np.linalg.norm(source_matrix[:3, :3], axis=0)))
+    print(
+        "Original spacing XYZ (mm): %s"
+        % (tuple(np.linalg.norm(source_matrix[:3, :3], axis=0)),)
+    )
     print("Original IJK-to-RAS:\n%s" % source_matrix)
     source_bounds_min, source_bounds_max = _physical_bounds(
         source_matrix, source_dimensions
