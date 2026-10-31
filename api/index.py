@@ -20,7 +20,7 @@ PIPELINE_MODULES = (
 )
 CT_ENHANCEMENT_MODULES = (
     "slicer_support",
-    "ct_resampling",
+    "ct_resampling_0_5mm",
 )
 
 
@@ -70,7 +70,7 @@ def build_ct_enhancement_script() -> str:
         module_name: (package_dir / (module_name + ".py")).read_text(encoding="utf-8")
         for module_name in CT_ENHANCEMENT_MODULES
     }
-    entry_source = (project_dir / "CT_Interpolated_1mm.py").read_text(
+    entry_source = (project_dir / "CT_Interpolated_0_5mm.py").read_text(
         encoding="utf-8"
     )
 
@@ -100,8 +100,8 @@ def build_ct_enhancement_script() -> str:
         "_ct_entry_source = "
         + json.dumps(entry_source, ensure_ascii=True)
         + "\n"
-        "exec(compile(_ct_entry_source, '<CT_Interpolated_1mm.py>', 'exec'), "
-        "{'__name__': '__main__', '__file__': 'CT_Interpolated_1mm.py'})\n"
+        "exec(compile(_ct_entry_source, '<CT_Interpolated_0_5mm.py>', 'exec'), "
+        "{'__name__': '__main__', '__file__': 'CT_Interpolated_0_5mm.py'})\n"
     )
 
 
