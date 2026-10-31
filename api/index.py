@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import secrets
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.responses import PlainTextResponse
@@ -18,10 +19,16 @@ PIPELINE_MODULES = (
     "totalsegmentator",
     "pipeline",
 )
-CT_ENHANCEMENT_MODULES = (
-    "slicer_support",
-    "ct_resampling_0_5mm",
-)
+CT_ENHANCEMENT_TARGETS = {
+    "0.5": {
+        "modules": ("slicer_support", "ct_resampling_0_5mm"),
+        "entry": "CT_Interpolated_0_5mm.py",
+    },
+    "1": {
+        "modules": ("slicer_support", "ct_resampling"),
+        "entry": "CT_Interpolated_1mm.py",
+    },
+}
 
 
 def build_pipeline_script(outer_body: int) -> str:
@@ -62,15 +69,21 @@ def build_pipeline_script(outer_body: int) -> str:
     )
 
 
-def build_ct_enhancement_script() -> str:
-    """Bundle the standalone CT interpolation workflow for execution in Slicer."""
+def build_ct_enhancement_script(target: str = "0.5") -> str:
+    """Bundle the requested isotropic CT interpolation workflow for Slicer."""
+    if target not in CT_ENHANCEMENT_TARGETS:
+        raise ValueError("target must be '0.5' or '1'.")
+
+    target_config = CT_ENHANCEMENT_TARGETS[target]
+    target_modules = target_config["modules"]
     project_dir = Path(__file__).resolve().parent.parent
     package_dir = project_dir / "solidbody_pipeline"
     module_sources = {
         module_name: (package_dir / (module_name + ".py")).read_text(encoding="utf-8")
-        for module_name in CT_ENHANCEMENT_MODULES
+        for module_name in target_modules
     }
-    entry_source = (project_dir / "CT_Interpolated_0_5mm.py").read_text(
+    entry_name = target_config["entry"]
+    entry_source = (project_dir / entry_name).read_text(
         encoding="utf-8"
     )
 
@@ -87,7 +100,7 @@ def build_ct_enhancement_script() -> str:
         + json.dumps(module_sources, ensure_ascii=True)
         + "\n"
         "_ct_enhancement_module_order = "
-        + json.dumps(CT_ENHANCEMENT_MODULES)
+        + json.dumps(target_modules)
         + "\n"
         "for _ct_module_name in _ct_enhancement_module_order:\n"
         "    _ct_full_name = _solidbody_package_name + '.' + _ct_module_name\n"
@@ -100,8 +113,12 @@ def build_ct_enhancement_script() -> str:
         "_ct_entry_source = "
         + json.dumps(entry_source, ensure_ascii=True)
         + "\n"
-        "exec(compile(_ct_entry_source, '<CT_Interpolated_0_5mm.py>', 'exec'), "
-        "{'__name__': '__main__', '__file__': 'CT_Interpolated_0_5mm.py'})\n"
+        "exec(compile(_ct_entry_source, "
+        + repr("<" + entry_name + ">")
+        + ", 'exec'), "
+        + "{'__name__': '__main__', '__file__': "
+        + repr(entry_name)
+        + "})\n"
     )
 
 
@@ -128,6 +145,10 @@ def get_solidbody_code(
 
 @app.get("/ct-enhancement", response_class=PlainTextResponse)
 def get_ct_enhancement_code(
+    target: Literal["0.5", "1"] = Query(
+        default="0.5",
+        description="Target isotropic spacing in millimeters: 0.5 or 1.",
+    ),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> PlainTextResponse:
     if credentials is None or not secrets.compare_digest(credentials.credentials, API_TOKEN):
@@ -137,5 +158,5 @@ def get_ct_enhancement_code(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    script = build_ct_enhancement_script()
+    script = build_ct_enhancement_script(target)
     return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")
