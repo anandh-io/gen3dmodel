@@ -526,6 +526,67 @@ def _set_output_matrix(volume, matrix):
     volume.SetIJKToRASMatrix(vtk_matrix)
 
 
+def _copy_display_settings(source_volume, output_volume):
+    source_display = source_volume.GetDisplayNode()
+    output_display = output_volume.GetDisplayNode()
+    if source_display is None or output_display is None:
+        raise RuntimeError(
+            "Both CT volumes must have display nodes to synchronize their "
+            "window, level, grayscale lookup table, and auto-window-level mode."
+        )
+
+    color_node_id = source_display.GetColorNodeID()
+    if color_node_id:
+        output_display.SetAndObserveColorNodeID(color_node_id)
+    else:
+        source_lut = source_display.GetLookupTable()
+        output_lut = output_display.GetLookupTable()
+        if source_lut is None or output_lut is None:
+            raise RuntimeError(
+                "Could not copy the original CT grayscale lookup table to "
+                "the interpolated volume."
+            )
+        output_lut.DeepCopy(source_lut)
+        output_display.Modified()
+
+    source_window = float(source_display.GetWindow())
+    source_level = float(source_display.GetLevel())
+    source_auto_window_level = bool(source_display.GetAutoWindowLevel())
+
+    output_display.SetAutoWindowLevel(False)
+    output_display.SetWindow(source_window)
+    output_display.SetLevel(source_level)
+    output_display.SetAutoWindowLevel(source_auto_window_level)
+    if (
+        float(output_display.GetWindow()) != source_window
+        or float(output_display.GetLevel()) != source_level
+    ):
+        output_display.SetWindow(source_window)
+        output_display.SetLevel(source_level)
+
+    if (
+        output_display.GetColorNodeID() != color_node_id
+        or bool(output_display.GetAutoWindowLevel()) != source_auto_window_level
+        or float(output_display.GetWindow()) != source_window
+        or float(output_display.GetLevel()) != source_level
+    ):
+        raise RuntimeError(
+            "Interpolated CT display settings do not exactly match the "
+            "original CT."
+        )
+
+    print(
+        "Synchronized CT display: window=%g, level=%g, color node=%r, "
+        "auto-window-level=%s."
+        % (
+            source_window,
+            source_level,
+            color_node_id,
+            source_auto_window_level,
+        )
+    )
+
+
 def _resample_into_output(source_array, output_array, source_matrix, output_matrix):
     source_inverse = np.linalg.inv(source_matrix)
     output_dimensions = (
@@ -747,11 +808,6 @@ def run_ct_interpolation(
     try:
         output_array = _allocate_output_array(output_volume, output_dims)
         _set_output_matrix(output_volume, output_matrix)
-        source_display = source_volume.GetDisplayNode()
-        output_display = output_volume.GetDisplayNode()
-        if source_display is not None and output_display is not None:
-            output_display.SetWindow(source_display.GetWindow())
-            output_display.SetLevel(source_display.GetLevel())
 
         _resample_into_output(
             source_array, output_array, source_matrix, output_matrix
@@ -795,6 +851,7 @@ def run_ct_interpolation(
         overlay_visible = _configure_views(
             source_volume, output_volume, overlay_node
         )
+        _copy_display_settings(source_volume, output_volume)
         if _source_snapshot(source_volume) != source_state:
             raise RuntimeError("Original CT data or geometry changed.")
         if _hash_segmentation_nodes(all_segmentation_nodes) != segmentation_state:
