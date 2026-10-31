@@ -388,7 +388,8 @@ def run_ct_interpolation():
         )
     if output_volume.GetDisplayNode() is None:
         output_volume.CreateDefaultDisplayNodes()
-    slicer.util.updateVolumeFromArray(output_volume, output_array, output_matrix_vtk)
+    slicer.util.updateVolumeFromArray(output_volume, output_array)
+    output_volume.SetIJKToRASMatrix(output_matrix_vtk)
     output_volume.SetName(OUTPUT_VOLUME_NAME)
     output_volume.SetAttribute(PROVENANCE_ATTRIBUTE, "linear-v1")
     output_volume.SetAttribute(SOURCE_ID_ATTRIBUTE, source_volume.GetID())
