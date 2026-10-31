@@ -18,6 +18,10 @@ PIPELINE_MODULES = (
     "totalsegmentator",
     "pipeline",
 )
+CT_ENHANCEMENT_MODULES = (
+    "slicer_support",
+    "ct_resampling",
+)
 
 
 def build_pipeline_script(outer_body: int) -> str:
@@ -58,6 +62,49 @@ def build_pipeline_script(outer_body: int) -> str:
     )
 
 
+def build_ct_enhancement_script() -> str:
+    """Bundle the standalone CT interpolation workflow for execution in Slicer."""
+    project_dir = Path(__file__).resolve().parent.parent
+    package_dir = project_dir / "solidbody_pipeline"
+    module_sources = {
+        module_name: (package_dir / (module_name + ".py")).read_text(encoding="utf-8")
+        for module_name in CT_ENHANCEMENT_MODULES
+    }
+    entry_source = (project_dir / "CT_Interpolated_1mm.py").read_text(
+        encoding="utf-8"
+    )
+
+    return (
+        "import sys\n"
+        "import types\n\n"
+        "_solidbody_package_name = 'solidbody_pipeline'\n"
+        "_solidbody_package = sys.modules.get(_solidbody_package_name)\n"
+        "if _solidbody_package is None:\n"
+        "    _solidbody_package = types.ModuleType(_solidbody_package_name)\n"
+        "    _solidbody_package.__path__ = []\n"
+        "    sys.modules[_solidbody_package_name] = _solidbody_package\n\n"
+        "_ct_enhancement_module_sources = "
+        + json.dumps(module_sources, ensure_ascii=True)
+        + "\n"
+        "_ct_enhancement_module_order = "
+        + json.dumps(CT_ENHANCEMENT_MODULES)
+        + "\n"
+        "for _ct_module_name in _ct_enhancement_module_order:\n"
+        "    _ct_full_name = _solidbody_package_name + '.' + _ct_module_name\n"
+        "    _ct_module = types.ModuleType(_ct_full_name)\n"
+        "    _ct_module.__package__ = _solidbody_package_name\n"
+        "    sys.modules[_ct_full_name] = _ct_module\n"
+        "    setattr(_solidbody_package, _ct_module_name, _ct_module)\n"
+        "    exec(compile(_ct_enhancement_module_sources[_ct_module_name], "
+        "'<' + _ct_full_name + '>', 'exec'), _ct_module.__dict__)\n\n"
+        "_ct_entry_source = "
+        + json.dumps(entry_source, ensure_ascii=True)
+        + "\n"
+        "exec(compile(_ct_entry_source, '<CT_Interpolated_1mm.py>', 'exec'), "
+        "{'__name__': '__main__', '__file__': 'CT_Interpolated_1mm.py'})\n"
+    )
+
+
 @app.get("/pipeline", response_class=PlainTextResponse)
 def get_solidbody_code(
     outer_body: int = Query(
@@ -76,4 +123,19 @@ def get_solidbody_code(
         )
 
     script = build_pipeline_script(outer_body)
+    return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")
+
+
+@app.get("/ct-enhancement", response_class=PlainTextResponse)
+def get_ct_enhancement_code(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> PlainTextResponse:
+    if credentials is None or not secrets.compare_digest(credentials.credentials, API_TOKEN):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    script = build_ct_enhancement_script()
     return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")
