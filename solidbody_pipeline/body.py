@@ -21,6 +21,10 @@ def create_totalsegmentator_outer_body(
     slicer, volume, array_shape, update_progress, quality
 ):
     """Create an outer-body mask from TotalSegmentator's CT body task."""
+    print(
+        "TotalSegmentator body task input/reference volume: %s (%s)."
+        % (volume.GetName(), volume.GetID())
+    )
     update_progress("Creating the outer body with TotalSegmentator...")
     try:
         slicer.util.selectModule("TotalSegmentator")
@@ -31,16 +35,14 @@ def create_totalsegmentator_outer_body(
             "extension, then rerun. Details: %s" % exc
         )
 
-    temp_name = "SolidBody_TotSeg_temp"
-    for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"):
-        if node.GetName() == temp_name:
-            slicer.mrmlScene.RemoveNode(node)
+    temp_name = slicer.mrmlScene.GenerateUniqueName("SolidBody_TotSeg_temp")
 
     temp_segmentation = slicer.mrmlScene.AddNewNodeByClass(
         "vtkMRMLSegmentationNode", temp_name
     )
     temp_segmentation.CreateDefaultDisplayNodes()
     temp_segmentation.SetReferenceImageGeometryParameterFromVolumeNode(volume)
+    temp_segmentation.SetAttribute("SolidBody.TemporaryOwner", "TotalSegmentator body task")
     try:
         widget.ui.inputVolumeSelector.setCurrentNode(volume)
         task_index = widget.ui.taskComboBox.findData("body")

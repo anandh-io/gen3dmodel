@@ -83,6 +83,11 @@ def create_bone_from_totalsegmentator(
 
     def start_bone_task(ct_path, output_dir, task_name, log_file):
         os.makedirs(output_dir, exist_ok=True)
+        print(
+            "TotalSegmentator CLI task '%s' input/reference volume: %s (%s); "
+            "the task receives this volume saved to NIfTI."
+            % (task_name, volume.GetName(), volume.GetID())
+        )
         command = [
             python_slicer,
             totalsegmentator_exe,
@@ -233,6 +238,25 @@ def create_bone_from_totalsegmentator(
                         "Could not load TotalSegmentator label: %s" % filepath
                     )
                 try:
+                    label_matrix = vtk.vtkMatrix4x4()
+                    volume_matrix = vtk.vtkMatrix4x4()
+                    label_node.GetIJKToRASMatrix(label_matrix)
+                    volume.GetIJKToRASMatrix(volume_matrix)
+                    if not np.allclose(
+                        [
+                            [label_matrix.GetElement(row, column) for column in range(4)]
+                            for row in range(4)
+                        ],
+                        [
+                            [volume_matrix.GetElement(row, column) for column in range(4)]
+                            for row in range(4)
+                        ],
+                        atol=1e-4,
+                    ):
+                        raise RuntimeError(
+                            "TotalSegmentator label geometry does not match "
+                            "the selected 0.5-mm CT: %s" % label_name
+                        )
                     label_array = slicer.util.arrayFromVolume(label_node)
                     if label_array.shape != ct.shape:
                         raise RuntimeError(

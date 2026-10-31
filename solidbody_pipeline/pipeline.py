@@ -41,13 +41,24 @@ from .body import (
     fill_axial_holes,
     largest_island,
 )
-from .slicer_support import apply_segment_editor_effect, get_active_ct
+from .slicer_support import (
+    apply_segment_editor_effect,
+    get_required_0_5mm_ct,
+    validate_required_0_5mm_ct,
+)
 from .totalsegmentator import group_total_label, run_total_task
 
 def run_pipeline(outer_body=0):
     if outer_body not in (0, 1):
         raise ValueError("outer_body must be 0 (manual) or 1 (TotalSegmentator).")
     outer_body_mode = "totalsegmentator" if outer_body == 1 else "manual"
+
+    try:
+        volume = get_required_0_5mm_ct(slicer)
+        ct = validate_required_0_5mm_ct(slicer, volume)
+    except (MemoryError, RuntimeError, ValueError) as exc:
+        slicer.util.errorDisplay(str(exc))
+        raise
 
     progressDialog = qt.QProgressDialog(
         "Running the segmentation pipeline.\n"
@@ -81,50 +92,18 @@ def run_pipeline(outer_body=0):
 
     try:
         updateProgress("Reading the selected CT volume...")
-        volume = get_active_ct(slicer)
-        ct = slicer.util.arrayFromVolume(volume)
-
-        # Resume after Hollow when this segmentation already has the completed
-        # Body and removed-bed labels. New runs record this stage marker.
+        print(
+            "Starting a fresh SolidBody result from validated input %s (%s); "
+            "existing segmentations will be preserved."
+            % (volume.GetName(), volume.GetID())
+        )
         segmentation = None
-        for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"):
-            if node.GetName() == SEGMENTATION_NAME:
-                segmentation = node
-                break
-        segmentation_object = segmentation.GetSegmentation() if segmentation else None
-        body_id = segmentation_object.GetSegmentIdBySegmentName(BODY_NAME) if segmentation_object else None
-        removed_id = segmentation_object.GetSegmentIdBySegmentName(REMOVED_NAME) if segmentation_object else None
+        segmentation_object = None
+        body_id = None
+        removed_id = None
         existing_body = None
-        if body_id and removed_id:
-            existing_body = slicer.util.arrayFromSegmentBinaryLabelmap(
-                segmentation, body_id, volume
-            ).astype(bool)
-        existing_names = set()
-        if segmentation_object:
-            existing_names = set(
-                segmentation_object.GetNthSegment(i).GetName()
-                for i in range(segmentation_object.GetNumberOfSegments())
-            )
-        saved_stage = segmentation.GetAttribute("SolidBody.PipelineStage") if segmentation else None
-        saved_outer_body_mode = (
-            segmentation.GetAttribute("SolidBody.OuterBodyMode") if segmentation else None
-        )
         inferred_hollow = False
-        if existing_body is not None and np.any(existing_body):
-            filled_slices = fill_axial_holes(existing_body)
-            inferred_hollow = filled_slices.sum() > max(existing_body.sum() * 1.25, existing_body.sum() + 1000)
-        mode_matches = (
-            saved_outer_body_mode == outer_body_mode
-            or (saved_outer_body_mode is None and outer_body == 0)
-        )
-        resume_body = bool(
-            existing_body is not None
-            and np.any(existing_body)
-            and mode_matches
-            and (saved_stage in ("hollow_complete", "internal_complete", "fat_complete")
-                 or any(name in existing_names for name in INTERNAL_LABEL_NAMES + [FAT_LABEL_NAME])
-                 or inferred_hollow)
-        )
+        resume_body = False
 
         if resume_body:
             print("Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.")
@@ -151,14 +130,30 @@ def run_pipeline(outer_body=0):
                     ct, ijk_to_ras, HU_MIN, POSTERIOR_CUT_DEPTH_MM
                 )
 
-            # Replace output from an earlier run of this script.
-            for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"):
-                if node.GetName() == SEGMENTATION_NAME:
-                    slicer.mrmlScene.RemoveNode(node)
-
-            segmentation = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", SEGMENTATION_NAME)
+            segmentation_name = slicer.mrmlScene.GenerateUniqueName(
+                SEGMENTATION_NAME + "_CT_Interpolated_0_5mm"
+            )
+            segmentation = slicer.mrmlScene.AddNewNodeByClass(
+                "vtkMRMLSegmentationNode", segmentation_name
+            )
             segmentation.CreateDefaultDisplayNodes()
             segmentation.SetReferenceImageGeometryParameterFromVolumeNode(volume)
+            print(
+                "Created new segmentation %s (%s); reference geometry: %s (%s)."
+                % (
+                    segmentation.GetName(),
+                    segmentation.GetID(),
+                    volume.GetName(),
+                    volume.GetID(),
+                )
+            )
+            segmentation.SetAttribute("SolidBody.InputVolumeID", volume.GetID())
+            segmentation.SetAttribute(
+                "SolidBody.InputVolumeName", volume.GetName()
+            )
+            segmentation.SetAttribute(
+                "SolidBody.PipelineVersion", "validated-0.5mm-input-v1"
+            )
             seg = segmentation.GetSegmentation()
             body_id = seg.AddEmptySegment(BODY_NAME, BODY_NAME)
             removed_id = seg.AddEmptySegment(REMOVED_NAME, REMOVED_NAME)
@@ -247,7 +242,7 @@ def run_pipeline(outer_body=0):
 
         def keepLargestIsland():
             """Re-run after any optional Scissors touch-up to keep Body's largest island."""
-            current_seg = slicer.util.getNode(SEGMENTATION_NAME)
+            current_seg = segmentation
             current_body_id = current_seg.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
             current_removed_id = current_seg.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
             current_body = slicer.util.arrayFromSegmentBinaryLabelmap(current_seg, current_body_id, volume).astype(bool)

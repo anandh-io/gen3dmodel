@@ -5,6 +5,10 @@ def run_total_task(
     slicer, volume, task_name, subset_labels, update_progress, quality, cpu
 ):
     """Run one internal-tissue task and return its temporary segmentation node."""
+    print(
+        "TotalSegmentator task '%s' input/reference volume: %s (%s)."
+        % (task_name, volume.GetName(), volume.GetID())
+    )
     update_progress()
     slicer.util.selectModule("TotalSegmentator")
     slicer.app.processEvents()
@@ -33,15 +37,15 @@ def run_total_task(
     ts_logic.higherOrderResampling = True
     ts_logic.bodyCrop = False
 
-    temp_name = "_TS_Temporary_" + task_name
-    for old_node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"):
-        if old_node.GetName() == temp_name:
-            slicer.mrmlScene.RemoveNode(old_node)
+    temp_name = slicer.mrmlScene.GenerateUniqueName(
+        "_TS_Temporary_" + task_name
+    )
     temp_segmentation = slicer.mrmlScene.AddNewNodeByClass(
         "vtkMRMLSegmentationNode", temp_name
     )
     temp_segmentation.CreateDefaultDisplayNodes()
     temp_segmentation.SetReferenceImageGeometryParameterFromVolumeNode(volume)
+    temp_segmentation.SetAttribute("SolidBody.TemporaryOwner", "TotalSegmentator")
     try:
         ts_logic.process(
             volume,
