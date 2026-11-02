@@ -28,7 +28,12 @@ BODY_NAME = "Body"
 REMOVED_NAME = "RemovedBed_support"
 INTERNAL_LABEL_NAMES = [
     "Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle",
-    "Liver", "Heart", "OtherOrg", "Bone", "Parotid",
+    "Liver", "Heart", "OtherOrg", "Bone", "Eyes", "Parotid", "Internal jugular vein",
+]
+VOXEL_CLASS_PRIORITY = [
+    "Body", "Bone", "Eyes", "Brain", "Spinal cord", "Internal jugular vein",
+    "Parotid", "Thyroid gland", "Heart", "Lungs", "Liver", "Deep back muscle",
+    "Air", "OtherOrg", "Fat",
 ]
 FAT_LABEL_NAME = "Fat"
 AIR_LABEL_NAME = "Air"

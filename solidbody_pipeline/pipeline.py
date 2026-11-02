@@ -11,6 +11,7 @@ import vtk
 import numpy as np
 import gc
 import time
+import json
 
 from .config import (
     AIR_LABEL_NAME,
@@ -32,6 +33,7 @@ from .config import (
     SEGMENTATION_NAME,
     TS_CPU_ONLY,
     TS_GROUP_NAMES,
+    VOXEL_CLASS_PRIORITY,
 )
 from .air_fat import create_air_mask, create_fat_mask
 from .bone import create_bone_from_totalsegmentator
@@ -52,6 +54,7 @@ from .slicer_support import (
 )
 from .totalsegmentator import group_total_label, run_total_task
 from .progress import elapsed_text
+from .partition import partition_voxels
 
 def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_resampling=False):
     if outer_body not in (0, 1):
@@ -82,6 +85,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         == pipeline_version
         and (node.GetAttribute("SolidBody.PipelineSpeed") or "normal") == speed
         and (node.GetAttribute("SolidBody.HigherOrderResampling") or "false") == str(higher_order_resampling).lower()
+        and node.GetAttribute("SolidBody.VoxelPriority") in (None, json.dumps(VOXEL_CLASS_PRIORITY))
         and node.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
         and node.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
     ]
@@ -424,6 +428,31 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             "internal_skipped": False,
             "fat_skipped": False,
         }
+        partition_verified = False
+
+        def enforce_voxel_ownership(fill_gaps):
+            nonlocal partition_verified
+            seg = segmentation.GetSegmentation()
+            names = [seg.GetNthSegment(i).GetName() for i in range(seg.GetNumberOfSegments())]
+
+            def read_mask(name):
+                segment_id = seg.GetSegmentIdBySegmentName(name)
+                return slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, segment_id, volume)
+
+            def write_mask(name, mask):
+                segment_id = seg.GetSegmentIdBySegmentName(name)
+                slicer.util.updateSegmentBinaryLabelmapFromArray(mask.astype(np.uint8), segmentation, segment_id, volume)
+
+            report = partition_voxels(
+                read_mask, write_mask, names, VOXEL_CLASS_PRIORITY, solid_body_mask, final_body,
+                fill_gaps=fill_gaps, diagnostic_name=REMOVED_NAME, update=updateProgress,
+            )
+            segmentation.SetAttribute("SolidBody.VoxelPartitionAudit", json.dumps(report, sort_keys=True))
+            segmentation.SetAttribute("SolidBody.VoxelPriority", json.dumps(VOXEL_CLASS_PRIORITY))
+            segmentation.SetAttribute("SolidBody.VoxelPartitionComplete", "true" if fill_gaps else "false")
+            partition_verified = fill_gaps
+            print("Voxel ownership audit: overlap=%d; unassigned=%d; outside=%d; final=%s."
+                  % (report["overlap_voxels"], report["unassigned_voxels"], report["outside_voxels"], fill_gaps))
 
         def add_totalsegmentator_labels():
             try:
@@ -487,6 +516,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 editor.setSourceVolumeNode(volume)
                 editor.setCurrentSegmentID(bone_id)
                 editor.setActiveEffectByName(None)
+                enforce_voxel_ownership(fill_gaps=False)
                 segmentation.SetAttribute("SolidBody.PipelineStage", "internal_complete")
 
                 print("Internal tissues, Bone, Eyes, Parotid, and Internal jugular vein extraction complete.")
@@ -585,6 +615,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     fat_mask.astype(np.uint8), segmentation, fat_id, volume
                 )
                 segmentation.GetDisplayNode().SetSegmentVisibility(fat_id, True)
+                enforce_voxel_ownership(fill_gaps=True)
                 segmentation.CreateClosedSurfaceRepresentation()
                 slicer.util.selectModule("SegmentEditor")
                 editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
@@ -676,6 +707,14 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         # Prepare the finished scene for review: show all segments except the
         # removed bed/support mask, and make the 3D surface translucent.
         all_stages_finished = not any(extraction_state.values())
+        if all_stages_finished and not partition_verified:
+            try:
+                enforce_voxel_ownership(fill_gaps=True)
+                segmentation.CreateClosedSurfaceRepresentation()
+            except Exception as partition_error:
+                extraction_state["failed"] = True
+                all_stages_finished = False
+                slicer.util.errorDisplay("Final voxel ownership verification failed: %s" % partition_error)
         updateProgress(
             "Preparing segment visibility and the final scene...",
             stage=9 if all_stages_finished else None,

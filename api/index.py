@@ -14,6 +14,7 @@ PIPELINE_MODULES = (
     "config",
     "slicer_support",
     "progress",
+    "partition",
     "totalsegmentator",
     "body",
     "air_fat",
