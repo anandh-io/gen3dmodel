@@ -220,31 +220,32 @@ def create_bone_from_totalsegmentator(
             gc.collect()
             raise
 
-        required_craniofacial = craniofacial_only
-        missing_craniofacial = required_craniofacial - craniofacial_found
-        if missing_craniofacial:
-            raise RuntimeError(
-                "craniofacial_structures did not produce required Bone labels: %s"
-                % ", ".join(sorted(missing_craniofacial))
-            )
-        missing_eyes = eye_label_names - eye_labels_found
-        if missing_eyes:
-            raise RuntimeError(
-                "head_glands_cavities did not produce required eye labels: %s"
-                % ", ".join(sorted(missing_eyes))
-            )
-        missing_parotid = {"left", "right"} - parotid_labels_found
-        if missing_parotid:
-            raise RuntimeError(
-                "head_glands_cavities did not produce required Parotid labels: %s"
-                % ", ".join(sorted(missing_parotid))
-            )
-        missing_jugular = jugular_label_names - jugular_labels_found
-        if missing_jugular:
-            raise RuntimeError(
-                "headneck_bones_vessels did not produce required internal "
-                "jugular vein labels: %s" % ", ".join(sorted(missing_jugular))
-            )
+    # These labels are supplied by different tasks. Check the combined result
+    # only after every task has had a chance to contribute its predictions.
+    missing_craniofacial = craniofacial_only - craniofacial_found
+    if missing_craniofacial:
+        raise RuntimeError(
+            "craniofacial_structures did not produce required Bone labels: %s"
+            % ", ".join(sorted(missing_craniofacial))
+        )
+    missing_eyes = eye_label_names - eye_labels_found
+    if missing_eyes:
+        raise RuntimeError(
+            "head_glands_cavities did not produce required eye labels: %s"
+            % ", ".join(sorted(missing_eyes))
+        )
+    missing_parotid = {"left", "right"} - parotid_labels_found
+    if missing_parotid:
+        raise RuntimeError(
+            "head_glands_cavities did not produce required Parotid labels: %s"
+            % ", ".join(sorted(missing_parotid))
+        )
+    missing_jugular = jugular_label_names - jugular_labels_found
+    if missing_jugular:
+        raise RuntimeError(
+            "headneck_bones_vessels did not produce required internal "
+            "jugular vein labels: %s" % ", ".join(sorted(missing_jugular))
+        )
 
     if BONE_POSTERIOR_CUT_RAS_Y_MM is not None:
         ijk_to_ras = vtk.vtkMatrix4x4()
