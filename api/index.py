@@ -14,10 +14,10 @@ PIPELINE_MODULES = (
     "config",
     "slicer_support",
     "progress",
+    "air_fat",
     "partition",
     "totalsegmentator",
     "body",
-    "air_fat",
     "bone",
     "pipeline",
 )

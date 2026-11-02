@@ -1,10 +1,12 @@
 """Assign each output voxel to one class, with explicit anatomical priority."""
 
 import numpy as np
+from .air_fat import remove_small_air_islands
 
 
 def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
-                     fill_gaps=True, diagnostic_name="RemovedBed_support", update=None):
+                     fill_gaps=True, diagnostic_name="RemovedBed_support", update=None,
+                     air_minimum_size_voxels=0):
     """Stream one class at a time; higher-priority classes claim voxels first.
 
     The domain is the pre-shell body interior plus outward skin. The existing
@@ -41,6 +43,9 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         overlap = int(np.count_nonzero(mask & claimed))
         permitted = (skin & ~interior) if name == "Body" else interior
         clean = mask & permitted & ~claimed
+        removed_islands = removed_air_voxels = 0
+        if name == "Air":
+            clean, removed_islands, removed_air_voxels = remove_small_air_islands(clean, air_minimum_size_voxels)
         filled = 0
         if name == "Fat" and fill_gaps:
             gaps = interior & ~claimed & ~clean
@@ -49,7 +54,9 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         claimed |= clean
         write_mask(name, clean)
         report["classes"][name] = {"voxels": int(np.count_nonzero(clean)),
-                                   "overlapping_candidates": overlap, "residual_fill_added": filled}
+                                   "overlapping_candidates": overlap, "residual_fill_added": filled,
+                                   "small_air_islands_removed": removed_islands,
+                                   "small_air_voxels_removed": removed_air_voxels}
 
     # Keep removed-bed/support as a diagnostic outside the final solid domain.
     if diagnostic_name in names:

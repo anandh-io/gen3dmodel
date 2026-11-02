@@ -57,6 +57,7 @@ class ProgressTests(unittest.TestCase):
         exec(compile(ast.Module(body=selected, type_ignores=[]), str(api_path), "exec"), namespace)
         order = namespace["PIPELINE_MODULES"]
         self.assertLess(order.index("progress"), order.index("totalsegmentator"))
+        self.assertLess(order.index("air_fat"), order.index("partition"))
         for mode in (0, 1):
             for target in ("original", "2.5", "1", "0.5"):
                 for speed in ("normal", "fast", "fastest"):

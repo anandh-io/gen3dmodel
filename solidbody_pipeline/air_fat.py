@@ -3,6 +3,20 @@
 import numpy as np
 from scipy import ndimage as ndi
 
+
+def remove_small_air_islands(air_mask, minimum_voxels):
+    """Keep Air components >= minimum size, with Slicer's face connectivity."""
+    if not isinstance(minimum_voxels, (int, np.integer)) or minimum_voxels < 0:
+        raise ValueError("Air minimum island size must be a nonnegative integer.")
+    if minimum_voxels <= 1:
+        return air_mask, 0, 0
+    labels, _ = ndi.label(air_mask, structure=ndi.generate_binary_structure(3, 1))
+    sizes = np.bincount(labels.ravel())
+    keep = sizes >= minimum_voxels
+    keep[0] = False
+    small = (sizes[1:] > 0) & (sizes[1:] < minimum_voxels)
+    return keep[labels], int(np.count_nonzero(small)), int(sizes[1:][small].sum())
+
 def create_air_mask(
     ct,
     solid_body_mask,
@@ -83,9 +97,9 @@ def create_air_mask(
 
     # The nasal and oral cavities can be disconnected from the trachea in the
     # thresholded mask (especially where mucosa or partial-volume voxels exceed
-    # max_hu). Keep every candidate cavity and the TotalSegmentator trachea;
-    # retaining only the largest island drops the small but valid upper-airway
-    # regions in some patients.
+    # max_hu). Combine candidate cavities and the TotalSegmentator trachea.
+    # Small-island filtering is applied to final Air ownership after higher-
+    # priority classes are assigned, so overlap removal cannot leave speckles.
     air_mask |= trachea_air_mask
     _, island_count = ndi.label(air_mask)
     return air_mask, island_count

@@ -17,6 +17,7 @@ from .config import (
     AIR_LABEL_NAME,
     AIR_LENGTH_FROM_TOP_MM,
     AIR_MAX_HU,
+    AIR_MIN_ISLAND_VOXELS,
     AIR_OPENING_CLOSE_MM,
     AIR_PADDING_MM,
     AIR_PROFILE_VERSION,
@@ -447,11 +448,18 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             report = partition_voxels(
                 read_mask, write_mask, names, VOXEL_CLASS_PRIORITY, solid_body_mask, final_body,
                 fill_gaps=fill_gaps, diagnostic_name=REMOVED_NAME, update=updateProgress,
+                air_minimum_size_voxels=AIR_MIN_ISLAND_VOXELS if fill_gaps else 0,
             )
             segmentation.SetAttribute("SolidBody.VoxelPartitionAudit", json.dumps(report, sort_keys=True))
             segmentation.SetAttribute("SolidBody.VoxelPriority", json.dumps(VOXEL_CLASS_PRIORITY))
             segmentation.SetAttribute("SolidBody.VoxelPartitionComplete", "true" if fill_gaps else "false")
             partition_verified = fill_gaps
+            if fill_gaps:
+                air_report = report["classes"].get(AIR_LABEL_NAME, {})
+                print("Air-only island cleanup: minimum=%d voxels; removed %d islands (%d voxels)."
+                      % (AIR_MIN_ISLAND_VOXELS, air_report.get("small_air_islands_removed", 0),
+                         air_report.get("small_air_voxels_removed", 0)))
+                segmentation.SetAttribute("SolidBody.AirMinIslandVoxels", str(AIR_MIN_ISLAND_VOXELS))
             print("Voxel ownership audit: overlap=%d; unassigned=%d; outside=%d; final=%s."
                   % (report["overlap_voxels"], report["unassigned_voxels"], report["outside_voxels"], fill_gaps))
 
@@ -683,6 +691,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 and air_id
                 and segmentation.GetAttribute("SolidBody.PipelineStage") != "internal_complete"
                 and segmentation.GetAttribute("SolidBody.AirProfile") == AIR_PROFILE_VERSION
+                and segmentation.GetAttribute("SolidBody.AirMinIslandVoxels") == str(AIR_MIN_ISLAND_VOXELS)
             )
             if internals_complete and not fat_is_present:
                 updateProgress("Internal tissues and Bone are complete. Waiting for your choice to create Air and Fat...", stage=7, title="Internal air cavities")
