@@ -115,6 +115,11 @@ def create_bone_from_totalsegmentator(
             | {"parotid_gland_left", "parotid_gland_right"}
         ),
     }
+    required_nonzero = {
+        "craniofacial_structures": craniofacial_only,
+        "headneck_bones_vessels": jugular_label_names,
+        "head_glands_cavities": labels_to_import["head_glands_cavities"],
+    }
     for task_name in task_names:
         update_progress("Preparing anatomical task %s..." % task_name)
         slicer.app.processEvents()
@@ -127,6 +132,7 @@ def create_bone_from_totalsegmentator(
             "normal",
             BONE_TOTALSEG_DEVICE == "cpu",
             higher_order_resampling=higher_order_resampling,
+            required_nonzero_labels=required_nonzero[task_name],
         )
         try:
             from totalsegmentator.map_to_binary import class_map

@@ -36,16 +36,45 @@ class ResamplingOptionTests(unittest.TestCase):
 
     def test_cache_rejects_predictions_from_other_resampling_setting(self):
         function = next(n for n in self.tree.body if isinstance(n, ast.FunctionDef) and n.name == "_task_cache_directory")
-        ns = dict(os=os, json=json, _audit_output_directory=lambda *args: {"complete": True})
+        ns = dict(os=os, json=json, _audit_output_directory=lambda *args: {"complete": True, "zero_voxel": []})
         exec(compile(ast.Module(body=[function], type_ignores=[]), "cache", "exec"), ns)
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as root:
             task = Path(root) / "total"
             task.mkdir()
-            manifest = dict(completed=True, expected=["brain"], versions={}, settings={"higher_order_resampling": False})
+            manifest = dict(completed=True, exit_code=0, expected=["brain"], versions={}, settings={"higher_order_resampling": False})
             (task / "task_audit.json").write_text(json.dumps(manifest), encoding="utf-8")
             args = (root, "total", ["brain"], (2, 2, 2), None, {})
             self.assertIsNotNone(ns["_task_cache_directory"](*args, {"higher_order_resampling": False})[0])
             self.assertEqual(ns["_task_cache_directory"](*args, {"higher_order_resampling": True}), (None, None))
+
+    def test_cache_rechecks_nonempty_policy_without_repeating_successful_inference(self):
+        function = next(n for n in self.tree.body if isinstance(n, ast.FunctionDef) and n.name == "_task_cache_directory")
+        current_audit = {"complete": True, "zero_voxel": ["zygomatic_arch_left"]}
+        ns = dict(os=os, json=json, _audit_output_directory=lambda *args: dict(current_audit))
+        exec(compile(ast.Module(body=[function], type_ignores=[]), "cache", "exec"), ns)
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as root:
+            task = Path(root) / "headneck_bones_vessels"
+            task.mkdir()
+            expected = ["zygomatic_arch_left", "internal_jugular_vein_left"]
+            settings = {"quality": "normal", "required_nonzero_labels": expected}
+            manifest = dict(completed=False, exit_code=0, expected=expected, versions={}, settings=settings)
+            path = task / "task_audit.json"
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            args = (root, task.name, expected, (2, 2, 2), None, {})
+            revised = dict(settings, required_nonzero_labels=["internal_jugular_vein_left"])
+            cache_dir, audit = ns["_task_cache_directory"](*args, revised)
+            self.assertEqual(cache_dir, str(task))
+            self.assertTrue(audit["completed"])
+            self.assertEqual(audit["required_zero_voxel"], [])
+            # The empty component remains visible in the audit.
+            self.assertEqual(audit["zero_voxel"], ["zygomatic_arch_left"])
+            self.assertEqual(ns["_task_cache_directory"](*args, settings), (None, None))
+            current_audit["complete"] = False
+            self.assertEqual(ns["_task_cache_directory"](*args, revised), (None, None))
+            current_audit["complete"] = True
+            manifest["exit_code"] = 1
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.assertEqual(ns["_task_cache_directory"](*args, revised), (None, None))
 
 
 if __name__ == "__main__":

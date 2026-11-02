@@ -180,16 +180,27 @@ def _task_cache_directory(
         try:
             with open(manifest_path, "r", encoding="utf-8") as manifest_file:
                 manifest = json.load(manifest_file)
+            # Required nonempty labels are an acceptance policy, not a model
+            # input. Re-audit successful inference when that policy changes.
+            prediction_settings = {key: value for key, value in settings.items()
+                                   if key != "required_nonzero_labels"}
+            saved_settings = {key: value for key, value in manifest.get("settings", {}).items()
+                              if key != "required_nonzero_labels"}
             if (
-                manifest.get("completed")
+                manifest.get("exit_code") == 0
                 and manifest.get("expected") == expected_labels
                 and manifest.get("versions") == versions
-                and manifest.get("settings") == settings
+                and saved_settings == prediction_settings
             ):
                 audit = _audit_output_directory(
                     output_dir, expected_labels, dimensions, affine
                 )
-                if audit["complete"]:
+                audit["required_nonzero_labels"] = sorted(settings.get("required_nonzero_labels", ()))
+                audit["required_zero_voxel"] = sorted(
+                    set(audit["required_nonzero_labels"]) & set(audit["zero_voxel"])
+                )
+                if audit["complete"] and not audit["required_zero_voxel"]:
+                    audit["completed"] = True
                     return output_dir, audit
         except (OSError, ValueError, json.JSONDecodeError):
             continue
@@ -265,13 +276,14 @@ def _run_cli_task(
             "TotalSegmentator task '%s': reusing validated cache at %s."
             % (task_name, cached_dir)
         )
-        audit = dict(cached_audit)
-        audit.update(cached_manifest)
+        audit = dict(cached_manifest)
+        audit.update(cached_audit)
         audit.update(
             {
                 "exit_code": 0,
                 "cache_hit": True,
                 "output_directory": cached_dir,
+                "settings": settings,
             }
         )
         _print_task_audit(task_name, audit)
@@ -511,6 +523,7 @@ def _print_task_audit(task_name, audit):
 def run_total_task(
     slicer, volume, task_name, subset_labels, update_progress, quality, cpu,
     higher_order_resampling=False,
+    required_nonzero_labels=None,
 ):
     """Run one synchronous task, audit its files, and import only complete output."""
     start_task = getattr(update_progress, "start_task", None)
@@ -528,6 +541,12 @@ def run_total_task(
             "Task %s does not provide requested import labels: %s."
             % (task_name, ", ".join(unknown_labels))
         )
+    required_labels = (
+        labels_to_import if required_nonzero_labels is None and subset_labels is not None
+        else list(required_nonzero_labels or ())
+    )
+    if set(required_labels) - set(labels_to_import):
+        raise ValueError("Required nonempty labels must also be selected for import.")
     task_output_dir, audit = _run_cli_task(
         slicer,
         volume,
@@ -535,7 +554,7 @@ def run_total_task(
         quality,
         cpu,
         update_progress,
-        required_nonzero_labels=labels_to_import if subset_labels is not None else (),
+        required_nonzero_labels=required_labels,
         higher_order_resampling=higher_order_resampling,
     )
     update_progress("Importing %s labels into Slicer..." % task_name)
