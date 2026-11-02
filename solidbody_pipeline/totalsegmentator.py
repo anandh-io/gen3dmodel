@@ -24,6 +24,8 @@ _THREADS_SAVING = 1
 
 def _input_fingerprint(slicer, volume):
     """Hash the input in small slabs so caching does not duplicate the CT."""
+    import vtk
+
     image_data = volume.GetImageData()
     if image_data is None:
         raise RuntimeError("The TotalSegmentator input volume has no image data.")
@@ -40,7 +42,7 @@ def _input_fingerprint(slicer, volume):
     digest.update(str(tuple(image_data.GetDimensions())).encode("ascii"))
     digest.update(str(tuple(volume.GetSpacing())).encode("ascii"))
     digest.update(str(array.dtype).encode("ascii"))
-    matrix = slicer.vtkMatrix4x4()
+    matrix = vtk.vtkMatrix4x4()
     volume.GetIJKToRASMatrix(matrix)
     digest.update(
         repr(
