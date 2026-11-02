@@ -571,13 +571,14 @@ def run_total_task(
                 subset=labels_to_import,
             )
         segmentation = temp_segmentation.GetSegmentation()
-        actual_names = {
-            segmentation.GetSegment(
-                segmentation.GetNthSegmentID(index)
-            ).GetName()
+        # The extension creates segments with machine-label IDs, then may
+        # rename their display names through Slicer terminology (for example
+        # kidney_left -> "Kidney, left"). Validate identity, not presentation.
+        actual_labels = {
+            segmentation.GetNthSegmentID(index)
             for index in range(segmentation.GetNumberOfSegments())
         }
-        missing_imports = sorted(set(labels_to_import) - actual_names)
+        missing_imports = sorted(set(labels_to_import) - actual_labels)
         if missing_imports:
             raise RuntimeError(
                 "Task '%s' produced complete files but did not import these "
@@ -606,7 +607,7 @@ def run_total_task(
             "reference volume=%s (%s)."
             % (
                 task_name,
-                len(actual_names),
+                len(actual_labels),
                 len(labels_to_import),
                 volume.GetName(),
                 volume.GetID(),
