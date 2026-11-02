@@ -318,6 +318,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             segmentation.SetAttribute("SolidBody.EnvelopeShape", repr(tuple(ct.shape)))
             segmentation.SetAttribute("SolidBody.SolidEnvelope", pack_body_envelope(solid_body_mask))
             segmentation.SetAttribute("SolidBody.SkinDirection", "outward")
+            segmentation.SetAttribute("SolidBody.SkinThicknessMm", str(HOLLOW_THICKNESS_MM))
             skin_shell = create_outer_skin_shell(
                 solid_body_mask, volume.GetSpacing(), HOLLOW_THICKNESS_MM
             )
