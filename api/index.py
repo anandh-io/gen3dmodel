@@ -13,6 +13,7 @@ API_TOKEN = "anandh123"
 PIPELINE_MODULES = (
     "config",
     "slicer_support",
+    "progress",
     "totalsegmentator",
     "body",
     "air_fat",
@@ -20,6 +21,14 @@ PIPELINE_MODULES = (
     "pipeline",
 )
 CT_ENHANCEMENT_TARGETS = {
+    "original": {
+        "modules": ("slicer_support",),
+        "entry": None,
+    },
+    "2.5": {
+        "modules": ("slicer_support",),
+        "entry": None,
+    },
     "0.5": {
         "modules": ("slicer_support", "ct_resampling_0_5mm"),
         "entry": "CT_Interpolated_0_5mm.py",
@@ -31,8 +40,14 @@ CT_ENHANCEMENT_TARGETS = {
 }
 
 
-def build_pipeline_script(outer_body: int) -> str:
+def build_pipeline_script(outer_body: int, target: str = "original", speed: str = "normal", higher_order_resampling: bool = False) -> str:
     """Bundle the modular pipeline into one script that runs inside Slicer."""
+    if target not in ("original", "2.5", "1", "0.5"):
+        raise ValueError("target must be 'original', '2.5', '1', or '0.5'.")
+    if speed not in ("normal", "fast", "fastest"):
+        raise ValueError("speed must be 'normal', 'fast', or 'fastest'.")
+    if not isinstance(higher_order_resampling, bool):
+        raise ValueError("higher_order_resampling must be a boolean.")
     project_dir = Path(__file__).resolve().parent.parent
     package_dir = project_dir / "solidbody_pipeline"
     module_sources = {
@@ -65,14 +80,20 @@ def build_pipeline_script(outer_body: int) -> str:
         "'<' + _solidbody_full_name + '>', 'exec'), _solidbody_module.__dict__)\n\n"
         "sys.modules['solidbody_pipeline.pipeline'].run_pipeline(outer_body="
         + str(outer_body)
+        + ", target="
+        + repr(target)
+        + ", speed="
+        + repr(speed)
+        + ", higher_order_resampling="
+        + repr(higher_order_resampling)
         + ")\n"
     )
 
 
-def build_ct_enhancement_script(target: str = "0.5") -> str:
+def build_ct_enhancement_script(target: str = "original") -> str:
     """Bundle the requested isotropic CT interpolation workflow for Slicer."""
     if target not in CT_ENHANCEMENT_TARGETS:
-        raise ValueError("target must be '0.5' or '1'.")
+        raise ValueError("target must be 'original', '2.5', '1', or '0.5'.")
 
     target_config = CT_ENHANCEMENT_TARGETS[target]
     target_modules = target_config["modules"]
@@ -83,9 +104,17 @@ def build_ct_enhancement_script(target: str = "0.5") -> str:
         for module_name in target_modules
     }
     entry_name = target_config["entry"]
-    entry_source = (project_dir / entry_name).read_text(
-        encoding="utf-8"
-    )
+    if entry_name is None:
+        entry_name = "Original_CT.py"
+        entry_source = (
+            "import slicer\n"
+            "from solidbody_pipeline.slicer_support import get_pipeline_ct, validate_original_ct\n"
+            "_original_ct = get_pipeline_ct(slicer, 'original')\n"
+            "validate_original_ct(slicer, _original_ct)\n"
+            "print('Original CT retained. No interpolation was requested or performed.')\n"
+        )
+    else:
+        entry_source = (project_dir / entry_name).read_text(encoding="utf-8")
 
     return (
         "import sys\n"
@@ -130,6 +159,18 @@ def get_solidbody_code(
         le=1,
         description="Outer-body source: 0 uses the manual HU threshold; 1 uses TotalSegmentator.",
     ),
+    target: Literal["original", "2.5", "1", "0.5"] = Query(
+        default="original",
+        description="Segmentation reference: original/2.5 preserves the acquired CT grid; 1 or 0.5 selects the corresponding interpolated CT. Does not change model inference spacing.",
+    ),
+    speed: Literal["normal", "fast", "fastest"] = Query(
+        default="normal",
+        description="Total task: normal=1.5mm, fast=3mm, fastest=6mm. Head/neck specialist models remain normal; optional body uses fast for fast/fastest. Coarser models may lose anatomical detail.",
+    ),
+    higher_order_resampling: bool = Query(
+        default=False,
+        description="TotalSegmentator Higher-order resampling checkbox: smoother segmentation reconstruction with more runtime and memory. Does not change the model target spacing.",
+    ),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> PlainTextResponse:
     if credentials is None or not secrets.compare_digest(credentials.credentials, API_TOKEN):
@@ -139,15 +180,15 @@ def get_solidbody_code(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    script = build_pipeline_script(outer_body)
+    script = build_pipeline_script(outer_body, target, speed, higher_order_resampling)
     return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")
 
 
 @app.get("/ct-enhancement", response_class=PlainTextResponse)
 def get_ct_enhancement_code(
-    target: Literal["0.5", "1"] = Query(
-        default="0.5",
-        description="Target isotropic spacing in millimeters: 0.5 or 1.",
+    target: Literal["original", "2.5", "0.5", "1"] = Query(
+        default="original",
+        description="Default original/2.5 preserves the acquired CT without interpolation. Request 1 or 0.5 explicitly for isotropic interpolation.",
     ),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> PlainTextResponse:

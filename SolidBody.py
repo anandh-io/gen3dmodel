@@ -11,5 +11,9 @@ from solidbody_pipeline.pipeline import run_pipeline
 
 
 OUTER_BODY_MODE = 0
+TARGET = "original"  # "original" (or "2.5"), "1", or "0.5".
+SPEED = "normal"  # "normal", "fast", or "fastest"; specialist tasks stay normal.
+HIGHER_ORDER_RESAMPLING = False  # TotalSegmentator's higher-order resampling checkbox.
 
-run_pipeline(outer_body=OUTER_BODY_MODE)
+run_pipeline(outer_body=OUTER_BODY_MODE, target=TARGET, speed=SPEED,
+             higher_order_resampling=HIGHER_ORDER_RESAMPLING)

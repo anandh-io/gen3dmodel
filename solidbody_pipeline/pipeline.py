@@ -10,6 +10,7 @@ import qt
 import vtk
 import numpy as np
 import gc
+import time
 from scipy import ndimage as ndi
 
 from .config import (
@@ -32,7 +33,6 @@ from .config import (
     SEGMENTATION_NAME,
     TS_CPU_ONLY,
     TS_GROUP_NAMES,
-    TS_QUALITY,
 )
 from .air_fat import create_air_mask, create_fat_mask
 from .bone import create_bone_from_totalsegmentator
@@ -44,29 +44,42 @@ from .body import (
 )
 from .slicer_support import (
     apply_segment_editor_effect,
-    get_required_interpolated_ct,
+    get_pipeline_ct,
     validate_interpolated_ct,
+    validate_original_ct,
 )
 from .totalsegmentator import group_total_label, run_total_task
+from .progress import elapsed_text
 
-def run_pipeline(outer_body=0):
+def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_resampling=False):
     if outer_body not in (0, 1):
         raise ValueError("outer_body must be 0 (manual) or 1 (TotalSegmentator).")
+    if speed not in ("normal", "fast", "fastest"):
+        raise ValueError("speed must be 'normal', 'fast', or 'fastest'.")
+    if not isinstance(higher_order_resampling, bool):
+        raise ValueError("higher_order_resampling must be a boolean.")
+    total_quality = {"normal": "normal", "fast": "fast", "fastest": "faster"}[speed]
+    body_quality = "normal" if speed == "normal" else "fast"
     outer_body_mode = "totalsegmentator" if outer_body == 1 else "manual"
 
     try:
-        volume = get_required_interpolated_ct(slicer)
-        ct = validate_interpolated_ct(slicer, volume)
+        volume = get_pipeline_ct(slicer, target)
+        original_input = target in ("original", "2.5")
+        ct = (validate_original_ct(slicer, volume) if original_input
+              else validate_interpolated_ct(slicer, volume))
     except (MemoryError, RuntimeError, ValueError) as exc:
         slicer.util.errorDisplay(str(exc))
         raise
 
+    pipeline_version = "validated-original-input-v1" if original_input else "validated-interpolated-input-v2"
     matching_segmentations = [
         node
         for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode")
         if node.GetAttribute("SolidBody.InputVolumeID") == volume.GetID()
         and node.GetAttribute("SolidBody.PipelineVersion")
-        == "validated-interpolated-input-v2"
+        == pipeline_version
+        and (node.GetAttribute("SolidBody.PipelineSpeed") or "normal") == speed
+        and (node.GetAttribute("SolidBody.HigherOrderResampling") or "false") == str(higher_order_resampling).lower()
         and node.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
         and node.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
     ]
@@ -90,37 +103,71 @@ def run_pipeline(outer_body=0):
         )
 
     progressDialog = qt.QProgressDialog(
-        "Running the segmentation pipeline.\n"
-        "Internal-tissue extraction and body filling may take several minutes. Please be patient and do not interact with Slicer until the completion message appears.",
-        "", 0, 0, slicer.util.mainWindow()
+        "Preparing segmentation...",
+        "", 0, 9, slicer.util.mainWindow()
     )
     progressDialog.setWindowTitle("Segmentation Pipeline Running...")
     progressDialog.setCancelButton(None)
     progressDialog.setMinimumDuration(0)
     progressDialog.setAutoClose(False)
-    progressLabel = qt.QLabel(
-        "Running the segmentation pipeline.\n"
-        "Internal-tissue extraction and body filling may take several minutes. Please be patient and do not interact with Slicer until the completion message appears."
-    )
+    progressDialog.setAutoReset(False)
+    progressLabel = qt.QLabel("Preparing segmentation...")
+    progressLabel.setTextFormat(qt.Qt.PlainText)
     progressLabel.setWordWrap(True)
     progressLabel.setAlignment(qt.Qt.AlignCenter)
-    progressLabel.setMinimumHeight(72)
+    progressLabel.setMinimumHeight(160)
     progressDialog.setLabel(progressLabel)
-    progressDialog.setFixedSize(520, 165)
+    progressDialog.setFixedSize(650, 270)
     progressDialog.setWindowModality(qt.Qt.ApplicationModal)
     progressDialog.show()
     slicer.app.processEvents()
 
-    def updateProgress(message=None):
-        # Keep the loading message simple and consistent; do not expose model/task names.
-        progressDialog.setLabelText(
-            "Running the segmentation pipeline.\n"
-            "Internal-tissue extraction and body filling may take several minutes. Please be patient and do not interact with Slicer until the completion message appears."
+    progress_started = time.monotonic()
+    progress_state = {"stage": 1, "title": "Preparing the CT", "detail": "Reading the selected CT volume...", "started": progress_started}
+
+    def updateProgress(message=None, stage=None, title=None):
+        if stage is not None and stage != progress_state["stage"]:
+            progress_state["stage"] = stage
+            progress_state["started"] = time.monotonic()
+        if title is not None:
+            progress_state["title"] = title
+        if message is not None:
+            progress_state["detail"] = message
+        completed = progress_state["stage"] - 1
+        now = time.monotonic()
+        progressDialog.setValue(completed)
+        progressDialog.setWindowTitle("Segmentation - %s - stage %d/9" % ("original CT" if original_input else target + " mm", progress_state["stage"]))
+        progressLabel.setText(
+            "Stage %d of 9: %s\n\n%s\n\n"
+            "Elapsed: %s | This stage: %s | Speed: %s\n"
+            "Workflow milestones: %d/9 (%d%%); not a time estimate.\n"
+            "Please wait before interacting with Slicer."
+            % (progress_state["stage"], progress_state["title"], progress_state["detail"],
+               elapsed_text(now - progress_started), elapsed_text(now - progress_state["started"]), speed,
+               completed, completed * 100 // 9)
         )
         slicer.app.processEvents()
 
+    def start_task_progress(task_name):
+        task_stages = {
+            "total": (3, "General organs and tissues"),
+            "craniofacial_structures": (4, "Skull, jaw and teeth"),
+            "headneck_bones_vessels": (5, "Head/neck bones and vessels"),
+            "head_glands_cavities": (6, "Head glands, eyes and cavities"),
+        }
+        stage, title = task_stages.get(task_name, (progress_state["stage"], progress_state["title"]))
+        updateProgress("Preparing TotalSegmentator task: %s" % task_name, stage=stage, title=title)
+
+    updateProgress.start_task = start_task_progress
+    progressTimer = qt.QTimer(progressDialog)
+    progressTimer.setInterval(1000)
+    progressTimer.connect("timeout()", lambda: updateProgress())
+    progressTimer.start()
+
     try:
         updateProgress("Reading the selected CT volume...")
+        print("Pipeline target=%s; speed=%s; total quality=%s; body quality=%s; specialist head/neck tasks=normal."
+              % (target, speed, total_quality, body_quality))
         if existing_segmentation is None:
             print(
                 "Starting a new SolidBody result from validated input %s (%s); "
@@ -160,6 +207,7 @@ def run_pipeline(outer_body=0):
         resume_body = existing_segmentation is not None
 
         if resume_body:
+            updateProgress("Restoring the completed Body and skin shell...", stage=2, title="Outer body, smoothing and skin shell")
             print("Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.")
             final_body = existing_body
             removed_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
@@ -176,11 +224,13 @@ def run_pipeline(outer_body=0):
             )
             segmentation.CreateClosedSurfaceRepresentation()
         else:
+            updateProgress("Building the outer body mask...", stage=2, title="Outer body, smoothing and skin shell")
             ijk_to_ras = vtk.vtkMatrix4x4()
             volume.GetIJKToRASMatrix(ijk_to_ras)
             if outer_body == 1:
                 largest_body = create_totalsegmentator_outer_body(
-                    slicer, volume, ct.shape, updateProgress, TS_QUALITY
+                    slicer, volume, ct.shape, updateProgress, body_quality,
+                    higher_order_resampling=higher_order_resampling,
                 )
                 removed_mask = np.zeros(ct.shape, dtype=bool)
                 cut_plane_ras_y = float("nan")
@@ -212,8 +262,11 @@ def run_pipeline(outer_body=0):
                 "SolidBody.InputVolumeName", volume.GetName()
             )
             segmentation.SetAttribute(
-                "SolidBody.PipelineVersion", "validated-interpolated-input-v2"
+                "SolidBody.PipelineVersion", pipeline_version
             )
+            segmentation.SetAttribute("SolidBody.InputTarget", "original" if original_input else target)
+            segmentation.SetAttribute("SolidBody.PipelineSpeed", speed)
+            segmentation.SetAttribute("SolidBody.HigherOrderResampling", str(higher_order_resampling).lower())
             seg = segmentation.GetSegmentation()
             body_id = seg.AddEmptySegment(BODY_NAME, BODY_NAME)
             removed_id = seg.AddEmptySegment(REMOVED_NAME, REMOVED_NAME)
@@ -387,7 +440,8 @@ def run_pipeline(outer_body=0):
                 print("Starting internal-tissue extraction after body Hollow and largest-island steps...")
                 total_segmentation = run_total_task(
                     slicer, volume, "total", None, updateProgress,
-                    TS_QUALITY, TS_CPU_ONLY,
+                    total_quality, TS_CPU_ONLY,
+                    higher_order_resampling=higher_order_resampling,
                 )
                 try:
                     total_seg = total_segmentation.GetSegmentation()
@@ -405,6 +459,7 @@ def run_pipeline(outer_body=0):
                     # Merge one final class at a time to limit temporary memory use.
                     # All non-bone labels not assigned to a named class go to OtherOrg.
                     for group_name in TS_GROUP_NAMES:
+                        updateProgress("Combining general tissue labels: %s..." % group_name)
                         group_mask = np.zeros(ct.shape, dtype=bool)
                         for segment_index in range(total_seg.GetNumberOfSegments()):
                             source_id = total_seg.GetNthSegmentID(segment_index)
@@ -427,6 +482,7 @@ def run_pipeline(outer_body=0):
                         updateProgress,
                         progressLabel,
                         _add_final_segment,
+                        higher_order_resampling=higher_order_resampling,
                     )
                 finally:
                     if slicer.mrmlScene.GetNodeByID(total_segmentation.GetID()):
@@ -455,7 +511,7 @@ def run_pipeline(outer_body=0):
         def fill_remaining_as_fat():
             """Label internal cavity air, then fill remaining body voxels as Fat."""
             try:
-                updateProgress("Creating the internal Air cavity before filling Fat...")
+                updateProgress("Creating the internal Air cavity before filling Fat...", stage=7, title="Internal air cavities")
                 segmentation_object = segmentation.GetSegmentation()
                 # Preserve the TotalSegmentator trachea mask already grouped as Air.
                 # The new CT-derived cavity mask is combined with it below.
@@ -523,7 +579,7 @@ def run_pipeline(outer_body=0):
                        AIR_LENGTH_FROM_TOP_MM, air_island_count, int(air_mask.sum()))
                 )
 
-                updateProgress("Filling the remaining Body space as Fat...")
+                updateProgress("Filling the remaining Body space as Fat...", stage=8, title="Fat filling")
                 occupied = np.zeros(ct.shape, dtype=bool)
                 for segment_index in range(segmentation_object.GetNumberOfSegments()):
                     source_id = segmentation_object.GetNthSegmentID(segment_index)
@@ -568,7 +624,7 @@ def run_pipeline(outer_body=0):
             print("Verified all internal and Bone segment names are present; skipping that completed stage.")
 
         if missing_internal:
-            updateProgress("Body and Hollow are complete. Waiting to resume internal extraction...")
+            updateProgress("Body and Hollow are complete. Waiting for your choice to continue...", stage=3, title="General organs and tissues")
             proceed_with_internal_extraction = slicer.util.confirmYesNoDisplay(
                 "The outer Body and Hollow steps are complete.\n\n"
                 "Some internal labels were missing, so the full internal and Bone group will be rebuilt. "
@@ -588,6 +644,7 @@ def run_pipeline(outer_body=0):
                 extraction_state["fat_skipped"] = True
         else:
             print("Internal extraction is already complete; continuing from the next unfinished stage.")
+            updateProgress("Reusing completed internal tissues and Bone.", stage=7, title="Internal air cavities")
 
         if not extraction_state["failed"] and not extraction_state["internal_skipped"]:
             segmentation_object = segmentation.GetSegmentation()
@@ -605,6 +662,7 @@ def run_pipeline(outer_body=0):
                 and segmentation.GetAttribute("SolidBody.AirProfile") == AIR_PROFILE_VERSION
             )
             if internals_complete and not fat_is_present:
+                updateProgress("Internal tissues and Bone are complete. Waiting for your choice to create Air and Fat...", stage=7, title="Internal air cavities")
                 slicer.app.processEvents()
                 proceed_with_fat = slicer.util.confirmYesNoDisplay(
                     "Internal tissues and Bone are complete.\n\n"
@@ -626,6 +684,12 @@ def run_pipeline(outer_body=0):
 
         # Prepare the finished scene for review: show all segments except the
         # removed bed/support mask, and make the 3D surface translucent.
+        all_stages_finished = not any(extraction_state.values())
+        updateProgress(
+            "Preparing segment visibility and the final scene...",
+            stage=9 if all_stages_finished else None,
+            title="Final display" if all_stages_finished else None,
+        )
         display_node = segmentation.GetDisplayNode()
         for segment_index in range(segmentation.GetSegmentation().GetNumberOfSegments()):
             segment_id = segmentation.GetSegmentation().GetNthSegmentID(segment_index)
@@ -637,6 +701,9 @@ def run_pipeline(outer_body=0):
         slicer.app.processEvents()
 
         if not extraction_state["failed"]:
+            progressTimer.stop()
+            if all_stages_finished:
+                progressDialog.setValue(9)
             progressDialog.close()
             slicer.app.processEvents()
             if extraction_state["internal_skipped"]:
@@ -648,5 +715,6 @@ def run_pipeline(outer_body=0):
             slicer.util.infoDisplay(completion_message, "Segmentation Pipeline Complete")
 
     finally:
+        progressTimer.stop()
         progressDialog.close()
         slicer.app.processEvents()

@@ -18,7 +18,8 @@ def create_manual_outer_body(ct, ijk_to_ras, hu_min, cut_depth_mm):
 
 
 def create_totalsegmentator_outer_body(
-    slicer, volume, array_shape, update_progress, quality
+    slicer, volume, array_shape, update_progress, quality,
+    higher_order_resampling=False,
 ):
     """Create an outer-body mask from TotalSegmentator's CT body task."""
     print(
@@ -53,6 +54,7 @@ def create_totalsegmentator_outer_body(
         widget.ui.taskComboBox.setCurrentIndex(task_index)
         widget.ui.fastRadioButton.checked = quality == "fast"
         widget.ui.fasterRadioButton.checked = quality == "faster"
+        widget.ui.higherOrderResamplingCheckBox.checked = higher_order_resampling
         widget.ui.outputSegmentationSelector.setCurrentNode(temp_segmentation)
         slicer.app.processEvents()
         widget.onApplyButton()

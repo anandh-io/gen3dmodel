@@ -1,6 +1,7 @@
 """Memory-bounded TotalSegmentator CLI execution and task-output auditing."""
 
 import gc
+import codecs
 import hashlib
 import importlib.metadata
 import json
@@ -12,6 +13,8 @@ import tempfile
 import time
 
 import numpy as np
+
+from .progress import TaskLogProgress
 
 
 _INPUT_FINGERPRINTS = {}
@@ -194,6 +197,7 @@ def _task_cache_directory(
 def _run_cli_task(
     slicer, volume, task_name, quality, cpu, update_progress,
     required_nonzero_labels=(),
+    higher_order_resampling=False,
 ):
     import vtk
 
@@ -212,7 +216,7 @@ def _run_cli_task(
         "requested_device": requested_device,
         "nr_thr_resamp": _THREADS_RESAMPLE,
         "nr_thr_saving": _THREADS_SAVING,
-        "higher_order_resampling": False,
+        "higher_order_resampling": higher_order_resampling,
         "body_seg": False,
         "force_split": False,
         "remove_small_blobs": False,
@@ -248,6 +252,7 @@ def _run_cli_task(
         settings,
     )
     if cached_dir:
+        update_progress("Reusing cached %s predictions; validating saved labels..." % task_name)
         with open(
             os.path.join(cached_dir, "task_audit.json"),
             "r",
@@ -285,6 +290,7 @@ def _run_cli_task(
         except Exception as exc:
             print("Cached TotalSegmentator input could not be read: %s" % exc)
     if not input_matches:
+        update_progress("Saving the CT input for %s (large volumes can take time)..." % task_name)
         if os.path.isfile(input_path):
             input_path = os.path.join(
                 cache_root, "input_ct_rebuilt_%d.nii.gz" % int(time.time())
@@ -324,10 +330,12 @@ def _run_cli_task(
         command.append("--fastest")
     elif quality != "normal":
         raise ValueError("Unsupported TotalSegmentator quality setting: %s" % quality)
+    if higher_order_resampling:
+        command.append("--higher_order_resampling")
     print(
         "TotalSegmentator %s %s %s; nr_thr_resamp=%d, nr_thr_saving=%d, "
         "quality=%s, requested_device=%s, effective_device=%s, "
-        "higher_order_resampling=False, body_seg=False, force_split=False, "
+        "higher_order_resampling=%s, body_seg=False, force_split=False, "
         "remove_small_blobs=False."
         % (
             _installed_version("TotalSegmentator"),
@@ -338,6 +346,7 @@ def _run_cli_task(
             quality,
             requested_device,
             effective_device,
+            higher_order_resampling,
         )
     )
     print(
@@ -355,16 +364,33 @@ def _run_cli_task(
     process = None
     exit_code = None
     task_error = None
+    log_progress = TaskLogProgress()
+    last_progress_refresh = 0.0
+    child_environment = os.environ.copy()
+    child_environment["PYTHONUNBUFFERED"] = "1"
     try:
         with open(log_path, "w", encoding="utf-8") as output_log:
             process = subprocess.Popen(
                 command,
                 stdout=output_log,
                 stderr=subprocess.STDOUT,
+                env=child_environment,
             )
-            while process.poll() is None:
-                slicer.app.processEvents()
-                time.sleep(0.2)
+            # Tail the existing log rather than using a pipe that could block
+            # the GUI or fill up while a large model is running.
+            with open(log_path, "rb") as progress_log:
+                decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+                while process.poll() is None:
+                    chunk = progress_log.read(65536)
+                    if chunk:
+                        log_progress.feed(decoder.decode(chunk))
+                    now = time.monotonic()
+                    if now - last_progress_refresh >= 1.0:
+                        update_progress("%s: %s" % (task_name, log_progress.phase))
+                        last_progress_refresh = now
+                    else:
+                        slicer.app.processEvents()
+                    time.sleep(0.2)
             exit_code = process.wait()
     except Exception as exc:
         task_error = exc
@@ -382,6 +408,7 @@ def _run_cli_task(
                 % (log_path, log_error)
             )
 
+    update_progress("Checking %s output files and reference geometry..." % task_name)
     audit = _audit_output_directory(
         task_output_dir, expected_labels, image_dimensions, reference_affine
     )
@@ -398,7 +425,7 @@ def _run_cli_task(
             "requested_device": requested_device,
             "nr_thr_resamp": _THREADS_RESAMPLE,
             "nr_thr_saving": _THREADS_SAVING,
-            "higher_order_resampling": False,
+            "higher_order_resampling": higher_order_resampling,
             "body_seg": False,
             "force_split": False,
             "remove_small_blobs": False,
@@ -480,9 +507,15 @@ def _print_task_audit(task_name, audit):
 
 
 def run_total_task(
-    slicer, volume, task_name, subset_labels, update_progress, quality, cpu
+    slicer, volume, task_name, subset_labels, update_progress, quality, cpu,
+    higher_order_resampling=False,
 ):
     """Run one synchronous task, audit its files, and import only complete output."""
+    start_task = getattr(update_progress, "start_task", None)
+    if start_task is not None:
+        start_task(task_name)
+    else:
+        update_progress("Preparing TotalSegmentator task %s..." % task_name)
     expected_labels = _expected_labels(task_name)
     labels_to_import = (
         expected_labels if subset_labels is None else list(subset_labels)
@@ -501,7 +534,9 @@ def run_total_task(
         cpu,
         update_progress,
         required_nonzero_labels=labels_to_import if subset_labels is not None else (),
+        higher_order_resampling=higher_order_resampling,
     )
+    update_progress("Importing %s labels into Slicer..." % task_name)
     temp_name = slicer.mrmlScene.GenerateUniqueName(
         "_TS_Temporary_" + task_name
     )
@@ -549,6 +584,10 @@ def run_total_task(
             )
         expected_shape = tuple(reversed(volume.GetImageData().GetDimensions()))
         for segment_index in range(segmentation.GetNumberOfSegments()):
+            update_progress(
+                "%s: validating imported label %d/%d..."
+                % (task_name, segment_index + 1, segmentation.GetNumberOfSegments())
+            )
             segment_id = segmentation.GetNthSegmentID(segment_index)
             label_array = slicer.util.arrayFromSegmentBinaryLabelmap(
                 temp_segmentation, segment_id, volume

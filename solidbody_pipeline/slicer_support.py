@@ -67,6 +67,82 @@ def get_required_interpolated_ct(slicer):
     )
 
 
+def get_pipeline_ct(slicer, target="original"):
+    """Select an explicit reference grid, never silently use another resolution.
+
+    '2.5' is an alias for the original acquisition, not 2.5-mm isotropic
+    interpolation. Its acquired spacing is preserved on every axis.
+    """
+    if target not in ("original", "2.5", "1", "0.5"):
+        raise ValueError("target must be 'original', '2.5', '1', or '0.5'.")
+    volumes = slicer.util.getNodesByClass("vtkMRMLScalarVolumeNode")
+    if target in ("1", "0.5"):
+        name = "CT_Interpolated_1mm" if target == "1" else "CT_Interpolated_0_5mm"
+        matches = [node for node in volumes if node.GetName() == name]
+        if len(matches) != 1:
+            raise RuntimeError(
+                "Expected exactly one %s; found %d. Create it with /ct-enhancement?target=%s or resolve duplicate names."
+                % (name, len(matches), target)
+            )
+        return matches[0]
+
+    def is_original(node):
+        return (node is not None
+                and node.IsA("vtkMRMLScalarVolumeNode")
+                and not node.GetAttribute(CT_INTERPOLATION_PROVENANCE)
+                and node.GetName() not in CT_INTERPOLATED_VOLUMES)
+
+    try:
+        active = get_active_ct(slicer)
+    except RuntimeError:
+        active = None
+    if is_original(active):
+        return active
+    if active is not None:
+        source_id = active.GetAttribute(CT_INTERPOLATION_SOURCE_ID)
+        source = slicer.mrmlScene.GetNodeByID(source_id) if source_id else None
+        if is_original(source):
+            return source
+    originals = [node for node in volumes if is_original(node)]
+    if len(originals) == 1:
+        return originals[0]
+    raise RuntimeError(
+        "Cannot uniquely identify the original CT. Set the original CT as the Red slice background and rerun with target=original (or target=2.5)."
+    )
+
+
+def validate_original_ct(slicer, volume):
+    """Validate native CT data without casting or changing its acquisition grid."""
+    if volume.GetTransformNodeID():
+        raise RuntimeError("The original CT has a parent transform; harden/resolve it before segmentation.")
+    image_data = volume.GetImageData()
+    if image_data is None or image_data.GetPointData().GetScalars() is None:
+        raise RuntimeError("The original CT has no scalar image data.")
+    array = slicer.util.arrayFromVolume(volume)
+    dimensions = tuple(image_data.GetDimensions())
+    if array.ndim != 3 or tuple(array.shape) != tuple(reversed(dimensions)):
+        raise RuntimeError("The original CT must be a scalar 3D image matching its geometry.")
+    matrix = _volume_ijk_to_ras(volume)
+    spacing = np.linalg.norm(matrix[:3, :3], axis=0)
+    if not np.all(np.isfinite(matrix)) or np.any(~np.isfinite(spacing)) or np.any(spacing <= 0):
+        raise RuntimeError("The original CT has invalid geometry.")
+    direction = matrix[:3, :3] / spacing[np.newaxis, :]
+    if not np.allclose(direction.T @ direction, np.eye(3), atol=1e-5):
+        raise RuntimeError("The original CT orientation is not orthonormal.")
+    modality = volume.GetAttribute("DICOM.Modality")
+    if modality and modality.upper() != "CT":
+        raise RuntimeError("The original volume is marked as %s, not CT." % modality)
+    stats = _streaming_intensity_statistics(array)
+    if stats["nan_count"] or stats["infinite_count"]:
+        raise RuntimeError("The original CT contains non-finite intensity values.")
+    low, high = stats["minimum"], stats["maximum"]
+    if low < -4096.0 or high > 100000.0 or low >= -200.0 or high <= 100.0 or high - low < 500.0:
+        raise RuntimeError("The original intensity range is not plausible CT HU for this workflow: %.3f..%.3f." % (low, high))
+    print("Validated native CT: %s (%s); dimensions=%s; spacing XYZ=%s mm; dtype=%s. No input resampling."
+          % (volume.GetName(), volume.GetID(), dimensions, tuple(spacing), array.dtype))
+    return array
+
+
 def _volume_ijk_to_ras(volume):
     matrix = vtk.vtkMatrix4x4()
     volume.GetIJKToRASMatrix(matrix)
@@ -541,7 +617,8 @@ def validate_interpolated_ct(slicer, volume):
 def apply_segment_editor_effect(slicer, update_progress, effect_name, parameters):
     """Apply one configured Segment Editor effect to the active editor."""
     editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
-    update_progress("Applying %s..." % effect_name)
+    operation = parameters.get("SmoothingMethod", parameters.get("Operation", effect_name))
+    update_progress("Applying %s: %s..." % (effect_name, operation.replace("_", " ").lower()))
     editor.setActiveEffectByName(effect_name)
     effect = editor.activeEffect()
     if effect is None:

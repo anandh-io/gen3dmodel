@@ -22,6 +22,7 @@ def create_bone_from_totalsegmentator(
     update_progress,
     progress_label,
     add_final_segment,
+    higher_order_resampling=False,
 ):
     """Create Bone, Eyes, Parotid, and jugular-vein labels from TS outputs."""
     update_progress()
@@ -115,11 +116,7 @@ def create_bone_from_totalsegmentator(
         ),
     }
     for task_name in task_names:
-        progress_label.setText(
-            "Running TotalSegmentator task {} sequentially. Please wait.".format(
-                task_name
-            )
-        )
+        update_progress("Preparing anatomical task %s..." % task_name)
         slicer.app.processEvents()
         task_segmentation = run_total_task(
             slicer,
@@ -129,6 +126,7 @@ def create_bone_from_totalsegmentator(
             update_progress,
             "normal",
             BONE_TOTALSEG_DEVICE == "cpu",
+            higher_order_resampling=higher_order_resampling,
         )
         try:
             from totalsegmentator.map_to_binary import class_map
