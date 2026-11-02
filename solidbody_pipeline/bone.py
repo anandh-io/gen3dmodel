@@ -1,10 +1,6 @@
 """Bone, eye, and jugular-vein extraction from TotalSegmentator outputs."""
 
-import glob
-import os
-import subprocess
-import tempfile
-import time
+import gc
 
 import numpy as np
 import vtk
@@ -15,6 +11,7 @@ from .config import (
     BONE_SMOOTHING_KERNEL_MM,
     BONE_TOTALSEG_DEVICE,
 )
+from .totalsegmentator import run_total_task
 
 
 def create_bone_from_totalsegmentator(
@@ -28,22 +25,6 @@ def create_bone_from_totalsegmentator(
 ):
     """Create Bone, Eyes, Parotid, and jugular-vein labels from TS outputs."""
     update_progress()
-    slicer_bin = slicer.app.applicationDirPath()
-    slicer_root = os.path.dirname(slicer_bin)
-    python_slicer = os.path.join(slicer_bin, "PythonSlicer.exe")
-    totalsegmentator_exe = os.path.join(
-        slicer_root, "lib", "Python", "Scripts", "TotalSegmentator.exe"
-    )
-    missing_programs = [
-        path for path in (python_slicer, totalsegmentator_exe)
-        if not os.path.isfile(path)
-    ]
-    if missing_programs:
-        raise RuntimeError(
-            "Could not find the TotalSegmentator command-line programs: %s"
-            % ", ".join(missing_programs)
-        )
-
     exact_bone_names = {
         "skull", "mandible", "teeth_upper", "teeth_lower",
         "sternum", "sacrum", "hyoid",
@@ -67,47 +48,11 @@ def create_bone_from_totalsegmentator(
         "internal_jugular_vein_right",
     }
 
-    def label_name_from_file(filepath):
-        name = os.path.basename(filepath).lower()
-        if name.endswith(".nii.gz"):
-            return name[:-7]
-        if name.endswith(".nii"):
-            return name[:-4]
-        return os.path.splitext(name)[0]
-
     def is_selected_bone_label(label_name):
         return (
             label_name in exact_bone_names
             or label_name.startswith(bone_name_prefixes)
         )
-
-    def start_bone_task(ct_path, output_dir, task_name, log_file):
-        os.makedirs(output_dir, exist_ok=True)
-        print(
-            "TotalSegmentator CLI task '%s' input/reference volume: %s (%s); "
-            "the task receives this volume saved to NIfTI."
-            % (task_name, volume.GetName(), volume.GetID())
-        )
-        command = [
-            python_slicer,
-            totalsegmentator_exe,
-            "-i", ct_path,
-            "-o", output_dir,
-            "--device", BONE_TOTALSEG_DEVICE,
-            "--task", task_name,
-            "--higher_order_resampling",
-        ]
-        # Omitting acceleration flags selects Normal quality and the
-        # normal-resolution model.
-        output_log = open(log_file, "w", encoding="utf-8")
-        try:
-            process = subprocess.Popen(
-                command, stdout=output_log, stderr=subprocess.STDOUT
-            )
-        except Exception:
-            output_log.close()
-            raise
-        return process, output_log
 
     bone_mask = np.zeros(ct.shape, dtype=bool)
     labels_used = set()
@@ -137,6 +82,9 @@ def create_bone_from_totalsegmentator(
         bone_mask |= source_mask
         labels_used.add(label_name)
 
+    slicer.mrmlScene.RemoveNode(total_segmentation)
+    gc.collect()
+
     eyes_mask = np.zeros(ct.shape, dtype=bool)
     parotid_mask = np.zeros(ct.shape, dtype=bool)
     jugular_veins_mask = np.zeros(ct.shape, dtype=bool)
@@ -144,73 +92,75 @@ def create_bone_from_totalsegmentator(
     eye_labels_found = set()
     parotid_labels_found = set()
     jugular_labels_found = set()
-    with tempfile.TemporaryDirectory(prefix="SlicerBoneSeg_") as work_dir:
-        ct_path = os.path.join(work_dir, "input_ct.nii.gz")
-        if not slicer.util.saveNode(volume, ct_path):
-            raise RuntimeError("Could not save the CT as a temporary NIfTI.")
-
-        task_names = (
-            "craniofacial_structures",
-            "headneck_bones_vessels",
-            "head_glands_cavities",
-        )
-        task_processes = {}
-        try:
-            for task_name in task_names:
-                task_output_dir = os.path.join(work_dir, task_name)
-                progress_label.setText(
-                    "Starting the {} task in parallel. Please wait.".format(
-                        task_name
-                    )
-                )
-                slicer.app.processEvents()
-                task_processes[task_name] = start_bone_task(
-                    ct_path,
-                    task_output_dir,
-                    task_name,
-                    os.path.join(task_output_dir, "totalsegmentator.log"),
-                )
-
-            progress_label.setText(
-                "Running the Bone tasks in parallel. Please wait."
+    task_names = (
+        "craniofacial_structures",
+        "headneck_bones_vessels",
+        "head_glands_cavities",
+    )
+    labels_to_import = {
+        "craniofacial_structures": sorted(craniofacial_only),
+        "headneck_bones_vessels": sorted(
+            {"hyoid"}
+            | {
+                "zygomatic_arch_right",
+                "zygomatic_arch_left",
+                "styloid_process_right",
+                "styloid_process_left",
+            }
+            | jugular_label_names
+        ),
+        "head_glands_cavities": sorted(
+            eye_label_names
+            | {"parotid_gland_left", "parotid_gland_right"}
+        ),
+    }
+    for task_name in task_names:
+        progress_label.setText(
+            "Running TotalSegmentator task {} sequentially. Please wait.".format(
+                task_name
             )
-            while any(
-                process.poll() is None
-                for process, _ in task_processes.values()
-            ):
-                slicer.app.processEvents()
-                time.sleep(0.1)
+        )
+        slicer.app.processEvents()
+        task_segmentation = run_total_task(
+            slicer,
+            volume,
+            task_name,
+            labels_to_import[task_name],
+            update_progress,
+            "normal",
+            BONE_TOTALSEG_DEVICE == "cpu",
+        )
+        try:
+            from totalsegmentator.map_to_binary import class_map
 
-            task_failures = []
-            for task_name, (process, _) in task_processes.items():
-                if process.returncode == 0:
-                    continue
-                task_output_dir = os.path.join(work_dir, task_name)
-                log_file = os.path.join(task_output_dir, "totalsegmentator.log")
-                try:
-                    with open(
-                        log_file, "r", encoding="utf-8", errors="replace"
-                    ) as f:
-                        log_text = f.read()[-5000:]
-                except Exception:
-                    log_text = "Could not read the TotalSegmentator log."
-                task_failures.append(
-                    "TotalSegmentator task '%s' failed.\n\n%s"
-                    % (task_name, log_text)
+            omitted_labels = sorted(
+                set(class_map[task_name].values())
+                - set(labels_to_import[task_name])
+            )
+            if omitted_labels:
+                print(
+                    "Task '%s' supports and produced these labels, but the "
+                    "current SolidBody mapping does not include them: %s."
+                    % (task_name, ", ".join(omitted_labels))
                 )
-            if task_failures:
-                raise RuntimeError("\n\n".join(task_failures))
-        finally:
-            for process, output_log in task_processes.values():
-                if process.poll() is None:
-                    process.terminate()
-                    process.wait()
-                output_log.close()
-
-        for task_name in task_names:
-            task_output_dir = os.path.join(work_dir, task_name)
-            for filepath in glob.glob(os.path.join(task_output_dir, "*.nii*")):
-                label_name = label_name_from_file(filepath)
+            task_seg = task_segmentation.GetSegmentation()
+            for segment_index in range(task_seg.GetNumberOfSegments()):
+                source_id = task_seg.GetNthSegmentID(segment_index)
+                source_name = task_seg.GetSegment(source_id).GetName()
+                candidates = (source_id, source_name)
+                label_name = next(
+                    (
+                        name.lower() for name in candidates
+                        if name.lower() in exact_bone_names
+                        or name.lower().startswith(bone_name_prefixes)
+                        or name.lower() in eye_label_names
+                        or name.lower() in jugular_label_names
+                        or parotid_side(name) is not None
+                    ),
+                    None,
+                )
+                if label_name is None:
+                    continue
                 parotid_label_side = parotid_side(label_name)
                 if task_name == "head_glands_cavities":
                     if label_name not in eye_label_names and parotid_label_side is None:
@@ -223,58 +173,54 @@ def create_bone_from_totalsegmentator(
                     continue
                 if label_name in craniofacial_only and task_name != "craniofacial_structures":
                     continue
-                if task_name == "craniofacial_structures":
+                label_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                    task_segmentation, source_id, volume
+                ).astype(bool)
+                if label_mask.shape != ct.shape:
+                    raise RuntimeError(
+                        "TotalSegmentator label geometry does not match %s: %s"
+                        % (volume.GetName(), label_name)
+                    )
+                if not np.any(label_mask):
+                    print(
+                        "TotalSegmentator label '%s' from task '%s' is empty; "
+                        "review model support, field of view, and prediction."
+                        % (label_name, task_name)
+                    )
+                    del label_mask
+                    continue
+                if (
+                    label_name in craniofacial_only
+                    and task_name == "craniofacial_structures"
+                ):
                     craniofacial_found.add(label_name)
                 if task_name == "head_glands_cavities":
                     if label_name in eye_label_names:
                         eye_labels_found.add(label_name)
                     if parotid_label_side is not None:
                         parotid_labels_found.add(parotid_label_side)
-                if task_name == "headneck_bones_vessels" and label_name in jugular_label_names:
+                if (
+                    task_name == "headneck_bones_vessels"
+                    and label_name in jugular_label_names
+                ):
                     jugular_labels_found.add(label_name)
-                label_node = slicer.util.loadLabelVolume(filepath)
-                if not label_node:
-                    raise RuntimeError(
-                        "Could not load TotalSegmentator label: %s" % filepath
-                    )
-                try:
-                    label_matrix = vtk.vtkMatrix4x4()
-                    volume_matrix = vtk.vtkMatrix4x4()
-                    label_node.GetIJKToRASMatrix(label_matrix)
-                    volume.GetIJKToRASMatrix(volume_matrix)
-                    if not np.allclose(
-                        [
-                            [label_matrix.GetElement(row, column) for column in range(4)]
-                            for row in range(4)
-                        ],
-                        [
-                            [volume_matrix.GetElement(row, column) for column in range(4)]
-                            for row in range(4)
-                        ],
-                        atol=1e-4,
-                    ):
-                        raise RuntimeError(
-                            "TotalSegmentator label geometry does not match "
-                            "the selected 0.5-mm CT: %s" % label_name
-                        )
-                    label_array = slicer.util.arrayFromVolume(label_node)
-                    if label_array.shape != ct.shape:
-                        raise RuntimeError(
-                            "Bone label geometry does not match the CT: %s"
-                            % label_name
-                        )
-                    label_mask = label_array > 0
-                    if label_name in eye_label_names:
-                        eyes_mask |= label_mask
-                    elif parotid_label_side is not None:
-                        parotid_mask |= label_mask
-                    elif label_name in jugular_label_names:
-                        jugular_veins_mask |= label_mask
-                    else:
-                        bone_mask |= label_mask
-                        labels_used.add(label_name)
-                finally:
-                    slicer.mrmlScene.RemoveNode(label_node)
+                if label_name in eye_label_names:
+                    eyes_mask |= label_mask
+                elif parotid_label_side is not None:
+                    parotid_mask |= label_mask
+                elif label_name in jugular_label_names:
+                    jugular_veins_mask |= label_mask
+                else:
+                    bone_mask |= label_mask
+                    labels_used.add(label_name)
+                del label_mask
+            slicer.mrmlScene.RemoveNode(task_segmentation)
+            task_segmentation = None
+            gc.collect()
+        except Exception:
+            slicer.mrmlScene.RemoveNode(task_segmentation)
+            gc.collect()
+            raise
 
         required_craniofacial = craniofacial_only
         missing_craniofacial = required_craniofacial - craniofacial_found

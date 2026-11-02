@@ -155,6 +155,7 @@ def largest_island(mask):
 
 def fill_axial_holes(mask):
     """Fill holes independently on each axial slice."""
-    return np.stack(
-        [ndi.binary_fill_holes(slice_mask) for slice_mask in mask], axis=0
-    )
+    filled = np.empty(mask.shape, dtype=bool)
+    for slice_index in range(mask.shape[0]):
+        filled[slice_index] = ndi.binary_fill_holes(mask[slice_index])
+    return filled

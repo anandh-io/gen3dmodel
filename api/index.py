@@ -12,11 +12,11 @@ bearer_scheme = HTTPBearer(auto_error=False)
 API_TOKEN = "anandh123"
 PIPELINE_MODULES = (
     "config",
+    "slicer_support",
+    "totalsegmentator",
     "body",
     "air_fat",
     "bone",
-    "slicer_support",
-    "totalsegmentator",
     "pipeline",
 )
 CT_ENHANCEMENT_TARGETS = {

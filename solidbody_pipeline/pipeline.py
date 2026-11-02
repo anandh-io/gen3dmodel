@@ -9,6 +9,7 @@ import slicer
 import qt
 import vtk
 import numpy as np
+import gc
 from scipy import ndimage as ndi
 
 from .config import (
@@ -60,6 +61,34 @@ def run_pipeline(outer_body=0):
         slicer.util.errorDisplay(str(exc))
         raise
 
+    matching_segmentations = [
+        node
+        for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode")
+        if node.GetAttribute("SolidBody.InputVolumeID") == volume.GetID()
+        and node.GetAttribute("SolidBody.PipelineVersion")
+        == "validated-interpolated-input-v2"
+        and node.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
+        and node.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
+    ]
+    if len(matching_segmentations) > 1:
+        raise RuntimeError(
+            "Multiple SolidBody segmentations reference %s. Resolve the "
+            "duplicate results before resuming the pipeline."
+            % volume.GetName()
+        )
+    existing_segmentation = (
+        matching_segmentations[0] if matching_segmentations else None
+    )
+    if existing_segmentation is not None and existing_segmentation.GetAttribute(
+        "SolidBody.PipelineStage"
+    ) not in ("hollow_complete", "internal_complete", "fat_complete"):
+        raise RuntimeError(
+            "A prior SolidBody result for %s exists but is not at a safe "
+            "resume stage. It was left unchanged; inspect or remove it "
+            "manually before starting a fresh run."
+            % volume.GetName()
+        )
+
     progressDialog = qt.QProgressDialog(
         "Running the segmentation pipeline.\n"
         "Internal-tissue extraction and body filling may take several minutes. Please be patient and do not interact with Slicer until the completion message appears.",
@@ -92,18 +121,43 @@ def run_pipeline(outer_body=0):
 
     try:
         updateProgress("Reading the selected CT volume...")
-        print(
-            "Starting a fresh SolidBody result from validated input %s (%s); "
-            "existing segmentations will be preserved."
-            % (volume.GetName(), volume.GetID())
-        )
-        segmentation = None
+        if existing_segmentation is None:
+            print(
+                "Starting a new SolidBody result from validated input %s (%s); "
+                "existing segmentations will be preserved."
+                % (volume.GetName(), volume.GetID())
+            )
+        else:
+            print(
+                "Resuming existing SolidBody segmentation %s (%s) from "
+                "validated input %s."
+                % (
+                    existing_segmentation.GetName(),
+                    existing_segmentation.GetID(),
+                    volume.GetName(),
+                )
+            )
+        segmentation = existing_segmentation
         segmentation_object = None
-        body_id = None
-        removed_id = None
-        existing_body = None
+        body_id = (
+            segmentation.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
+            if segmentation
+            else None
+        )
+        removed_id = (
+            segmentation.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
+            if segmentation
+            else None
+        )
+        existing_body = (
+            slicer.util.arrayFromSegmentBinaryLabelmap(
+                segmentation, body_id, volume
+            ).astype(bool)
+            if segmentation
+            else None
+        )
         inferred_hollow = False
-        resume_body = False
+        resume_body = existing_segmentation is not None
 
         if resume_body:
             print("Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.")
@@ -111,9 +165,15 @@ def run_pipeline(outer_body=0):
             removed_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                 segmentation, removed_id, volume
             ).astype(bool)
-            # The original solid envelope is not stored by earlier script versions.
-            # Reconstruct each filled cross-section from the saved Hollow shell for Fat.
-            solid_body_mask = filled_slices
+            # The saved Body is a hollow shell; fill its axial cross-sections
+            # to reconstruct the envelope used to constrain inner labels.
+            solid_body_mask = fill_axial_holes(existing_body)
+            saved_cut_plane = segmentation.GetAttribute(
+                "SolidBody.PosteriorCutPlaneRAS_Y"
+            )
+            cut_plane_ras_y = (
+                float(saved_cut_plane) if saved_cut_plane else float("nan")
+            )
             segmentation.CreateClosedSurfaceRepresentation()
         else:
             ijk_to_ras = vtk.vtkMatrix4x4()
@@ -369,7 +429,10 @@ def run_pipeline(outer_body=0):
                         _add_final_segment,
                     )
                 finally:
-                    slicer.mrmlScene.RemoveNode(total_segmentation)
+                    if slicer.mrmlScene.GetNodeByID(total_segmentation.GetID()):
+                        slicer.mrmlScene.RemoveNode(total_segmentation)
+                    del total_segmentation
+                    gc.collect()
 
                 slicer.util.selectModule("SegmentEditor")
                 editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
