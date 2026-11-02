@@ -28,6 +28,7 @@ from .config import (
     HOLLOW_THICKNESS_MM,
     HU_MIN,
     INTERNAL_LABEL_NAMES,
+    INTERNAL_MAPPING_VERSION,
     OPENING_MM,
     POSTERIOR_CUT_DEPTH_MM,
     REMOVED_NAME,
@@ -526,6 +527,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 editor.setCurrentSegmentID(bone_id)
                 editor.setActiveEffectByName(None)
                 enforce_voxel_ownership(fill_gaps=False)
+                segmentation.SetAttribute("SolidBody.InternalMappingVersion", INTERNAL_MAPPING_VERSION)
                 segmentation.SetAttribute("SolidBody.PipelineStage", "internal_complete")
 
                 print("Internal tissues, Bone, Eyes, Parotid, and Internal jugular vein extraction complete.")
@@ -649,6 +651,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             for i in range(segmentation_object.GetNumberOfSegments())
         )
         missing_internal = [name for name in INTERNAL_LABEL_NAMES if name not in existing_names]
+        if not missing_internal and segmentation.GetAttribute("SolidBody.InternalMappingVersion") != INTERNAL_MAPPING_VERSION:
+            missing_internal = ["Eyes (updated mapping includes both optic nerves)"]
         if missing_internal:
             print("Missing internal labels %s; the complete internal group will be rebuilt if you continue." % missing_internal)
         else:

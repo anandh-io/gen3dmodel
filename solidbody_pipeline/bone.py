@@ -10,6 +10,7 @@ from .config import (
     BONE_POSTERIOR_CUT_RAS_Y_MM,
     BONE_SMOOTHING_KERNEL_MM,
     BONE_TOTALSEG_DEVICE,
+    EYE_SOURCE_LABELS,
 )
 from .totalsegmentator import run_total_task
 
@@ -35,7 +36,7 @@ def create_bone_from_totalsegmentator(
         "scapula_", "humerus_", "zygomatic_arch_", "styloid_process_",
     )
     craniofacial_only = {"skull", "teeth_upper", "teeth_lower"}
-    eye_label_names = {"eye_left", "eye_right"}
+    eye_label_names = set(EYE_SOURCE_LABELS)
     def parotid_side(label_name):
         normalized_name = label_name.lower().replace("_", "").replace(" ", "")
         if normalized_name in ("parotidglandleft", "parotidleft"):
@@ -302,7 +303,7 @@ def create_bone_from_totalsegmentator(
         "Bone created from selected TotalSegmentator labels: %s"
         % ", ".join(sorted(labels_used))
     )
-    print("Added one Eyes segment from left/right eye labels.")
+    print("Added one Eyes segment from both eyes and both optic nerves.")
     print("Added one Parotid segment combining left/right parotid labels.")
     print("Added one Internal jugular vein segment from left/right labels.")
     return bone_id

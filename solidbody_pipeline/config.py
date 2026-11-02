@@ -38,3 +38,5 @@ VOXEL_CLASS_PRIORITY = [
 ]
 FAT_LABEL_NAME = "Fat"
 AIR_LABEL_NAME = "Air"
+EYE_SOURCE_LABELS = {"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}
+INTERNAL_MAPPING_VERSION = "eyes-with-optic-nerves-v2"

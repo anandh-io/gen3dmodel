@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 
 class SpecialistTaskOrderTests(unittest.TestCase):
-    def exercise(self, missing=None, empty_optional=False):
+    def exercise(self, missing=None, empty_optional=False, distinct_eye_voxels=False):
         try:
             import numpy as np
             import vtk
@@ -35,18 +35,28 @@ class SpecialistTaskOrderTests(unittest.TestCase):
             if task == "headneck_bones_vessels":
                 self.assertEqual(set(kwargs["required_nonzero_labels"]), {
                     "internal_jugular_vein_left", "internal_jugular_vein_right"})
+            if task == "head_glands_cavities":
+                self.assertTrue({"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}.issubset(labels))
             return segment_node(label for label in labels if label != missing)
 
         def add_segment(name, mask, color, visible=True):
             outputs[name] = mask.copy()
             return name
 
+        eye_labels = ("eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right")
+        def read_mask(node, label, volume):
+            if distinct_eye_voxels and label in eye_labels:
+                mask = np.zeros(shape, dtype=np.uint8)
+                mask.flat[eye_labels.index(label)] = 1
+                return mask
+            if empty_optional and label.startswith("zygomatic_arch_"):
+                return np.zeros(shape, dtype=np.uint8)
+            return np.ones(shape, dtype=np.uint8)
+
         slicer = SimpleNamespace(
             app=SimpleNamespace(processEvents=lambda: None),
             mrmlScene=SimpleNamespace(RemoveNode=lambda node: None),
-            util=SimpleNamespace(arrayFromSegmentBinaryLabelmap=lambda *args:
-                np.zeros(shape, dtype=np.uint8) if empty_optional and args[1].startswith("zygomatic_arch_")
-                else np.ones(shape, dtype=np.uint8)))
+            util=SimpleNamespace(arrayFromSegmentBinaryLabelmap=read_mask))
         mapping = SimpleNamespace(class_map={task: {} for task in (
             "craniofacial_structures", "headneck_bones_vessels", "head_glands_cavities")})
         with patch.object(bone, "run_total_task", side_effect=predict), \
@@ -69,7 +79,7 @@ class SpecialistTaskOrderTests(unittest.TestCase):
         self.assertTrue(all(mask.any() for mask in outputs.values()))
 
     def test_missing_required_labels_still_fail_after_tasks_run(self):
-        for missing in ("teeth_upper", "eye_left", "parotid_gland_left", "internal_jugular_vein_left"):
+        for missing in ("teeth_upper", "eye_left", "optic_nerve_left", "optic_nerve_right", "parotid_gland_left", "internal_jugular_vein_left"):
             with self.subTest(missing=missing):
                 expected = "left" if missing == "parotid_gland_left" else missing
                 with self.assertRaisesRegex(RuntimeError, expected):
@@ -79,6 +89,12 @@ class SpecialistTaskOrderTests(unittest.TestCase):
         result, outputs = self.exercise(empty_optional=True)
         self.assertEqual(result, "Bone")
         self.assertTrue(all(mask.any() for mask in outputs.values()))
+
+    def test_both_optic_nerves_are_merged_into_eyes(self):
+        result, outputs = self.exercise(distinct_eye_voxels=True)
+        self.assertEqual(result, "Bone")
+        self.assertEqual(int(outputs["Eyes"].sum()), 4)
+        self.assertTrue(outputs["Eyes"].flat[:4].all())
 
 
 if __name__ == "__main__":
