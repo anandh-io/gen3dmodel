@@ -11,7 +11,6 @@ import vtk
 import numpy as np
 import gc
 import time
-from scipy import ndimage as ndi
 
 from .config import (
     AIR_LABEL_NAME,
@@ -39,6 +38,9 @@ from .bone import create_bone_from_totalsegmentator
 from .body import (
     create_manual_outer_body,
     create_totalsegmentator_outer_body,
+    create_outer_skin_shell,
+    pack_body_envelope,
+    unpack_body_envelope,
     fill_axial_holes,
     largest_island,
 )
@@ -71,7 +73,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         slicer.util.errorDisplay(str(exc))
         raise
 
-    pipeline_version = "validated-original-input-v1" if original_input else "validated-interpolated-input-v2"
+    pipeline_version = "validated-original-outward-skin-v2" if original_input else "validated-interpolated-outward-skin-v3"
     matching_segmentations = [
         node
         for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode")
@@ -213,9 +215,13 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             removed_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                 segmentation, removed_id, volume
             ).astype(bool)
-            # The saved Body is a hollow shell; fill its axial cross-sections
-            # to reconstruct the envelope used to constrain inner labels.
-            solid_body_mask = fill_axial_holes(existing_body)
+            # An outward shell cannot reliably reconstruct its interior when
+            # clipped by image edges. Restore the exact pre-shell envelope.
+            if segmentation.GetAttribute("SolidBody.EnvelopeShape") != repr(tuple(ct.shape)):
+                raise RuntimeError("The saved body envelope does not match the CT dimensions.")
+            solid_body_mask = unpack_body_envelope(
+                segmentation.GetAttribute("SolidBody.SolidEnvelope"), ct.shape
+            )
             saved_cut_plane = segmentation.GetAttribute(
                 "SolidBody.PosteriorCutPlaneRAS_Y"
             )
@@ -304,31 +310,16 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             solid_body_mask, _ = largest_island(solid_body_mask)
             solid_body_mask = fill_axial_holes(solid_body_mask)
 
-            # Build the skin as an inward-only shell from the smoothed outer
-            # envelope. This guarantees the skin stays on the patient side of
-            # the contour and leaves the inner volume available for labels.
-            updateProgress("Creating the inward skin shell...")
-            spacing_xyz = volume.GetSpacing()
-            spacing_kji = (spacing_xyz[2], spacing_xyz[1], spacing_xyz[0])
-            shell_extent = tuple(
-                int(np.ceil(HOLLOW_THICKNESS_MM / axis_spacing))
-                for axis_spacing in spacing_kji
+            updateProgress("Creating the outward skin shell...")
+            segmentation.SetAttribute("SolidBody.EnvelopeShape", repr(tuple(ct.shape)))
+            segmentation.SetAttribute("SolidBody.SolidEnvelope", pack_body_envelope(solid_body_mask))
+            segmentation.SetAttribute("SolidBody.SkinDirection", "outward")
+            skin_shell = create_outer_skin_shell(
+                solid_body_mask, volume.GetSpacing(), HOLLOW_THICKNESS_MM
             )
-            shell_k, shell_j, shell_i = np.ogrid[
-                -shell_extent[0]:shell_extent[0] + 1,
-                -shell_extent[1]:shell_extent[1] + 1,
-                -shell_extent[2]:shell_extent[2] + 1,
-            ]
-            shell_kernel = (
-                (shell_k * spacing_kji[0]) ** 2
-                + (shell_j * spacing_kji[1]) ** 2
-                + (shell_i * spacing_kji[2]) ** 2
-                <= HOLLOW_THICKNESS_MM ** 2
-            )
-            inner_body = ndi.binary_erosion(
-                solid_body_mask, structure=shell_kernel, border_value=0
-            )
-            skin_shell = solid_body_mask & ~inner_body
+            if any(np.any(solid_body_mask.take(index, axis=axis))
+                   for axis in range(3) for index in (0, -1)):
+                print("The body reaches the CT boundary; outward skin is clipped to the available image field of view.")
             slicer.util.updateSegmentBinaryLabelmapFromArray(
                 skin_shell.astype(np.uint8), segmentation, body_id, volume
             )
@@ -400,7 +391,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
               (OPENING_MM, CLOSING_MM, GAUSSIAN_SIGMA_MM, HOLLOW_THICKNESS_MM))
         print("Final Body volume: %.1f mL" % (final_body.sum() * voxel_ml))
         print("RemovedBed_support volume: %.1f mL" % (removed_mask.sum() * voxel_ml))
-        print("Green = Body itself, hollowed to a 3-mm wall; orange = removed bed/support candidates.")
+        print("Green = Body skin shell extending %.1f mm outward from the smoothed contour; orange = removed bed/support candidates." % HOLLOW_THICKNESS_MM)
         if outer_body == 0:
             print("Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.")
         print("No Segment Editor effect is selected.")

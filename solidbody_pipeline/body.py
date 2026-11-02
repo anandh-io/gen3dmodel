@@ -2,6 +2,43 @@
 
 import numpy as np
 from scipy import ndimage as ndi
+import base64
+import zlib
+
+
+def create_outer_skin_shell(solid_body_mask, spacing_xyz, thickness_mm):
+    """Dilate outward in physical millimeters, without consuming body voxels."""
+    spacing_kji = np.asarray(spacing_xyz[::-1], dtype=np.float64)
+    if spacing_kji.shape != (3,) or not np.all(np.isfinite(spacing_kji)) or np.any(spacing_kji <= 0):
+        raise ValueError("Skin shell requires three positive finite voxel spacings.")
+    if not np.isfinite(thickness_mm) or thickness_mm <= 0:
+        raise ValueError("Skin shell thickness must be positive and finite.")
+    extent = np.ceil(thickness_mm / spacing_kji).astype(int)
+    k, j, i = np.ogrid[-extent[0]:extent[0] + 1, -extent[1]:extent[1] + 1, -extent[2]:extent[2] + 1]
+    kernel = ((k * spacing_kji[0]) ** 2 + (j * spacing_kji[1]) ** 2
+              + (i * spacing_kji[2]) ** 2 <= thickness_mm ** 2)
+    return ndi.binary_dilation(solid_body_mask, structure=kernel, border_value=0) & ~solid_body_mask
+
+
+def pack_body_envelope(mask):
+    """Store the exact tissue envelope compactly for safe scene resumption."""
+    return base64.b64encode(zlib.compress(np.packbits(mask, axis=None).tobytes())).decode("ascii")
+
+
+def unpack_body_envelope(encoded, shape):
+    """Restore an envelope, bounding decompression to the reference geometry."""
+    if not encoded:
+        raise RuntimeError("The saved outward skin has no reference body envelope; start a fresh result.")
+    voxel_count = int(np.prod(shape))
+    byte_count = (voxel_count + 7) // 8
+    try:
+        decoder = zlib.decompressobj()
+        packed = decoder.decompress(base64.b64decode(encoded, validate=True), byte_count + 1)
+        if len(packed) != byte_count or not decoder.eof or decoder.unused_data:
+            raise ValueError("Saved envelope size differs from the reference grid")
+        return np.unpackbits(np.frombuffer(packed, dtype=np.uint8), count=voxel_count).reshape(shape).astype(bool)
+    except (ValueError, zlib.error) as exc:
+        raise RuntimeError("Cannot restore the saved body envelope: %s" % exc) from exc
 
 
 def create_manual_outer_body(ct, ijk_to_ras, hu_min, cut_depth_mm):
