@@ -79,21 +79,32 @@ def check_unused_voxels(segmentation_name=SEGMENTATION_NAME, show_overlay=SHOW_P
         raise RuntimeError("The Body skin segment is missing.")
     # Independently rebuild the intended outward shell rather than trusting a
     # potentially edited/incomplete Body mask to define the audit target.
-    thickness_text = node.GetAttribute("SolidBody.SkinThicknessMm")
-    if not thickness_text:
-        thickness_text = str(SKIN_THICKNESS_MM)
-        print("Older result: using configured SKIN_THICKNESS_MM=%s. This must match the thickness used for that run." % thickness_text)
-    spacing = np.asarray(volume.GetSpacing()[::-1], dtype=float)
-    thickness = float(thickness_text)
-    if not np.isfinite(thickness) or thickness <= 0 or np.any(~np.isfinite(spacing)) or np.any(spacing <= 0):
-        raise RuntimeError("Invalid skin thickness or CT spacing.")
-    from scipy import ndimage as ndi
-    # Same physical-radius kernel as the pipeline, without a large float64
-    # distance volume, and independent of current (possibly edited) segments.
-    extent = np.ceil(thickness / spacing).astype(int)
-    k, j, i = np.ogrid[-extent[0]:extent[0] + 1, -extent[1]:extent[1] + 1, -extent[2]:extent[2] + 1]
-    kernel = ((k * spacing[0]) ** 2 + (j * spacing[1]) ** 2 + (i * spacing[2]) ** 2 <= thickness ** 2)
-    domain = ndi.binary_dilation(interior, structure=kernel, border_value=0)
+    if node.GetAttribute("SolidBody.SkinMode") == "voxels":
+        saved_skin = node.GetAttribute("SolidBody.SkinEnvelope")
+        if not saved_skin:
+            raise RuntimeError("The voxel skin result has no saved skin reference.")
+        skin_decoder = zlib.decompressobj()
+        skin_bytes = skin_decoder.decompress(base64.b64decode(saved_skin, validate=True), (count + 7) // 8 + 1)
+        if len(skin_bytes) != (count + 7) // 8 or not skin_decoder.eof or skin_decoder.unused_data:
+            raise RuntimeError("The saved voxel skin reference is invalid.")
+        skin = np.unpackbits(np.frombuffer(skin_bytes, dtype=np.uint8), count=count).reshape(shape).astype(bool)
+        domain = interior | skin
+        target_description = "saved body envelope plus %s-voxel external skin" % node.GetAttribute("SolidBody.SkinLayerVoxels")
+    else:
+        thickness_text = node.GetAttribute("SolidBody.SkinThicknessMm")
+        if not thickness_text:
+            thickness_text = str(SKIN_THICKNESS_MM)
+            print("Older result: using configured SKIN_THICKNESS_MM=%s. This must match the thickness used for that run." % thickness_text)
+        spacing = np.asarray(volume.GetSpacing()[::-1], dtype=float)
+        thickness = float(thickness_text)
+        if not np.isfinite(thickness) or thickness <= 0 or np.any(~np.isfinite(spacing)) or np.any(spacing <= 0):
+            raise RuntimeError("Invalid skin thickness or CT spacing.")
+        from scipy import ndimage as ndi
+        extent = np.ceil(thickness / spacing).astype(int)
+        k, j, i = np.ogrid[-extent[0]:extent[0] + 1, -extent[1]:extent[1] + 1, -extent[2]:extent[2] + 1]
+        kernel = ((k * spacing[0]) ** 2 + (j * spacing[1]) ** 2 + (i * spacing[2]) ** 2 <= thickness ** 2)
+        domain = ndi.binary_dilation(interior, structure=kernel, border_value=0)
+        target_description = "saved body envelope plus %.3g-mm outward skin" % thickness
 
     def masks():
         for index in range(segmentation.GetNumberOfSegments()):
@@ -110,7 +121,7 @@ def check_unused_voxels(segmentation_name=SEGMENTATION_NAME, show_overlay=SHOW_P
     linear = np.array([[matrix.GetElement(row, col) for col in range(3)] for row in range(3)])
     voxel_mm3 = abs(float(np.linalg.det(linear)))
     print("\nVoxel audit: %s | Reference CT: %s" % (node.GetName(), volume.GetName()))
-    print("Target: saved body envelope plus %.3g-mm outward skin." % thickness)
+    print("Target: %s." % target_description)
     print("Total target voxels: %d" % report["target_voxels"])
     for label, key in (("UNUSED", "unused_voxels"), ("OVERLAPPING", "overlapping_voxels"), ("ASSIGNED OUTSIDE TARGET", "assigned_outside_voxels")):
         print("%s: %d voxels (%.3f mL)" % (label, report[key], report[key] * voxel_mm3 / 1000.0))

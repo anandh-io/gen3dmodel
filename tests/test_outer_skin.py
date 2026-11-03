@@ -1,6 +1,7 @@
 """Check outward shell geometry in mm and exact envelope restoration."""
 
 import unittest
+from types import SimpleNamespace
 
 
 class OuterSkinTests(unittest.TestCase):
@@ -53,6 +54,43 @@ class OuterSkinTests(unittest.TestCase):
         for spacing, thickness in (((1, 1, 0), 3), ((1, 1, 1), 0), ((1, 1, 1), float("nan"))):
             with self.assertRaises(ValueError):
                 self.body.create_outer_skin_shell(mask, spacing, thickness)
+
+    def test_fixed_voxel_layer_is_exactly_one_external_ring(self):
+        mask = self.np.zeros((15, 15, 15), dtype=bool)
+        mask[5:10, 5:10, 5:10] = True
+        shell = self.body.create_fixed_voxel_skin_shell(mask, 1)
+        for point in ((4, 7, 7), (7, 4, 7), (7, 7, 4), (4, 4, 4)):
+            self.assertTrue(shell[point])
+        for point in ((3, 7, 7), (7, 3, 7), (7, 7, 3), (7, 7, 7)):
+            self.assertFalse(shell[point])
+        self.assertFalse((shell & mask).any())
+        two_layers = self.body.create_fixed_voxel_skin_shell(mask, 2)
+        self.assertTrue(two_layers[3, 7, 7])
+        self.assertFalse(two_layers[2, 7, 7])
+
+    def test_fixed_layer_does_not_line_an_internal_cavity(self):
+        mask = self.np.zeros((15, 15, 15), dtype=bool)
+        mask[3:12, 3:12, 3:12] = True
+        mask[6:9, 6:9, 6:9] = False
+        shell = self.body.create_fixed_voxel_skin_shell(mask, 1)
+        self.assertFalse(shell[6:9, 6:9, 6:9].any())
+        self.assertTrue(shell[2, 7, 7])
+
+    def test_artificial_cut_face_is_excluded_using_ras_geometry(self):
+        mask = self.np.zeros((15, 15, 15), dtype=bool)
+        mask[5:10, 5:10, 5:10] = True
+        # RAS Y corresponds to I, not array J: exercises orientation handling.
+        matrix = SimpleNamespace(GetElement=lambda row, column: 1 if (row, column) == (1, 0) else 0)
+        shell = self.body.create_fixed_voxel_skin_shell(mask, 1, matrix, 5.0)
+        self.assertFalse(shell[:, :, :5].any())
+        self.assertTrue(shell[7, 7, 10])
+        self.assertTrue(shell[4, 7, 7])
+
+    def test_voxel_layer_count_validation(self):
+        mask = self.np.zeros((3, 3, 3), dtype=bool)
+        for layers in (0, -1, 1.5, True):
+            with self.assertRaises(ValueError):
+                self.body.create_fixed_voxel_skin_shell(mask, layers)
 
 
 if __name__ == "__main__":

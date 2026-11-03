@@ -25,7 +25,7 @@ from .config import (
     CLOSING_MM,
     FAT_LABEL_NAME,
     GAUSSIAN_SIGMA_MM,
-    HOLLOW_THICKNESS_MM,
+    SKIN_LAYER_VOXELS,
     HU_MIN,
     INTERNAL_LABEL_NAMES,
     INTERNAL_MAPPING_VERSION,
@@ -42,7 +42,7 @@ from .bone import create_bone_from_totalsegmentator
 from .body import (
     create_manual_outer_body,
     create_totalsegmentator_outer_body,
-    create_outer_skin_shell,
+    create_fixed_voxel_skin_shell,
     pack_body_envelope,
     unpack_body_envelope,
     fill_axial_holes,
@@ -78,13 +78,15 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         slicer.util.errorDisplay(str(exc))
         raise
 
-    pipeline_version = "validated-original-outward-skin-v2" if original_input else "validated-interpolated-outward-skin-v3"
+    pipeline_version = "validated-original-voxel-skin-v3" if original_input else "validated-interpolated-voxel-skin-v4"
     matching_segmentations = [
         node
         for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode")
         if node.GetAttribute("SolidBody.InputVolumeID") == volume.GetID()
         and node.GetAttribute("SolidBody.PipelineVersion")
         == pipeline_version
+        and node.GetAttribute("SolidBody.SkinLayerVoxels") == str(SKIN_LAYER_VOXELS)
+        and node.GetAttribute("SolidBody.OuterBodyMode") == outer_body_mode
         and (node.GetAttribute("SolidBody.PipelineSpeed") or "normal") == speed
         and (node.GetAttribute("SolidBody.HigherOrderResampling") or "false") == str(higher_order_resampling).lower()
         and node.GetAttribute("SolidBody.VoxelPriority") in (None, json.dumps(VOXEL_CLASS_PRIORITY))
@@ -316,23 +318,27 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             solid_body_mask, _ = largest_island(solid_body_mask)
             solid_body_mask = fill_axial_holes(solid_body_mask)
 
-            updateProgress("Creating the outward skin shell...")
+            updateProgress("Creating the %d-voxel external skin layer..." % SKIN_LAYER_VOXELS)
             segmentation.SetAttribute("SolidBody.EnvelopeShape", repr(tuple(ct.shape)))
             segmentation.SetAttribute("SolidBody.SolidEnvelope", pack_body_envelope(solid_body_mask))
             segmentation.SetAttribute("SolidBody.SkinDirection", "outward")
-            segmentation.SetAttribute("SolidBody.SkinThicknessMm", str(HOLLOW_THICKNESS_MM))
-            skin_shell = create_outer_skin_shell(
-                solid_body_mask, volume.GetSpacing(), HOLLOW_THICKNESS_MM
+            segmentation.SetAttribute("SolidBody.SkinMode", "voxels")
+            segmentation.SetAttribute("SolidBody.SkinLayerVoxels", str(SKIN_LAYER_VOXELS))
+            skin_matrix = vtk.vtkMatrix4x4()
+            volume.GetIJKToRASMatrix(skin_matrix)
+            skin_shell = create_fixed_voxel_skin_shell(
+                solid_body_mask, SKIN_LAYER_VOXELS, skin_matrix,
+                cut_plane_ras_y if outer_body == 0 else None,
             )
+            segmentation.SetAttribute("SolidBody.SkinEnvelope", pack_body_envelope(skin_shell))
             if any(np.any(solid_body_mask.take(index, axis=axis))
                    for axis in range(3) for index in (0, -1)):
                 print("The body reaches the CT boundary; outward skin is clipped to the available image field of view.")
             slicer.util.updateSegmentBinaryLabelmapFromArray(
                 skin_shell.astype(np.uint8), segmentation, body_id, volume
             )
-            apply_segment_editor_effect(slicer, updateProgress, "Islands", {
-                "Operation": "KEEP_LARGEST_ISLAND",
-            })
+            # Preserve every external boundary component: one-voxel faces may
+            # connect only diagonally, so largest-island filtering can drop them.
 
             editor.setActiveEffectByName(None)
             segmentation.CreateClosedSurfaceRepresentation()
@@ -390,15 +396,15 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             "Outer Body source: %s."
             % ("TotalSegmentator" if outer_body == 1 else "manual HU threshold")
         )
-        print("Completed Opening, Closing, Gaussian, Hollow on Body, and final Keep Largest Island.")
+        print("Completed Opening, Closing, Gaussian, and fixed-voxel external skin generation.")
         print("CT: " + volume.GetName())
         if outer_body == 0:
             print("POSTERIOR_CUT_DEPTH_MM = %.1f mm; RAS Y cut plane = %.2f mm" % (POSTERIOR_CUT_DEPTH_MM, cut_plane_ras_y))
-        print("Opening %.1f mm; Closing %.1f mm; Gaussian sigma %.1f mm; Hollow shell %.1f mm" %
-              (OPENING_MM, CLOSING_MM, GAUSSIAN_SIGMA_MM, HOLLOW_THICKNESS_MM))
+        print("Opening %.1f mm; Closing %.1f mm; Gaussian sigma %.1f mm; outer skin %d voxel layer(s)" %
+              (OPENING_MM, CLOSING_MM, GAUSSIAN_SIGMA_MM, SKIN_LAYER_VOXELS))
         print("Final Body volume: %.1f mL" % (final_body.sum() * voxel_ml))
         print("RemovedBed_support volume: %.1f mL" % (removed_mask.sum() * voxel_ml))
-        print("Green = Body skin shell extending %.1f mm outward from the smoothed contour; orange = removed bed/support candidates." % HOLLOW_THICKNESS_MM)
+        print("Green = %d-voxel external Body skin; enclosed cavities and the artificial posterior cut cap are excluded." % SKIN_LAYER_VOXELS)
         if outer_body == 0:
             print("Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.")
         print("No Segment Editor effect is selected.")

@@ -6,6 +6,26 @@ import base64
 import zlib
 
 
+def create_fixed_voxel_skin_shell(solid_body_mask, layers=1, ijk_to_ras=None, cut_plane_ras_y=None):
+    """External voxel layers, excluding enclosed cavities and a manual cut cap."""
+    if not isinstance(layers, (int, np.integer)) or isinstance(layers, bool) or layers < 1:
+        raise ValueError("Skin layer count must be a positive integer.")
+    envelope = ndi.binary_fill_holes(fill_axial_holes(solid_body_mask))
+    shell = ndi.binary_dilation(
+        envelope, structure=ndi.generate_binary_structure(3, 3), iterations=int(layers)
+    ) & ~envelope
+    if cut_plane_ras_y is not None and np.isfinite(cut_plane_ras_y):
+        if ijk_to_ras is None:
+            raise ValueError("The reference affine is required to exclude the posterior cut face.")
+        ii = np.arange(shell.shape[2], dtype=np.float64)[None, :]
+        jj = np.arange(shell.shape[1], dtype=np.float64)[:, None]
+        for k in range(shell.shape[0]):
+            ras_y = (ijk_to_ras.GetElement(1, 0) * ii + ijk_to_ras.GetElement(1, 1) * jj
+                     + ijk_to_ras.GetElement(1, 2) * k + ijk_to_ras.GetElement(1, 3))
+            shell[k] &= ras_y >= float(cut_plane_ras_y) - 1e-4
+    return shell
+
+
 def create_outer_skin_shell(solid_body_mask, spacing_xyz, thickness_mm):
     """Dilate outward in physical millimeters, without consuming body voxels."""
     spacing_kji = np.asarray(spacing_xyz[::-1], dtype=np.float64)
