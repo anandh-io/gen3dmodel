@@ -26,6 +26,7 @@ from .config import (
     FAT_LABEL_NAME,
     GAUSSIAN_SIGMA_MM,
     SKIN_LAYER_VOXELS,
+    SKIN_OPENING_CLOSE_RADIUS_MM,
     HU_MIN,
     INTERNAL_LABEL_NAMES,
     INTERNAL_MAPPING_VERSION,
@@ -43,6 +44,7 @@ from .body import (
     create_manual_outer_body,
     create_totalsegmentator_outer_body,
     create_fixed_voxel_skin_shell,
+    build_external_body_envelope,
     pack_body_envelope,
     unpack_body_envelope,
     fill_axial_holes,
@@ -78,7 +80,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         slicer.util.errorDisplay(str(exc))
         raise
 
-    pipeline_version = "validated-original-closed-voxel-skin-v4" if original_input else "validated-interpolated-closed-voxel-skin-v5"
+    pipeline_version = "validated-original-external-envelope-v5" if original_input else "validated-interpolated-external-envelope-v6"
     matching_segmentations = [
         node
         for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode")
@@ -86,6 +88,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         and node.GetAttribute("SolidBody.PipelineVersion")
         == pipeline_version
         and node.GetAttribute("SolidBody.SkinLayerVoxels") == str(SKIN_LAYER_VOXELS)
+        and node.GetAttribute("SolidBody.SkinCloseRadiusMm") == str(SKIN_OPENING_CLOSE_RADIUS_MM)
         and node.GetAttribute("SolidBody.OuterBodyMode") == outer_body_mode
         and (node.GetAttribute("SolidBody.PipelineSpeed") or "normal") == speed
         and (node.GetAttribute("SolidBody.HigherOrderResampling") or "false") == str(higher_order_resampling).lower()
@@ -316,7 +319,10 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 segmentation, body_id, volume
             ).astype(bool)
             solid_body_mask, _ = largest_island(solid_body_mask)
-            solid_body_mask = fill_axial_holes(solid_body_mask)
+            solid_body_mask = build_external_body_envelope(
+                solid_body_mask, volume.GetSpacing(), SKIN_OPENING_CLOSE_RADIUS_MM,
+                update=updateProgress,
+            )
 
             updateProgress("Creating the %d-voxel external skin layer..." % SKIN_LAYER_VOXELS)
             segmentation.SetAttribute("SolidBody.EnvelopeShape", repr(tuple(ct.shape)))
@@ -324,6 +330,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             segmentation.SetAttribute("SolidBody.SkinDirection", "outward")
             segmentation.SetAttribute("SolidBody.SkinMode", "voxels")
             segmentation.SetAttribute("SolidBody.SkinLayerVoxels", str(SKIN_LAYER_VOXELS))
+            segmentation.SetAttribute("SolidBody.SkinCloseRadiusMm", str(SKIN_OPENING_CLOSE_RADIUS_MM))
             skin_shell = create_fixed_voxel_skin_shell(
                 solid_body_mask, SKIN_LAYER_VOXELS,
             )

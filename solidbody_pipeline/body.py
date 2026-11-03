@@ -6,6 +6,43 @@ import base64
 import zlib
 
 
+def build_external_body_envelope(mask, spacing_xyz, close_radius_mm, update=None):
+    """Seal narrow entrances before filling, so skin does not follow airways.
+
+    Work in all three planes: axial hole filling alone leaves passages open
+    through the nose/mouth. Union with each input slice preserves the existing
+    body/back boundary. Padding prevents closing from eroding image edges.
+    """
+    spacing = np.asarray(spacing_xyz[::-1], dtype=float)
+    if spacing.shape != (3,) or np.any(~np.isfinite(spacing)) or np.any(spacing <= 0):
+        raise ValueError("External envelope requires positive finite spacing.")
+    if not np.isfinite(close_radius_mm) or close_radius_mm < 0:
+        raise ValueError("External envelope closing radius must be nonnegative and finite.")
+    envelope = np.asarray(mask, dtype=bool).copy()
+    for axis, title in ((2, "sagittal"), (1, "coronal"), (0, "axial")):
+        plane_spacing = np.delete(spacing, axis)
+        extent = np.ceil(close_radius_mm / plane_spacing).astype(int)
+        padding = tuple((int(n) + 1, int(n) + 1) for n in extent)
+        slices = np.moveaxis(envelope, axis, 0)
+        for index, plane in enumerate(slices):
+            if not plane.any():
+                continue
+            padded = np.pad(plane, padding)
+            # Physical-radius closing with plane-sized distance buffers; avoid
+            # large 3D kernels or whole-volume float distance maps at 0.5 mm.
+            dilated = ndi.distance_transform_edt(~padded, sampling=plane_spacing) <= close_radius_mm
+            closed = ndi.distance_transform_edt(dilated, sampling=plane_spacing) > close_radius_mm
+            closed |= padded
+            filled = ndi.binary_fill_holes(closed)
+            slices[index] = filled[
+                padding[0][0]:padding[0][0] + plane.shape[0],
+                padding[1][0]:padding[1][0] + plane.shape[1],
+            ]
+            if update and (index % 20 == 0 or index == len(slices) - 1):
+                update("Sealing external body envelope: %s slice %d/%d..." % (title, index + 1, len(slices)))
+    return ndi.binary_fill_holes(envelope)
+
+
 def create_fixed_voxel_skin_shell(solid_body_mask, layers=1):
     """Closed external voxel layers around the retained body, excluding cavities."""
     if not isinstance(layers, (int, np.integer)) or isinstance(layers, bool) or layers < 1:

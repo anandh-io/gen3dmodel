@@ -103,6 +103,33 @@ class OuterSkinTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.body.create_fixed_voxel_skin_shell(mask, layers)
 
+    def test_open_mouth_passage_is_sealed_before_skin_generation(self):
+        for axis in range(3):
+            with self.subTest(axis=axis):
+                mask = self.np.zeros((41, 41, 41), dtype=bool)
+                mask[5:36, 5:36, 5:36] = True
+                mask[12:29, 12:29, 12:29] = False
+                mask[18:23, :14, 18:23] = False
+                mask = self.np.swapaxes(mask, 1, axis)
+                before = mask.copy()
+                envelope = self.body.build_external_body_envelope(mask, (1, 1, 1), 4.0)
+                shell = self.body.create_fixed_voxel_skin_shell(envelope, 1)
+                self.assertTrue(envelope[12:29, 12:29, 12:29].all())
+                self.assertFalse(shell[12:29, 12:29, 12:29].any())
+                self.assertFalse((mask & ~envelope).any())
+                self.np.testing.assert_array_equal(mask, before)
+                from scipy import ndimage as ndi
+                self.np.testing.assert_array_equal(ndi.binary_fill_holes(shell) & ~shell, envelope)
+
+    def test_envelope_preserves_back_and_voxels_at_ct_edges(self):
+        mask = self.np.zeros((15, 15, 15), dtype=bool)
+        mask[:12, :13, :11] = True
+        envelope = self.body.build_external_body_envelope(mask, (1.101562, 1.101562, 2.5), 4.0)
+        self.assertFalse((mask & ~envelope).any())
+        self.assertTrue(envelope[0, 0, 0])
+        empty = self.body.build_external_body_envelope(self.np.zeros_like(mask), (1, 1, 1), 4.0)
+        self.assertFalse(empty.any())
+
 
 if __name__ == "__main__":
     unittest.main()

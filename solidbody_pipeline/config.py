@@ -8,6 +8,7 @@ CLOSING_MM = 5.0                # Morphology-kernel diameter.
 GAUSSIAN_SIGMA_MM = 3.0         # Gaussian standard deviation.
 HOLLOW_THICKNESS_MM = 3.0       # Legacy mm-shell setting; current pipeline uses SKIN_LAYER_VOXELS.
 SKIN_LAYER_VOXELS = 1          # Fixed outer skin thickness in voxel layers (not millimeters).
+SKIN_OPENING_CLOSE_RADIUS_MM = 10.0  # Seal mouth/nasal openings before extracting the external skin.
 BONE_TOTALSEG_DEVICE = "gpu"    # Change to "cpu" if GPU processing is unavailable.
 BONE_SMOOTHING_KERNEL_MM = 0.0  # Preserve Bone labels as produced by TotalSegmentator.
 BONE_POSTERIOR_CUT_RAS_Y_MM = None  # Leave None to retain all segmented bone.
