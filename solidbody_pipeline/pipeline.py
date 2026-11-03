@@ -78,7 +78,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         slicer.util.errorDisplay(str(exc))
         raise
 
-    pipeline_version = "validated-original-voxel-skin-v3" if original_input else "validated-interpolated-voxel-skin-v4"
+    pipeline_version = "validated-original-closed-voxel-skin-v4" if original_input else "validated-interpolated-closed-voxel-skin-v5"
     matching_segmentations = [
         node
         for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode")
@@ -324,11 +324,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             segmentation.SetAttribute("SolidBody.SkinDirection", "outward")
             segmentation.SetAttribute("SolidBody.SkinMode", "voxels")
             segmentation.SetAttribute("SolidBody.SkinLayerVoxels", str(SKIN_LAYER_VOXELS))
-            skin_matrix = vtk.vtkMatrix4x4()
-            volume.GetIJKToRASMatrix(skin_matrix)
             skin_shell = create_fixed_voxel_skin_shell(
-                solid_body_mask, SKIN_LAYER_VOXELS, skin_matrix,
-                cut_plane_ras_y if outer_body == 0 else None,
+                solid_body_mask, SKIN_LAYER_VOXELS,
             )
             segmentation.SetAttribute("SolidBody.SkinEnvelope", pack_body_envelope(skin_shell))
             if any(np.any(solid_body_mask.take(index, axis=axis))
@@ -404,7 +401,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
               (OPENING_MM, CLOSING_MM, GAUSSIAN_SIGMA_MM, SKIN_LAYER_VOXELS))
         print("Final Body volume: %.1f mL" % (final_body.sum() * voxel_ml))
         print("RemovedBed_support volume: %.1f mL" % (removed_mask.sum() * voxel_ml))
-        print("Green = %d-voxel external Body skin; enclosed cavities and the artificial posterior cut cap are excluded." % SKIN_LAYER_VOXELS)
+        print("Green = %d-voxel closed external Body skin, including the retained body's posterior boundary; enclosed cavity walls are excluded." % SKIN_LAYER_VOXELS)
         if outer_body == 0:
             print("Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.")
         print("No Segment Editor effect is selected.")

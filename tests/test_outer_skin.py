@@ -1,7 +1,6 @@
 """Check outward shell geometry in mm and exact envelope restoration."""
 
 import unittest
-from types import SimpleNamespace
 
 
 class OuterSkinTests(unittest.TestCase):
@@ -76,15 +75,27 @@ class OuterSkinTests(unittest.TestCase):
         self.assertFalse(shell[6:9, 6:9, 6:9].any())
         self.assertTrue(shell[2, 7, 7])
 
-    def test_artificial_cut_face_is_excluded_using_ras_geometry(self):
+    def test_posterior_face_is_covered_and_shell_encloses_body(self):
         mask = self.np.zeros((15, 15, 15), dtype=bool)
         mask[5:10, 5:10, 5:10] = True
-        # RAS Y corresponds to I, not array J: exercises orientation handling.
-        matrix = SimpleNamespace(GetElement=lambda row, column: 1 if (row, column) == (1, 0) else 0)
-        shell = self.body.create_fixed_voxel_skin_shell(mask, 1, matrix, 5.0)
-        self.assertFalse(shell[:, :, :5].any())
+        shell = self.body.create_fixed_voxel_skin_shell(mask, 1)
+        self.assertTrue(shell[5:10, 4, 5:10].all())
         self.assertTrue(shell[7, 7, 10])
         self.assertTrue(shell[4, 7, 7])
+        from scipy import ndimage as ndi
+        enclosed = ndi.binary_fill_holes(shell) & ~shell
+        self.np.testing.assert_array_equal(enclosed, mask)
+
+    def test_closed_one_voxel_skin_for_tapered_body_without_back_opening(self):
+        mask = self.np.zeros((25, 25, 25), dtype=bool)
+        for k in range(5, 20):
+            half_width = 3 + (k - 5) // 4
+            mask[k, 7:18, 12 - half_width:13 + half_width] = True
+        shell = self.body.create_fixed_voxel_skin_shell(mask, 1)
+        from scipy import ndimage as ndi
+        self.np.testing.assert_array_equal(ndi.binary_fill_holes(shell) & ~shell, mask)
+        self.assertTrue(shell[5:20, 6, 12].all())
+        self.assertFalse(shell[5:20, 5, 12].any())
 
     def test_voxel_layer_count_validation(self):
         mask = self.np.zeros((3, 3, 3), dtype=bool)
