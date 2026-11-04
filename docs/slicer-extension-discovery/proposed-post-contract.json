@@ -1,0 +1,183 @@
+{
+  "status": "PROPOSED_NOT_IMPLEMENTED",
+  "method": "POST",
+  "path": "/pipeline",
+  "authentication": "Bearer; deployment authorization policy required",
+  "request_content_type": "application/json",
+  "request_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "api_version",
+      "pipeline_id",
+      "schema_version",
+      "schema_revision",
+      "request_id",
+      "configuration",
+      "inputs"
+    ],
+    "properties": {
+      "api_version": {
+        "const": "2"
+      },
+      "pipeline_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "schema_version": {
+        "type": "string",
+        "minLength": 1
+      },
+      "schema_revision": {
+        "type": "string",
+        "minLength": 1
+      },
+      "request_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "configuration": {
+        "type": "object",
+        "description": "Second-phase validation against the exact selected backend configuration_schema is mandatory; this envelope cannot enumerate future settings."
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "pattern": "^binding:[A-Za-z0-9_-]+$"
+        },
+        "description": "Opaque local binding tokens, never CT data or filesystem paths. Required roles come from pipeline metadata."
+      },
+      "outputs": {
+        "type": "object",
+        "description": "Optional future metadata-defined local output roles; reject undeclared roles."
+      },
+      "preset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "client": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "slicer_version": {
+            "type": "string"
+          },
+          "renderer_version": {
+            "type": "string"
+          },
+          "features": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "request_example": {
+    "api_version": "2",
+    "pipeline_id": "solidbody",
+    "schema_version": "1.0.0",
+    "schema_revision": "draft-1",
+    "request_id": "6c8c657a-cd4c-4a7f-b164-864ce1387980",
+    "configuration": {
+      "outer_body": 0,
+      "target": "original",
+      "speed": "normal",
+      "higher_order_resampling": false
+    },
+    "inputs": {
+      "source_ct": "binding:source"
+    }
+  },
+  "configuration_validation": "Resolve pipeline_id and immutable schema revision; merge defaults/preset/overrides, omit inactive fields, validate configuration_schema and server cross-field rules; reject unsupported input/output roles.",
+  "success": {
+    "status": 200,
+    "content_type": "application/json",
+    "required_fields": [
+      "request_id",
+      "pipeline_id",
+      "schema_revision",
+      "effective_configuration",
+      "artifact"
+    ],
+    "artifact": {
+      "required_fields": [
+        "script_utf8",
+        "manifest",
+        "signature"
+      ],
+      "manifest_required_fields": [
+        "sha256",
+        "byte_length",
+        "request_id",
+        "pipeline_id",
+        "schema_revision",
+        "effective_configuration_sha256",
+        "source_revision",
+        "generated_at",
+        "expires_at",
+        "runtime_requirements"
+      ],
+      "signature": {
+        "algorithm": "Ed25519",
+        "key_id": "independently trusted key identifier",
+        "encoding": "base64",
+        "signed_bytes": "RFC 8785 canonical JSON bytes of manifest; manifest binds exact UTF-8 script SHA-256 and byte length"
+      },
+      "example_signature": null
+    }
+  },
+  "errors": {
+    "content_type": "application/json",
+    "shape": {
+      "error": {
+        "code": "stable_machine_code",
+        "message": "safe human-readable summary",
+        "request_id": "echoed request ID when available",
+        "schema_revision": "server revision when available",
+        "retryable": false,
+        "field_errors": [
+          {
+            "path": "/configuration/example",
+            "code": "validation_error",
+            "message": "safe field explanation"
+          }
+        ]
+      }
+    },
+    "statuses": {
+      "401": "Authentication required",
+      "403": "Operation not authorized",
+      "409": "Schema/preset revision conflict; refresh before retry",
+      "410": "Retired schema",
+      "413": "Request too large",
+      "422": "Invalid envelope/configuration/input roles",
+      "429": "Rate limit",
+      "500": "Internal generation failure",
+      "503": "Temporary service unavailable"
+    }
+  },
+  "notes": [
+    "No server-side CT inference or remote job is implied.",
+    "GET /pipeline remains unchanged during migration.",
+    "No usable signature or signing credential is included.",
+    "POST /ct-enhancement may be added later with shared envelope validation and separate pipeline metadata; it does not exist today."
+  ]
+}
