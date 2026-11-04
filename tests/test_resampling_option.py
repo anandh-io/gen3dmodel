@@ -47,6 +47,28 @@ class ResamplingOptionTests(unittest.TestCase):
             self.assertIsNotNone(ns["_task_cache_directory"](*args, {"higher_order_resampling": False})[0])
             self.assertEqual(ns["_task_cache_directory"](*args, {"higher_order_resampling": True}), (None, None))
 
+    def test_cache_rejects_other_effective_configuration_identity(self):
+        function = next(n for n in self.tree.body if isinstance(n, ast.FunctionDef) and n.name == "_task_cache_directory")
+        ns = dict(os=os, json=json, _audit_output_directory=lambda *args: {"complete": True, "zero_voxel": []})
+        exec(compile(ast.Module(body=[function], type_ignores=[]), "cache", "exec"), ns)
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as root:
+            task = Path(root) / "total"
+            task.mkdir()
+            manifest = dict(exit_code=0, expected=["brain"], versions={}, settings={"configuration_identity": "first"})
+            (task / "task_audit.json").write_text(json.dumps(manifest), encoding="utf-8")
+            args = (root, "total", ["brain"], (2, 2, 2), None, {})
+            self.assertIsNotNone(ns["_task_cache_directory"](*args, {"configuration_identity": "first"})[0])
+            self.assertEqual(ns["_task_cache_directory"](*args, {"configuration_identity": "changed"}), (None, None))
+            # Also check the real CLI settings construction includes the identity.
+            runner = next(n for n in self.tree.body if isinstance(n, ast.FunctionDef) and n.name == "_run_cli_task")
+            identity_if = next(n for n in runner.body if isinstance(n, ast.If)
+                               and "CONFIGURATION_IDENTITY" in ast.unparse(n.test))
+            setting_code = compile(ast.Module(body=[identity_if], type_ignores=[]), "cache-identity", "exec")
+            for identity in (None, "first", "changed"):
+                scope = {"CONFIGURATION_IDENTITY": identity, "settings": {}}
+                exec(setting_code, scope)
+                self.assertEqual(scope["settings"], {} if identity is None else {"configuration_identity": identity})
+
     def test_cache_rechecks_nonempty_policy_without_repeating_successful_inference(self):
         function = next(n for n in self.tree.body if isinstance(n, ast.FunctionDef) and n.name == "_task_cache_directory")
         current_audit = {"complete": True, "zero_voxel": ["zygomatic_arch_left"]}

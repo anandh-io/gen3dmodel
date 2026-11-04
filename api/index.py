@@ -1,15 +1,19 @@
 import json
+import os
 from pathlib import Path
 import secrets
 from typing import Literal
+import uuid
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
-from fastapi.responses import PlainTextResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from api.configuration import ConfigurationInvalid, SCHEMA_VERSION, metadata, request_schema, resolve_configuration
+from api.artifacts import artifact, build_configured_script
 
 app = FastAPI(title="SolidBody API", version="1.0.0")
 bearer_scheme = HTTPBearer(auto_error=False)
-API_TOKEN = "anandh123"
 PIPELINE_MODULES = (
     "config",
     "slicer_support",
@@ -39,6 +43,78 @@ CT_ENHANCEMENT_TARGETS = {
         "entry": "CT_Interpolated_1mm.py",
     },
 }
+
+
+def _authenticate(credentials):
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="Invalid or missing bearer token", headers={"WWW-Authenticate": "Bearer"})
+    expected = os.environ.get("SOLIDBODY_API_TOKEN")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Authentication service is not configured.")
+    if not secrets.compare_digest(credentials.credentials.encode("utf-8"), expected.encode("utf-8")):
+        raise HTTPException(status_code=401, detail="Invalid or missing bearer token", headers={"WWW-Authenticate": "Bearer"})
+
+
+async def require_auth(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
+    _authenticate(credentials)
+
+
+def _error(code, message, fields=None, status_code=422, headers=None):
+    return JSONResponse(status_code=status_code, headers=headers, content={"error": {"code": code, "message": message, "fields": fields or []}})
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc: HTTPException):
+    if (request.method == "POST" and request.url.path == "/pipeline") or request.url.path == "/api/config/schema":
+        codes = {401: "AUTHENTICATION_REQUIRED", 403: "FORBIDDEN", 503: "SERVICE_UNAVAILABLE"}
+        return _error(codes.get(exc.status_code, "REQUEST_FAILED"), str(exc.detail), status_code=exc.status_code, headers=exc.headers)
+    # Preserve the legacy GET HTTPException representation and headers.
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers)
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value):
+    raise ValueError("Nonstandard JSON constant")
+
+
+@app.post("/pipeline", dependencies=[Depends(require_auth)], openapi_extra={"requestBody": {"required": False, "content": {"application/json": {"schema": request_schema()}}}})
+async def post_pipeline(request: Request):
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 1024 * 1024:
+            return _error("REQUEST_TOO_LARGE", "Request exceeds 1 MiB.", status_code=413)
+    if raw and request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        return _error("UNSUPPORTED_MEDIA_TYPE", "Use Content-Type: application/json.", status_code=415)
+    try:
+        body = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant) if raw else {}
+    except (ValueError, UnicodeError, RecursionError):
+        return _error("MALFORMED_JSON", "Request must contain valid UTF-8 JSON with unique keys.", status_code=400)
+    try:
+        effective = resolve_configuration(body)
+    except ConfigurationInvalid as exc:
+        return _error("CONFIGURATION_INVALID", "Configuration validation failed.", exc.fields)
+    try:
+        script = build_configured_script(effective, PIPELINE_MODULES)
+        generated = artifact(script)
+    except Exception:
+        return _error("SCRIPT_GENERATION_FAILED", "Could not generate the pipeline artifact.", status_code=500)
+    return {"request_id": str(uuid.uuid4()), "schema_version": SCHEMA_VERSION, "effective_configuration": effective, "artifact": generated}
+
+
+@app.get("/api/config/schema", dependencies=[Depends(require_auth)])
+async def get_configuration_schema(pipeline_id: str = "solidbody"):
+    if pipeline_id != "solidbody":
+        return _error("PIPELINE_UNKNOWN", "Unknown pipeline identifier.", [{"path": "/pipeline_id", "message": "Expected solidbody."}], status_code=404)
+    return metadata()
 
 
 def build_pipeline_script(outer_body: int, target: str = "original", speed: str = "normal", higher_order_resampling: bool = False) -> str:
@@ -174,12 +250,7 @@ def get_solidbody_code(
     ),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> PlainTextResponse:
-    if credentials is None or not secrets.compare_digest(credentials.credentials, API_TOKEN):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing bearer token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    _authenticate(credentials)
 
     script = build_pipeline_script(outer_body, target, speed, higher_order_resampling)
     return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")
@@ -193,12 +264,7 @@ def get_ct_enhancement_code(
     ),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> PlainTextResponse:
-    if credentials is None or not secrets.compare_digest(credentials.credentials, API_TOKEN):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing bearer token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    _authenticate(credentials)
 
     script = build_ct_enhancement_script(target)
     return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")

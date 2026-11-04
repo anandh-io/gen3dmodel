@@ -42,3 +42,7 @@ FAT_LABEL_NAME = "Fat"
 AIR_LABEL_NAME = "Air"
 EYE_SOURCE_LABELS = {"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}
 INTERNAL_MAPPING_VERSION = "eyes-with-optic-nerves-v2"
+
+# Set by configured API artifacts before dependent modules import constants.
+# None retains legacy local/GET resume and prediction-cache behavior.
+CONFIGURATION_IDENTITY = None

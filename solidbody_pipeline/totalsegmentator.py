@@ -15,6 +15,7 @@ import time
 import numpy as np
 
 from .progress import TaskLogProgress
+from .config import CONFIGURATION_IDENTITY
 
 
 _INPUT_FINGERPRINTS = {}
@@ -236,6 +237,8 @@ def _run_cli_task(
         "required_nonzero_labels": sorted(required_nonzero_labels),
     }
     image_dimensions = tuple(volume.GetImageData().GetDimensions())
+    if CONFIGURATION_IDENTITY is not None:
+        settings["configuration_identity"] = CONFIGURATION_IDENTITY
     reference_matrix_vtk = vtk.vtkMatrix4x4()
     volume.GetIJKToRASMatrix(reference_matrix_vtk)
     reference_affine = np.asarray(

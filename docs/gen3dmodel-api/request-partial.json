@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0.0",
+  "configuration": {
+    "target": "original",
+    "speed": "normal",
+    "outer_body": 1,
+    "higher_order_resampling": true,
+    "AIR_MIN_ISLAND_VOXELS": 200
+  }
+}

@@ -14,6 +14,7 @@ import time
 import json
 
 from .config import (
+    CONFIGURATION_IDENTITY,
     AIR_LABEL_NAME,
     AIR_LENGTH_FROM_TOP_MM,
     AIR_MAX_HU,
@@ -87,6 +88,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         if node.GetAttribute("SolidBody.InputVolumeID") == volume.GetID()
         and node.GetAttribute("SolidBody.PipelineVersion")
         == pipeline_version
+        and node.GetAttribute("SolidBody.ConfigurationIdentity") == CONFIGURATION_IDENTITY
         and node.GetAttribute("SolidBody.SkinLayerVoxels") == str(SKIN_LAYER_VOXELS)
         and node.GetAttribute("SolidBody.SkinCloseRadiusMm") == str(SKIN_OPENING_CLOSE_RADIUS_MM)
         and node.GetAttribute("SolidBody.OuterBodyMode") == outer_body_mode
@@ -275,6 +277,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 )
             )
             segmentation.SetAttribute("SolidBody.InputVolumeID", volume.GetID())
+            if CONFIGURATION_IDENTITY is not None:
+                segmentation.SetAttribute("SolidBody.ConfigurationIdentity", CONFIGURATION_IDENTITY)
             segmentation.SetAttribute(
                 "SolidBody.InputVolumeName", volume.GetName()
             )
