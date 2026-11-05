@@ -26,7 +26,7 @@ Requires Slicer 5.12, internet access, the processing dependencies (NumPy, SciPy
 
 ## Download authentication
 
-Open https://scripts-iitmed.vercel.app/extension.zip in Chrome. Enter username `gen3dmodel` (or the username supplied by your administrator) and your API key as the password. This is the browser's HTTP Basic authentication dialog. The ZIP contains no credentials or patient data. Browsers may remember credentials for the current session.
+Open https://scripts-iitmed.vercel.app/extension/download in Chrome. Enter username `gen3dmodel` (or the username supplied by your administrator) and your API key as the password. This is the browser's HTTP Basic authentication dialog. The ZIP contains no credentials or patient data. Browsers may remember credentials for the current session.
 
 ## Update and deployment
 

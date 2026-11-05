@@ -65,10 +65,10 @@ class ZipDownloadTests(unittest.TestCase):
             return "Basic " + base64.b64encode((user + ":" + password).encode()).decode()
         with patch.dict(os.environ, {"SOLIDBODY_API_TOKEN": "zip-test-secret", "GEN3DMODEL_DOWNLOAD_USERNAME": "gen3dmodel"}):
             for authorization in (None, "Bearer zip-test-secret", basic("wrong", "zip-test-secret"), basic("gen3dmodel", "wrong")):
-                status, headers, _ = asyncio.run(http("GET", "/extension.zip", token=None, authorization=authorization))
+                status, headers, _ = asyncio.run(http("GET", "/extension/download", token=None, authorization=authorization))
                 self.assertEqual(status, 401)
                 self.assertTrue(headers[b"www-authenticate"].startswith(b"Basic "))
-            status, headers, data = asyncio.run(http("GET", "/extension.zip", token=None,
+            status, headers, data = asyncio.run(http("GET", "/extension/download", token=None,
                 authorization=basic("gen3dmodel", "zip-test-secret")))
         self.assertEqual(status, 200)
         self.assertIn(b"attachment", headers[b"content-disposition"])
@@ -82,3 +82,21 @@ class ZipDownloadTests(unittest.TestCase):
             compile(code, "Gen3DModel.py", "exec")
             self.assertIn(b"Additional module paths", archive.read("Gen3DModel-extension/README.md"))
             self.assertTrue(archive.read("Gen3DModel-extension/Gen3DModel/Resources/Icons/Gen3DModel.png").startswith(b"\x89PNG"))
+
+
+    @unittest.skipIf(app is None, "FastAPI required")
+    def test_each_download_rebuilds_from_current_files(self):
+        import base64
+        from io import BytesIO
+        from zipfile import ZipFile
+        from api import hosting
+        authorization = "Basic " + base64.b64encode(b"gen3dmodel:test-key").decode()
+        source = module_code()
+        with patch.dict(os.environ, {"SOLIDBODY_API_TOKEN": "test-key", "GEN3DMODEL_DOWNLOAD_USERNAME": "gen3dmodel"}):
+            for revision in ("first", "second"):
+                with patch.object(hosting, "module_code", return_value=source + "\n# " + revision):
+                    status, _, data = asyncio.run(http("GET", "/extension/download", token=None, authorization=authorization))
+                self.assertEqual(status, 200)
+                with ZipFile(BytesIO(data)) as archive:
+                    code = archive.read("Gen3DModel-extension/Gen3DModel/Gen3DModel.py").decode()
+                    self.assertTrue(code.endswith("# " + revision))

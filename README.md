@@ -12,7 +12,7 @@ docs/gen3dmodel-api/   Current API examples
 
 ## Download and install
 
-Deploy this project, then open `https://scripts-iitmed.vercel.app/extension.zip` in Chrome. The browser prompts for username **gen3dmodel** and password **your API key**. Extract the downloaded ZIP and follow its README to add the `Gen3DModel` folder to Slicer's Additional module paths, or run its included `install.py` in Slicer. Restart Slicer. This source ZIP must be extracted; it is not a prebuilt Extension Manager package.
+Deploy this project, then open `https://scripts-iitmed.vercel.app/extension/download` in Chrome. The browser prompts for username **gen3dmodel** and password **your API key**. Extract the downloaded ZIP and follow its README to add the `Gen3DModel` folder to Slicer's Additional module paths, or run its included `install.py` in Slicer. Restart Slicer. This source ZIP must be extracted; it is not a prebuilt Extension Manager package.
 
 Detailed end-user instructions are in [extension/README.md](extension/README.md).
 
@@ -22,7 +22,7 @@ Detailed end-user instructions are in [extension/README.md](extension/README.md)
 - `GEN3DMODEL_DOWNLOAD_USERNAME`: optional browser download username (default `gen3dmodel`).
 - `GEN3DMODEL_PUBLIC_URL`: public HTTPS deployment URL (default `https://scripts-iitmed.vercel.app`). Downloaded module, installer and documentation use this URL automatically.
 
-Run locally with `python -m uvicorn api.index:app`. Public `/ui`, `/module.py`, `/install.py` and `/icon.png` endpoints support the existing bootstrap flow. `/extension.zip` requires HTTP Basic authentication so browsers display their built-in credential prompt. Processing still requires Bearer authentication. No secrets are included in the ZIP.
+Run locally with `python -m uvicorn api.index:app`. Public `/ui`, `/module.py`, `/install.py` and `/icon.png` endpoints support the existing bootstrap flow. `/extension/download` requires HTTP Basic authentication so browsers display their built-in credential prompt. Processing still requires Bearer authentication. No secrets are included in the ZIP.
 
 The ZIP is generated in memory from an explicit list of six extension files; caches, repository history, patient data and server code are excluded. A browser may remember Basic credentials for the session, so it may not prompt on every download.
 

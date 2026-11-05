@@ -299,7 +299,8 @@ def get_icon():
 download_auth = HTTPBasic(auto_error=False)
 
 
-@app.get("/extension.zip")
+@app.get("/extension.zip", include_in_schema=False)
+@app.get("/extension/download")
 def download_extension(credentials: HTTPBasicCredentials | None = Depends(download_auth)):
     challenge = {"WWW-Authenticate": 'Basic realm="Gen3DModel download", charset="UTF-8"',
                  "Cache-Control": "no-store"}
