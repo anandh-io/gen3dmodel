@@ -130,6 +130,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         exec(compile(code, "<Gen3DModel API UI>", "exec"), namespace)
         panel = namespace["create_panel"](self)
         if self.panel is not None:
+            self.panel.hide()
             self.layout.removeWidget(self.panel)
             self.panel.deleteLater()
         self.panel = panel
@@ -164,6 +165,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 token = qt.QInputDialog.getText(self.parent, "Authentication required",
                     "Auth key was rejected. Enter your API auth key:", qt.QLineEdit.Password).strip()
                 self.token.text = token
+                if self.panel is not None and hasattr(self.panel, "authKey"):
+                    self.panel.authKey.text = token
                 self.status.text = "Auth key updated. Click Run to retry." if token else "Enter your API auth key before running."
                 if self.panel is not None:
                     self.panel.status.text = self.status.text

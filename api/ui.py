@@ -36,9 +36,17 @@ class Panel(qt.QWidget):
         self.input.removeEnabled = False
         self.input.setMRMLScene(slicer.mrmlScene)
         input_form.addRow("CT volume", self.input)
+        # Own the visible field here. Reparenting the loader's initially hidden
+        # token widget can leave it hidden after UI refreshes in PythonQt.
+        self.authKey = qt.QLineEdit(self)
+        self.authKey.setEchoMode(qt.QLineEdit.Password)
+        self.authKey.setPlaceholderText("Enter API auth key before Run")
+        self.authKey.setMinimumHeight(24)
         if hasattr(host, "token"):
-            host.token.setPlaceholderText("Required only for Run")
-            input_form.addRow("API auth key", host.token)
+            self.authKey.text = host.token.text
+            self.authKey.connect("textChanged(QString)", host.token.setText)
+        input_form.addRow("API auth key", self.authKey)
+        self.authKey.show()
         self.inputInfo = qt.QLabel("Select the CT to process.")
         self.inputInfo.wordWrap = True
         input_form.addRow(self.inputInfo)
@@ -239,8 +247,17 @@ class Panel(qt.QWidget):
             raise ValueError("Select an original CT for the original target")
         return node
 
+    def require_auth(self):
+        key = self.authKey.text.strip()
+        if not key:
+            self.authKey.setFocus()
+            raise ValueError("Enter the API auth key in Input CT before clicking Run.")
+        if hasattr(self.host, "token"):
+            self.host.token.text = key
+
     def submit(self):
         try:
+            self.require_auth()
             values = self.values()
             self.selected = self.select_input(values["target"])
             self.requested = values
@@ -272,6 +289,7 @@ class Panel(qt.QWidget):
 
     def enhance(self):
         try:
+            self.require_auth()
             target = self.values()["target"]
             if target not in ("1", "0.5"):
                 raise ValueError("Choose target 1 or 0.5 for interpolation")

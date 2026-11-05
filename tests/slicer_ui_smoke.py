@@ -50,6 +50,27 @@ try:
     assert not hasattr(widget, "reloadCollapsibleButton")
     assert [b.text for b in (widget.loadButton, widget.runButton, widget.cancelButton)] == ["Reload", "Run", "Cancel"]
     assert widget.runButton.enabled
+    # A real, panel-owned password editor survives repeated Reload operations.
+    parent.resize(600, 850)
+    parent.show()
+    slicer.app.processEvents()
+    assert widget.panel.authKey.visible and widget.panel.authKey.height >= 24
+    widget.panel.authKey.text = "smoke-test-key"
+    assert widget.token.text == "smoke-test-key"
+    widget.install_ui(code)
+    slicer.app.processEvents()
+    assert widget.panel.authKey.visible
+    assert widget.panel.authKey.text == "smoke-test-key"
+    widget.panel.authKey.text = ""
+    try:
+        widget.panel.require_auth()
+        raise AssertionError("Empty auth key must be rejected before a request")
+    except ValueError:
+        pass
+    widget.panel.authKey.text = "smoke-test-key"
+    widget.panel.require_auth()
+    assert widget.token.text == "smoke-test-key"
+    widget.panel.authKey.text = ""
     widget.pending = lambda value: None
     old_queue = widget.results
     widget.cancel_request()
