@@ -56,7 +56,7 @@ class UiTests(unittest.TestCase):
         self.assertIs(result["higher_order_resampling"], False)
 
     def test_extension_rejects_changed_artifact_before_execution(self):
-        source = ROOT.parent / "3D_Slicer_Extentions/seg3dmodel/gen3dmodel/Gen3DModel.py"
+        source = ROOT / "extension/Gen3DModel/Gen3DModel.py"
         tree = ast.parse(source.read_text(encoding="utf-8"))
         function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "execute_artifact")
         namespace = {"hashlib": hashlib}

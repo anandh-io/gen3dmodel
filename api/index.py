@@ -6,8 +6,8 @@ from typing import Literal
 import uuid
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, PlainTextResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, HTTPBasic, HTTPBasicCredentials
 
 from api.configuration import ConfigurationInvalid, SCHEMA_VERSION, metadata, request_schema, resolve_configuration
 from api.artifacts import artifact, build_configured_script
@@ -276,3 +276,44 @@ def get_ui_code():
     source = Path(__file__).with_name("ui.py").read_text(encoding="utf-8")
     header = "import json\nMETADATA = json.loads(" + repr(json.dumps(metadata())) + ")\n"
     return PlainTextResponse(header + source, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/install.py", response_class=PlainTextResponse)
+def get_installer():
+    from api.hosting import installer_code
+    return PlainTextResponse(installer_code(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/module.py", response_class=PlainTextResponse)
+def get_module():
+    from api.hosting import module_code
+    return PlainTextResponse(module_code(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/icon.png")
+def get_icon():
+    from api.hosting import ROOT
+    return Response((ROOT / "extension/Gen3DModel/Resources/Icons/Gen3DModel.png").read_bytes(), media_type="image/png")
+
+
+download_auth = HTTPBasic(auto_error=False)
+
+
+@app.get("/extension.zip")
+def download_extension(credentials: HTTPBasicCredentials | None = Depends(download_auth)):
+    challenge = {"WWW-Authenticate": 'Basic realm="Gen3DModel download", charset="UTF-8"',
+                 "Cache-Control": "no-store"}
+    if credentials is None:
+        raise HTTPException(401, "Enter the download username and API key as password.", headers=challenge)
+    password = os.environ.get("SOLIDBODY_API_TOKEN")
+    if not password:
+        raise HTTPException(503, "Download authentication is not configured.", headers={"Cache-Control": "no-store"})
+    username = os.environ.get("GEN3DMODEL_DOWNLOAD_USERNAME", "gen3dmodel")
+    valid_user = secrets.compare_digest(credentials.username.encode("utf-8"), username.encode("utf-8"))
+    valid_password = secrets.compare_digest(credentials.password.encode("utf-8"), password.encode("utf-8"))
+    if not (valid_user and valid_password):
+        raise HTTPException(401, "Invalid download credentials.", headers=challenge)
+    from api.hosting import extension_zip
+    return Response(extension_zip(), media_type="application/zip", headers={
+        "Content-Disposition": 'attachment; filename="Gen3DModel-extension.zip"',
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})

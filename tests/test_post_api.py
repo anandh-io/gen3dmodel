@@ -30,10 +30,12 @@ except ModuleNotFoundError as exc:
     app = None
 
 
-async def http(method, path, body=b"", token="unit-test-token", content_type="application/json"):
+async def http(method, path, body=b"", token="unit-test-token", content_type="application/json", authorization=None):
     """Exercise the actual ASGI application; no external HTTP client required."""
     headers = []
-    if token is not None:
+    if authorization is not None:
+        headers.append((b"authorization", authorization.encode()))
+    elif token is not None:
         headers.append((b"authorization", ("Bearer " + token).encode()))
     if content_type:
         headers.append((b"content-type", content_type.encode()))
@@ -59,7 +61,7 @@ async def http(method, path, body=b"", token="unit-test-token", content_type="ap
     start = next(m for m in messages if m["type"] == "http.response.start")
     raw = b"".join(m.get("body", b"") for m in messages if m["type"] == "http.response.body")
     headers = dict(start["headers"])
-    return start["status"], headers, json.loads(raw) if b"application/json" in headers.get(b"content-type", b"") else raw.decode()
+    return start["status"], headers, json.loads(raw) if b"application/json" in headers.get(b"content-type", b"") else raw if b"application/zip" in headers.get(b"content-type", b"") else raw.decode()
 
 
 class RegistryTests(unittest.TestCase):

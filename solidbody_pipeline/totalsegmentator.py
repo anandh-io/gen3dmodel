@@ -14,7 +14,7 @@ import time
 
 import numpy as np
 
-from .progress import TaskLogProgress
+from .progress import TaskLogProgress, stop_process_tree
 from .config import CONFIGURATION_IDENTITY
 
 
@@ -392,6 +392,7 @@ def _run_cli_task(
                 stdout=output_log,
                 stderr=subprocess.STDOUT,
                 env=child_environment,
+                **({"start_new_session": True} if os.name != "nt" else {}),
             )
             # Tail the existing log rather than using a pipe that could block
             # the GUI or fill up while a large model is running.
@@ -407,12 +408,14 @@ def _run_cli_task(
                         last_progress_refresh = now
                     else:
                         slicer.app.processEvents()
+                    check_cancelled = getattr(update_progress, "check_cancelled", lambda: None)
+                    check_cancelled()
                     time.sleep(0.2)
             exit_code = process.wait()
     except Exception as exc:
         task_error = exc
-        if process is not None and process.poll() is None:
-            exit_code = process.wait()
+    finally:
+        stop_process_tree(process)
 
     if requested_device == "gpu":
         try:

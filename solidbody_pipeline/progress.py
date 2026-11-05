@@ -71,3 +71,43 @@ class TaskLogProgress:
             self.phase = "Post-processing segmentation"
         elif "running on cpu" in line.lower():
             self.phase = "GPU unavailable; running on CPU (this can take longer)"
+
+
+class PipelineCancelled(BaseException):
+    """Control flow that must bypass stage error handlers and success popups."""
+    pipeline_cancelled = True
+
+
+class PipelineCancellation:
+    def __init__(self):
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled = True
+
+    def check(self):
+        if self.cancelled:
+            raise PipelineCancelled("Processing cancelled")
+
+
+def stop_process_tree(process):
+    """Stop only this pipeline's active CLI and its worker processes."""
+    import os
+    import subprocess
+    if process is None or process.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
+    else:
+        import signal
+        os.killpg(process.pid, signal.SIGTERM)
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+        process.wait(timeout=5)

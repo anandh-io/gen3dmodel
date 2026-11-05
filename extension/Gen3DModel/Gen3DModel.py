@@ -1,0 +1,187 @@
+"""Small Slicer loader. The Scripts service owns the UI and processing code."""
+import hashlib
+import json
+import queue
+from pathlib import Path
+import threading
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError
+import qt
+import slicer
+from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadableModuleWidget
+
+BASE_URL = "https://scripts-iitmed.vercel.app"
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch(path, token, payload=None):
+    headers = {} if path == "/ui" else {"Authorization": "Bearer " + token}
+    data = None
+    if payload is not None:
+        data = json.dumps(payload, allow_nan=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = Request(BASE_URL + path, data=data, headers=headers)
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=30) as response:
+            raw = response.read(4 * 1024 * 1024 + 1)
+            if len(raw) > 4 * 1024 * 1024:
+                raise ValueError("API response exceeds 4 MiB")
+            expected = "application/json" if payload is not None else "text/plain"
+            if response.headers.get_content_type() != expected:
+                raise ValueError("Unexpected API response type")
+            return json.loads(raw) if payload is not None else raw.decode("utf-8")
+    except HTTPError as error:
+        raise RuntimeError("API request failed (HTTP %s). Check the deployment and auth key." % error.code) from None
+
+
+def execute_artifact(response):
+    artifact = response["artifact"]
+    raw = artifact["script"].encode("utf-8")
+    if (artifact["media_type"] != "text/x-python" or artifact["encoding"] != "utf-8"
+            or len(raw) != artifact["byte_length"]
+            or hashlib.sha256(raw).hexdigest() != artifact["sha256"]):
+        raise ValueError("Invalid processing artifact")
+    exec(compile(raw, "<SolidBody API>", "exec"), {"__name__": "__main__"})
+
+
+class Gen3DModel(ScriptedLoadableModule):
+    def __init__(self, parent):
+        super().__init__(parent)
+        parent.title = "Gen3DModel"
+        parent.icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
+        parent.categories = ["Segmentation"]
+        parent.contributors = ["Anandh S (IIT Madras)"]
+        parent.helpText = "Load the UI and run processing code from the configured Scripts service."
+
+
+class Gen3DModelWidget(ScriptedLoadableModuleWidget):
+    def setup(self):
+        # Omit Slicer's developer-only Reload & Test section.
+        self.layout.setAlignment(qt.Qt.AlignTop)
+        self.panel = None
+        self.pending = None
+        self.results = queue.Queue()
+        self.token = qt.QLineEdit()
+        self.token.setEchoMode(qt.QLineEdit.Password)
+        self.token.setPlaceholderText("API auth key")
+        self.loadButton = qt.QPushButton("Reload")
+        self.runButton = qt.QPushButton("Run")
+        self.runButton.enabled = False
+        self.cancelButton = qt.QPushButton("Cancel")
+        self.cancelButton.enabled = False
+        self.cancelButton.toolTip = "Cancel a pending API request. During segmentation, close the progress window to stop processing."
+        self.status = qt.QLabel("Click Reload to load the UI.")
+        self.status.wordWrap = True
+        toolbar = qt.QWidget()
+        buttons = qt.QHBoxLayout(toolbar)
+        buttons.setContentsMargins(0, 0, 0, 0)
+        for button in (self.loadButton, self.runButton, self.cancelButton):
+            buttons.addWidget(button)
+        self.layout.addWidget(toolbar)
+        self.layout.addWidget(self.status)
+        self.loadButton.connect("clicked()", self.load_ui)
+        self.runButton.connect("clicked()", self.run_selected)
+        self.cancelButton.connect("clicked()", self.cancel_request)
+        self.timer = qt.QTimer()
+        self.timer.connect("timeout()", self.poll)
+        self.timer.start(100)
+
+    def request(self, path, payload, done):
+        if self.pending is not None:
+            raise RuntimeError("A request is already running")
+        token = "" if path == "/ui" else self.token.text.strip()
+        if path != "/ui":
+            if not token:
+                token = qt.QInputDialog.getText(self.parent, "Run processing", "API auth key", qt.QLineEdit.Password).strip()
+            if not token or "\n" in token or "\r" in token:
+                raise ValueError("Processing requires a valid API auth key")
+            self.token.text = token
+        self.pending = done
+        self.loadButton.enabled = False
+        self.runButton.enabled = False
+        self.cancelButton.enabled = True
+        results = self.results
+        def work():
+            try:
+                results.put((True, fetch(path, token, payload)))
+            except Exception as error:
+                results.put((False, error))
+        threading.Thread(target=work, daemon=True).start()
+
+    def load_ui(self):
+        try:
+            self.request("/ui", None, self.install_ui)
+            self.status.text = "Loading UI and backend defaults…"
+        except Exception as error:
+            slicer.util.errorDisplay(str(error))
+
+    def install_ui(self, code):
+        namespace = {"__name__": "gen3dmodel_remote_ui"}
+        exec(compile(code, "<Gen3DModel API UI>", "exec"), namespace)
+        panel = namespace["create_panel"](self)
+        if self.panel is not None:
+            self.layout.removeWidget(self.panel)
+            self.panel.deleteLater()
+        self.panel = panel
+        self.layout.addWidget(panel)
+        self.status.text = "Connected. UI and settings loaded."
+        self.runButton.enabled = True
+
+    def poll(self):
+        try:
+            success, value = self.results.get_nowait()
+        except queue.Empty:
+            return
+        done, self.pending = self.pending, None
+        self.cancelButton.enabled = False
+        try:
+            if not success:
+                raise value
+            done(value)
+        except BaseException as error:
+            if getattr(error, "pipeline_cancelled", False):
+                self.status.text = "Processing cancelled."
+                if self.panel is not None:
+                    self.panel.setEnabled(True)
+                    self.panel.status.text = "Processing cancelled. Partial results remain in the scene."
+                return
+            if not isinstance(error, Exception):
+                raise
+            self.status.text = "Operation failed"
+            if self.panel is not None:
+                self.panel.setEnabled(True)
+                self.panel.status.text = str(error)
+            slicer.util.errorDisplay(str(error))
+        finally:
+            self.loadButton.enabled = True
+            self.runButton.enabled = self.panel is not None
+
+    def run_selected(self):
+        if self.panel is not None and self.pending is None:
+            self.panel.run_selected()
+
+    def cancel_request(self):
+        if self.pending is None:
+            return
+        # The worker finishes within its timeout; discard its queue and callback.
+        self.results = queue.Queue()
+        self.pending = None
+        self.loadButton.enabled = True
+        self.runButton.enabled = self.panel is not None
+        self.cancelButton.enabled = False
+        self.status.text = "Request cancelled."
+        if self.panel is not None:
+            self.panel.setEnabled(True)
+            self.panel.status.text = "Request cancelled. No processing started."
+
+    def run_artifact(self, response):
+        execute_artifact(response)
+
+    def cleanup(self):
+        self.timer.stop()
+        self.pending = None
+        self.token.text = ""

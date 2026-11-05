@@ -124,6 +124,7 @@ def create_bone_from_totalsegmentator(
     for task_name in task_names:
         update_progress("Preparing anatomical task %s..." % task_name)
         slicer.app.processEvents()
+        getattr(update_progress, "check_cancelled", lambda: None)()
         task_segmentation = run_total_task(
             slicer,
             volume,

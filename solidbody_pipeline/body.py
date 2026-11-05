@@ -142,8 +142,10 @@ def create_totalsegmentator_outer_body(
         widget.ui.higherOrderResamplingCheckBox.checked = higher_order_resampling
         widget.ui.outputSegmentationSelector.setCurrentNode(temp_segmentation)
         slicer.app.processEvents()
+        getattr(update_progress, "check_cancelled", lambda: None)()
         widget.onApplyButton()
         slicer.app.processEvents()
+        getattr(update_progress, "check_cancelled", lambda: None)()
 
         segmentation = temp_segmentation.GetSegmentation()
         trunk_ids = []

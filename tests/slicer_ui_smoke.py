@@ -35,7 +35,7 @@ try:
     panel.reset()
     assert panel.fields["HU_MIN"].enabled
     import importlib.util
-    module_file = root.parent / "3D_Slicer_Extentions/seg3dmodel/gen3dmodel/Gen3DModel.py"
+    module_file = root / "extension/Gen3DModel/Gen3DModel.py"
     spec = importlib.util.spec_from_file_location("Gen3DModel", module_file)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -56,6 +56,34 @@ try:
     assert widget.pending is None and widget.results is not old_queue
     assert not widget.cancelButton.enabled
     assert widget.panel.enabled
+    # Exercise the actual pipeline popup close path before the first stage.
+    from solidbody_pipeline import pipeline
+    from solidbody_pipeline.progress import PipelineCancelled
+    from unittest.mock import patch
+    import numpy as np
+    volume = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLScalarVolumeNode", "CancellationSmokeCT")
+    closed = []
+    def close_pipeline_popup():
+        for window in slicer.app.topLevelWidgets():
+            if isinstance(window, qt.QProgressDialog) and window.windowTitle == "Segmentation Pipeline Running...":
+                window.close()
+                closed.append(window)
+    qt.QTimer.singleShot(0, close_pipeline_popup)
+    with patch.object(pipeline, "get_pipeline_ct", return_value=volume), patch.object(
+            pipeline, "validate_original_ct", return_value=np.zeros((2, 2, 2))), patch.object(
+            slicer.util, "infoDisplay", side_effect=AssertionError("Completion popup after cancellation")):
+        try:
+            pipeline.run_pipeline()
+            raise AssertionError("Closing the progress popup did not stop the pipeline")
+        except PipelineCancelled:
+            pass
+    assert closed and not closed[0].visible
+    widget.pending = lambda value: (_ for _ in ()).throw(PipelineCancelled("cancelled"))
+    widget.results.put((True, None))
+    widget.poll()
+    assert widget.status.text == "Processing cancelled."
+    assert widget.panel.enabled and widget.runButton.enabled
+    slicer.mrmlScene.RemoveNode(volume)
     parent.resize(440, 850)
     parent.show()
     slicer.app.processEvents()

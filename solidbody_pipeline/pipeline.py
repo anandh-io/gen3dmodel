@@ -58,7 +58,7 @@ from .slicer_support import (
     validate_original_ct,
 )
 from .totalsegmentator import group_total_label, run_total_task
-from .progress import elapsed_text
+from .progress import elapsed_text, PipelineCancellation
 from .partition import partition_voxels
 
 def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_resampling=False):
@@ -134,6 +134,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
     progressDialog.setLabel(progressLabel)
     progressDialog.setFixedSize(650, 270)
     progressDialog.setWindowModality(qt.Qt.ApplicationModal)
+    cancellation = PipelineCancellation()
+    progressDialog.connect("canceled()", cancellation.cancel)
     progressDialog.show()
     slicer.app.processEvents()
 
@@ -141,6 +143,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
     progress_state = {"stage": 1, "title": "Preparing the CT", "detail": "Reading the selected CT volume...", "started": progress_started}
 
     def updateProgress(message=None, stage=None, title=None):
+        cancellation.check()
         if stage is not None and stage != progress_state["stage"]:
             progress_state["stage"] = stage
             progress_state["started"] = time.monotonic()
@@ -162,6 +165,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                completed, completed * 100 // 9)
         )
         slicer.app.processEvents()
+        cancellation.check()
 
     def start_task_progress(task_name):
         task_stages = {
@@ -174,9 +178,22 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         updateProgress("Preparing TotalSegmentator task: %s" % task_name, stage=stage, title=title)
 
     updateProgress.start_task = start_task_progress
+    updateProgress.check_cancelled = cancellation.check
     progressTimer = qt.QTimer(progressDialog)
     progressTimer.setInterval(1000)
-    progressTimer.connect("timeout()", lambda: updateProgress())
+    def refresh_progress():
+        # Qt callbacks record cancellation; never throw across Qt's event loop.
+        if cancellation.cancelled:
+            progressTimer.stop()
+        else:
+            # updateProgress can process a close event. Check outside Qt callbacks.
+            try:
+                updateProgress()
+            except BaseException as error:
+                if not getattr(error, "pipeline_cancelled", False):
+                    raise
+                progressTimer.stop()
+    progressTimer.connect("timeout()", refresh_progress)
     progressTimer.start()
 
     try:
@@ -714,6 +731,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             if internals_complete and not fat_is_present:
                 updateProgress("Internal tissues and Bone are complete. Waiting for your choice to create Air and Fat...", stage=7, title="Internal air cavities")
                 slicer.app.processEvents()
+                cancellation.check()
                 proceed_with_fat = slicer.util.confirmYesNoDisplay(
                     "Internal tissues and Bone are complete.\n\n"
                     "Continue by filling the remaining unassigned space inside the Body as Fat?\n\n"
@@ -757,11 +775,14 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         display_node.SetOpacity2DOutline(0.30)
         slicer.util.selectModule("Segmentations")
         slicer.app.processEvents()
+        cancellation.check()
 
         if not extraction_state["failed"]:
             progressTimer.stop()
             if all_stages_finished:
                 progressDialog.setValue(9)
+            cancellation.check()
+            progressDialog.disconnect("canceled()", cancellation.cancel)
             progressDialog.close()
             slicer.app.processEvents()
             if extraction_state["internal_skipped"]:

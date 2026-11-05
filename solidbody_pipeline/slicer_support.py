@@ -626,5 +626,7 @@ def apply_segment_editor_effect(slicer, update_progress, effect_name, parameters
     for parameter_name, parameter_value in parameters.items():
         effect.setParameter(parameter_name, parameter_value)
     slicer.app.processEvents()
+    getattr(update_progress, "check_cancelled", lambda: None)()
     effect.self().onApply()
     slicer.app.processEvents()
+    getattr(update_progress, "check_cancelled", lambda: None)()
