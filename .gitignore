@@ -4,3 +4,7 @@ __pycache__/
 slicer-smoke.*.log
 slicer-ui-preview.png
 Gen3DModel-extension.zip
+
+.env
+.env.*
+!.env.example
