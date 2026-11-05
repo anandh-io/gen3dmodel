@@ -13,47 +13,203 @@ class Panel(qt.QWidget):
         self.fields = {}
         self.requested = None
         layout = qt.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        self.groups = {}
+
+        def group(title):
+            box = ctk.ctkCollapsibleButton()
+            box.text = title
+            box.collapsed = False
+            layout.addWidget(box)
+            self.groups[title] = box
+            form = qt.QFormLayout(box)
+            form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
+            form.setLabelAlignment(qt.Qt.AlignLeft)
+            return form
+
+        input_form = group("Input CT")
         self.input = slicer.qMRMLNodeComboBox()
         self.input.nodeTypes = ["vtkMRMLScalarVolumeNode"]
         self.input.noneEnabled = True
         self.input.addEnabled = False
         self.input.removeEnabled = False
         self.input.setMRMLScene(slicer.mrmlScene)
-        layout.addWidget(qt.QLabel("Input CT"))
-        layout.addWidget(self.input)
-        basic = qt.QFormLayout()
-        layout.addLayout(basic)
-        advanced = ctk.ctkCollapsibleButton()
-        advanced.text = "Advanced settings"
-        advanced.collapsed = True
-        layout.addWidget(advanced)
-        advanced_form = qt.QFormLayout(advanced)
+        input_form.addRow("CT volume", self.input)
+        self.inputInfo = qt.QLabel("Select the CT to process.")
+        self.inputInfo.wordWrap = True
+        input_form.addRow(self.inputInfo)
+        self.input.connect("currentNodeChanged(vtkMRMLNode*)", self.input_changed)
+
+        operation_form = group("Operation")
+        self.operation = qt.QComboBox()
+        self.operation.addItems(["Segmentation / 3D model", "CT enhancement"])
+        operation_form.addRow("Workflow", self.operation)
+
+        settings_form = group("Settings")
+        self.basicRows = {}
+        advanced_form = group("Advanced settings")
+        self.groups["Advanced settings"].collapsed = True
+        labels = {"target": "Reference CT", "speed": "Processing quality",
+                  "outer_body": "Outer body", "higher_order_resampling": "Higher-order resampling"}
+        choices = {"target": ["Original CT", "Original CT (2.5 alias)", "1 mm interpolated", "0.5 mm interpolated"],
+                   "speed": ["Normal", "Fast", "Fastest"],
+                   "outer_body": ["Manual threshold", "TotalSegmentator"]}
+        self.advancedRows = []
+        section_forms = {}
         for name, field in METADATA["configuration_schema"]["properties"].items():
             value = field["default"]
             if "enum" in field:
                 control = qt.QComboBox()
-                for item in field["enum"]:
-                    control.addItem(str(item))
+                for item in choices.get(name, [str(v) for v in field["enum"]]):
+                    control.addItem(item)
                 control.currentIndex = field["enum"].index(value)
             elif field["type"] == "boolean":
                 control = qt.QCheckBox()
                 control.checked = value
             else:
                 control = qt.QLineEdit(value if field["type"] == "string" else json.dumps(value))
+                if isinstance(field["type"], list) and "null" in field["type"]:
+                    control.setPlaceholderText("null = disabled")
             control.toolTip = field.get("description", "")
+            control.setMinimumWidth(0)
             self.fields[name] = control
-            form = advanced_form if field["x-ui"]["advanced"] else basic
-            form.addRow(field["title"], control)
-        self.interpolate = qt.QPushButton("Create interpolated CT for selected target")
-        self.interpolate.toolTip = "Choose target 1 or 0.5, then interpolate the selected original CT."
-        self.interpolate.connect("clicked()", self.enhance)
-        layout.addWidget(self.interpolate)
-        self.run = qt.QPushButton("Run segmentation")
-        self.run.connect("clicked()", self.submit)
-        layout.addWidget(self.run)
-        self.status = qt.QLabel("Defaults match the standalone pipeline. Advanced values use JSON; null disables optional cuts.")
+            if field["x-ui"]["advanced"]:
+                section = field["x-ui"]["section"]
+                if section not in section_forms:
+                    box = qt.QGroupBox(section.replace("_", " ").title())
+                    form = qt.QFormLayout(box)
+                    form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
+                    advanced_form.addRow(box)
+                    section_forms[section] = form
+                form = section_forms[section]
+            else:
+                form = settings_form
+            label = qt.QLabel(labels.get(name, field["title"]))
+            label.wordWrap = True
+            form.addRow(label, control)
+            if not field["x-ui"]["advanced"]:
+                self.basicRows[name] = (label, control)
+        buttons = qt.QWidget()
+        button_layout = qt.QHBoxLayout(buttons)
+        button_layout.setContentsMargins(0, 0, 0, 0)
+        for title, callback in [("Reset defaults", self.reset), ("Save…", self.save_configuration),
+                                ("Load…", self.load_configuration)]:
+            button = qt.QPushButton(title)
+            button.connect("clicked()", callback)
+            button_layout.addWidget(button)
+        settings_form.addRow(buttons)
+        self.run = getattr(host, "runButton", None)
+        results_form = group("Results")
+        self.status = qt.QLabel("Ready. Select an input CT and review the settings.")
         self.status.wordWrap = True
-        layout.addWidget(self.status)
+        self.status.setTextFormat(qt.Qt.PlainText)
+        results_form.addRow(self.status)
+        self.showResults = qt.QPushButton("Show output")
+        self.showResults.enabled = False
+        self.showResults.connect("clicked()", self.show_output)
+        results_form.addRow(self.showResults)
+        self.output = None
+        self.operation.connect("currentIndexChanged(int)", self.operation_changed)
+        self.fields["outer_body"].connect("currentIndexChanged(int)", self.update_dependencies)
+        self.operation_changed()
+
+    def input_changed(self, *args):
+        node = self.input.currentNode()
+        if node is not None and node.GetImageData() is not None:
+            self.inputInfo.text = "Dimensions: %s  ·  Spacing: %s mm" % (
+                " × ".join(str(v) for v in node.GetImageData().GetDimensions()),
+                " × ".join("%.3g" % v for v in node.GetSpacing()))
+        else:
+            self.inputInfo.text = "Select the CT to process."
+
+    def operation_changed(self, *args):
+        enhancement = self.operation.currentIndex == 1
+        for name, row in self.basicRows.items():
+            for widget in row:
+                widget.visible = not enhancement or name == "target"
+        self.groups["Advanced settings"].visible = not enhancement
+        if self.run is not None:
+            self.run.toolTip = "Create interpolated CT" if enhancement else "Run segmentation"
+
+    def update_dependencies(self, *args):
+        manual = self.fields["outer_body"].currentIndex == 0
+        for name in ("HU_MIN", "POSTERIOR_CUT_DEPTH_MM"):
+            self.fields[name].enabled = manual
+
+    def set_values(self, values):
+        for name, field in METADATA["configuration_schema"]["properties"].items():
+            value = values[name]
+            control = self.fields[name]
+            if "enum" in field:
+                control.currentIndex = field["enum"].index(value)
+            elif field["type"] == "boolean":
+                control.checked = value
+            else:
+                control.text = value if field["type"] == "string" else json.dumps(value)
+        self.update_dependencies()
+
+    def reset(self):
+        self.set_values({k: v["default"] for k, v in METADATA["configuration_schema"]["properties"].items()})
+        self.status.text = "Backend defaults restored."
+
+    def save_configuration(self):
+        try:
+            path = qt.QFileDialog.getSaveFileName(self, "Save settings", "", "JSON (*.json)")
+            if path:
+                with open(path, "w", encoding="utf-8") as stream:
+                    json.dump({"schema_version": METADATA["schema_version"], "configuration": self.values()}, stream, indent=2)
+                self.status.text = "Settings saved."
+        except Exception as error:
+            self.report_error(error)
+
+    def load_configuration(self):
+        try:
+            path = qt.QFileDialog.getOpenFileName(self, "Load settings", "", "JSON (*.json)")
+            if not path:
+                return
+            with open(path, encoding="utf-8") as stream:
+                document = json.load(stream)
+            fields = METADATA["configuration_schema"]["properties"]
+            if document.get("schema_version") != METADATA["schema_version"]:
+                raise ValueError("Settings use a different schema version")
+            values = document["configuration"]
+            if not isinstance(values, dict) or set(values) != set(fields):
+                raise ValueError("Settings fields do not match the current backend")
+            for name, value in values.items():
+                field = fields[name]
+                kinds = field["type"] if isinstance(field["type"], list) else [field["type"]]
+                kind = {bool: "boolean", int: "integer", float: "number", str: "string", list: "array", type(None): "null"}.get(type(value))
+                if kind not in kinds and not (kind == "integer" and "number" in kinds):
+                    raise ValueError("Invalid value for " + field["title"])
+                if "enum" in field and value not in field["enum"]:
+                    raise ValueError("Invalid option for " + field["title"])
+            self.set_values(values)
+            self.status.text = "Settings loaded."
+        except Exception as error:
+            self.report_error(error)
+
+    def run_selected(self):
+        self.showResults.enabled = False
+        self.output = None
+        if self.operation.currentIndex == 1:
+            self.enhance()
+        else:
+            self.submit()
+
+    def report_error(self, error):
+        self.status.text = str(error)
+        self.setEnabled(True)
+        slicer.util.errorDisplay(str(error))
+
+    def show_output(self):
+        if self.output is None or self.output.GetScene() != slicer.mrmlScene:
+            self.report_error(ValueError("The output is no longer in the scene"))
+        elif self.output.IsA("vtkMRMLScalarVolumeNode"):
+            slicer.util.setSliceViewerLayers(background=self.output)
+        else:
+            slicer.util.selectModule("SegmentEditor")
+            slicer.modules.segmenteditor.widgetRepresentation().self().editor.setSegmentationNode(self.output)
 
     def values(self):
         values = {}
@@ -90,7 +246,7 @@ class Panel(qt.QWidget):
             self.setEnabled(False)
             self.status.text = "Requesting processing script…"
         except Exception as error:
-            slicer.util.errorDisplay(str(error))
+            self.report_error(error)
 
     def complete(self, response):
         try:
@@ -100,7 +256,13 @@ class Panel(qt.QWidget):
                 raise ValueError("Selected CT was removed during the request")
             slicer.util.setSliceViewerLayers(background=self.selected)
             self.status.text = "Running processing script…"
+            before = set(node.GetID() for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode"))
             self.host.run_artifact(response)
+            candidates = [node for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode")
+                          if node.GetAttribute("SolidBody.InputVolumeID") == self.selected.GetID()]
+            fresh = [node for node in candidates if node.GetID() not in before]
+            self.output = fresh[0] if len(fresh) == 1 else candidates[0] if len(candidates) == 1 else None
+            self.showResults.enabled = self.output is not None
             self.status.text = "Processing completed. Review the segmentation in Slicer."
         finally:
             self.setEnabled(True)
@@ -115,7 +277,7 @@ class Panel(qt.QWidget):
             self.setEnabled(False)
             self.status.text = "Requesting interpolation script…"
         except Exception as error:
-            slicer.util.errorDisplay(str(error))
+            self.report_error(error)
 
     def complete_enhancement(self, script):
         try:
@@ -123,7 +285,14 @@ class Panel(qt.QWidget):
                 raise ValueError("Selected CT was removed during the request")
             slicer.util.setSliceViewerLayers(background=self.selected)
             exec(compile(script, "<CT enhancement API>", "exec"), {"__name__": "__main__"})
-            self.status.text = "Interpolation completed. Select the interpolated CT before segmentation."
+            target = self.values()["target"]
+            name = "CT_Interpolated_1mm" if target == "1" else "CT_Interpolated_0_5mm"
+            matches = [node for node in slicer.util.getNodesByClass("vtkMRMLScalarVolumeNode") if node.GetName() == name]
+            self.output = matches[0] if len(matches) == 1 else None
+            self.showResults.enabled = self.output is not None
+            if self.output is not None:
+                self.input.setCurrentNode(self.output)
+            self.status.text = "Interpolation completed. Switch to segmentation to continue."
         finally:
             self.setEnabled(True)
 

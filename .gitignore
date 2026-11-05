@@ -3,3 +3,4 @@ __pycache__/
 .venv/
 discovery-before-cleanup.zip
 slicer-smoke.*.log
+slicer-ui-preview.png

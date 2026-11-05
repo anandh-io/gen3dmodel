@@ -4,7 +4,7 @@ Implemented source contract. No deployment was performed. Historical discovery d
 
 ## Authentication and environment
 
-Set the managed server environment variable `SOLIDBODY_API_TOKEN`. There is no embedded credential or fallback. All processing, metadata and UI route paths require:
+Set the managed server environment variable `SOLIDBODY_API_TOKEN`. There is no embedded credential or fallback. Processing and metadata routes require the header below. `GET /ui` is public and works without a token or configured server secret:
 
 ```http
 Authorization: Bearer <TOKEN>
@@ -152,4 +152,4 @@ python -B -m unittest discover -s tests -p test_post_api.py -v
 
 ## Server-owned UI
 
-`GET /ui` returns authenticated `text/plain` Python source with `Cache-Control: no-store`. It defines `create_panel(host)` and embeds current metadata/defaults from the same registry used by POST generation. The extension executes this code from its configured HTTPS origin, then submits explicit settings to `POST /pipeline` and executes its artifact after checking byte length and SHA-256. This intentionally replaces the old installed-source snapshot execution model. The digest checks integrity, not publisher identity. The extension checks returned effective settings equal the submitted values before execution. No CT content or node identifiers are sent to the API.
+`GET /ui` returns public `text/plain` Python source with `Cache-Control: no-store`. It defines `create_panel(host)` and embeds current metadata/defaults from the same registry used by POST generation. The extension executes this code from its configured HTTPS origin, then submits explicit settings to `POST /pipeline` and executes its artifact after checking byte length and SHA-256. This intentionally replaces the old installed-source snapshot execution model. The digest checks integrity, not publisher identity. The extension checks returned effective settings equal the submitted values before execution. No CT content or node identifiers are sent to the API.

@@ -25,11 +25,9 @@ class UiTests(unittest.TestCase):
             self.assertEqual(defaults[field], constants[constant])
 
     @unittest.skipIf(app is None, "FastAPI is required")
-    def test_ui_is_authenticated_and_embeds_current_metadata(self):
+    def test_public_ui_embeds_current_metadata(self):
         with patch.dict(os.environ, {"SOLIDBODY_API_TOKEN": "unit-test-token"}):
-            status, _, _ = asyncio.run(http("GET", "/ui", token=None))
-            self.assertEqual(status, 401)
-            status, headers, code = asyncio.run(http("GET", "/ui"))
+            status, headers, code = asyncio.run(http("GET", "/ui", token=None))
         self.assertEqual(status, 200)
         self.assertEqual(headers[b"cache-control"], b"no-store")
         tree = ast.parse(code)

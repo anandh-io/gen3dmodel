@@ -270,9 +270,9 @@ def get_ct_enhancement_code(
     return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")
 
 
-@app.get("/ui", response_class=PlainTextResponse, dependencies=[Depends(require_auth)])
+@app.get("/ui", response_class=PlainTextResponse)
 def get_ui_code():
-    """Slicer UI code and current defaults, delivered together from one source."""
+    """Public Slicer UI and defaults; processing routes require authentication."""
     source = Path(__file__).with_name("ui.py").read_text(encoding="utf-8")
     header = "import json\nMETADATA = json.loads(" + repr(json.dumps(metadata())) + ")\n"
     return PlainTextResponse(header + source, headers={"Cache-Control": "no-store"})
