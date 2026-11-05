@@ -317,7 +317,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             segmentation.CreateClosedSurfaceRepresentation()
 
         if not resume_body:
-            slicer.util.selectModule("SegmentEditor")
             editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
             editor.setSegmentationNode(segmentation)
             editor.setSourceVolumeNode(volume)
@@ -406,7 +405,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
 
 
         try:
-            slicer.util.selectModule("SegmentEditor")
             editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
             editor.setSegmentationNode(segmentation)
             editor.setSourceVolumeNode(volume)
@@ -551,7 +549,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     del total_segmentation
                     gc.collect()
 
-                slicer.util.selectModule("SegmentEditor")
                 editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
                 editor.setSegmentationNode(segmentation)
                 editor.setSourceVolumeNode(volume)
@@ -659,7 +656,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 segmentation.GetDisplayNode().SetSegmentVisibility(fat_id, True)
                 enforce_voxel_ownership(fill_gaps=True)
                 segmentation.CreateClosedSurfaceRepresentation()
-                slicer.util.selectModule("SegmentEditor")
                 editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
                 editor.setSegmentationNode(segmentation)
                 editor.setSourceVolumeNode(volume)
@@ -773,7 +769,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         display_node.SetOpacity3D(0.30)
         display_node.SetOpacity2DFill(0.30)
         display_node.SetOpacity2DOutline(0.30)
-        slicer.util.selectModule("Segmentations")
         slicer.app.processEvents()
         cancellation.check()
 

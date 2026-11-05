@@ -47,6 +47,16 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(elapsed_text(65.9), "1m 05s")
         self.assertEqual(elapsed_text(3661), "1h 01m 01s")
 
+    def test_processing_does_not_navigate_between_modules(self):
+        from pathlib import Path
+        folder = Path(__file__).resolve().parents[1] / "solidbody_pipeline"
+        for path in folder.glob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            navigation = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                          and isinstance(n.func, ast.Attribute)
+                          and n.func.attr in ("selectModule", "setCurrentModule")]
+            self.assertEqual(navigation, [], path.name)
+
     def test_api_bundle_contains_progress_before_consumers(self):
         from api import artifacts
         namespace = vars(artifacts)

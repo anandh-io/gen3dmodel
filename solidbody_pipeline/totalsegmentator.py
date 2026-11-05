@@ -578,7 +578,6 @@ def run_total_task(
         "SolidBody.TotalSegmentatorOutputDirectory", task_output_dir
     )
     try:
-        slicer.util.selectModule("TotalSegmentator")
         slicer.app.processEvents()
         widget = slicer.modules.totalsegmentator.widgetRepresentation().self()
         if widget.logic is None:

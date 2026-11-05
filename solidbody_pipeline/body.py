@@ -113,7 +113,6 @@ def create_totalsegmentator_outer_body(
     )
     update_progress("Creating the outer body with TotalSegmentator...")
     try:
-        slicer.util.selectModule("TotalSegmentator")
         widget = slicer.modules.totalsegmentator.widgetRepresentation().self()
     except Exception as exc:
         raise RuntimeError(
