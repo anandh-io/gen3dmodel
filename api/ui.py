@@ -36,6 +36,9 @@ class Panel(qt.QWidget):
         self.input.removeEnabled = False
         self.input.setMRMLScene(slicer.mrmlScene)
         input_form.addRow("CT volume", self.input)
+        if hasattr(host, "token"):
+            host.token.setPlaceholderText("Required only for Run")
+            input_form.addRow("API auth key", host.token)
         self.inputInfo = qt.QLabel("Select the CT to process.")
         self.inputInfo.wordWrap = True
         input_form.addRow(self.inputInfo)

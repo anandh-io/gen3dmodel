@@ -66,3 +66,27 @@ class UiTests(unittest.TestCase):
                     "byte_length": len(script.encode()), "sha256": "0" * 64}
         with self.assertRaises(ValueError):
             namespace["execute_artifact"]({"artifact": artifact})
+
+
+    def test_rejected_key_prompts_again_and_reenables_run(self):
+        import queue
+        path = ROOT / "extension/Gen3DModel/Gen3DModel.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        error = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "AuthenticationError")
+        widget = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Gen3DModelWidget")
+        poll = next(n for n in widget.body if isinstance(n, ast.FunctionDef) and n.name == "poll")
+        prompts = []
+        namespace = {"queue": queue, "qt": SimpleNamespace(QLineEdit=SimpleNamespace(Password=2),
+            QInputDialog=SimpleNamespace(getText=lambda *args: prompts.append(args) or "replacement-key"))}
+        exec(compile(ast.Module(body=[error, poll], type_ignores=[]), "<auth retry>", "exec"), namespace)
+        panel = SimpleNamespace(setEnabled=lambda value: None, status=SimpleNamespace(text=""))
+        state = SimpleNamespace(results=queue.Queue(), pending=lambda value: self.fail("Rejected artifact executed"),
+            cancelButton=SimpleNamespace(enabled=True), loadButton=SimpleNamespace(enabled=False),
+            runButton=SimpleNamespace(enabled=False), token=SimpleNamespace(text="rejected-key"),
+            panel=panel, parent=None, status=SimpleNamespace(text=""))
+        state.results.put((False, namespace["AuthenticationError"]("Rejected")))
+        namespace["poll"](state)
+        self.assertEqual(len(prompts), 1)
+        self.assertEqual(state.token.text, "replacement-key")
+        self.assertTrue(state.runButton.enabled)
+        self.assertIsNone(state.pending)

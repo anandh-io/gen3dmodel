@@ -13,6 +13,10 @@ from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadab
 BASE_URL = "https://scripts-iitmed.vercel.app"
 
 
+class AuthenticationError(RuntimeError):
+    """The backend rejected the current processing key."""
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -35,6 +39,8 @@ def fetch(path, token, payload=None):
                 raise ValueError("Unexpected API response type")
             return json.loads(raw) if payload is not None else raw.decode("utf-8")
     except HTTPError as error:
+        if error.code == 401:
+            raise AuthenticationError("Auth key rejected. Enter a valid API key.") from None
         raise RuntimeError("API request failed (HTTP %s). Check the deployment and auth key." % error.code) from None
 
 
@@ -151,6 +157,17 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 return
             if not isinstance(error, Exception):
                 raise
+            if isinstance(error, AuthenticationError):
+                self.token.text = ""
+                if self.panel is not None:
+                    self.panel.setEnabled(True)
+                token = qt.QInputDialog.getText(self.parent, "Authentication required",
+                    "Auth key was rejected. Enter your API auth key:", qt.QLineEdit.Password).strip()
+                self.token.text = token
+                self.status.text = "Auth key updated. Click Run to retry." if token else "Enter your API auth key before running."
+                if self.panel is not None:
+                    self.panel.status.text = self.status.text
+                return
             self.status.text = "Operation failed"
             if self.panel is not None:
                 self.panel.setEnabled(True)
