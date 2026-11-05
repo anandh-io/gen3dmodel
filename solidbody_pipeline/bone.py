@@ -30,6 +30,7 @@ def create_bone_from_totalsegmentator(
     exact_bone_names = {
         "skull", "mandible", "teeth_upper", "teeth_lower",
         "sternum", "sacrum", "hyoid",
+        "costal_cartilages", "costalcartilages", "costal cartilages",
     }
     bone_name_prefixes = (
         "vertebrae_", "vertebra_", "rib_", "clavicula_", "clavicle_",

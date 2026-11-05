@@ -1,5 +1,6 @@
 """Server-owned Slicer panel. METADATA is supplied by GET /ui."""
 import json
+from types import SimpleNamespace
 import qt
 import ctk
 import slicer
@@ -42,9 +43,17 @@ class Panel(qt.QWidget):
         self.authKey.setEchoMode(qt.QLineEdit.Password)
         self.authKey.setPlaceholderText("Enter API auth key before Run")
         self.authKey.setMinimumHeight(24)
-        if hasattr(host, "token"):
-            self.authKey.text = host.token.text
-            self.authKey.connect("textChanged(QString)", host.token.setText)
+        # Older installed loaders may hold a deleted QLineEdit from a prior UI.
+        # Replace it with plain session data; never retain a credential widget.
+        key = getattr(host, "_api_token", "")
+        try:
+            if hasattr(host, "token"):
+                key = host.token.text
+        except (RuntimeError, ValueError, AttributeError):
+            pass
+        host.token = SimpleNamespace(text=key)
+        self.authKey.text = key
+        self.authKey.connect("textChanged(QString)", self.remember_key)
         input_form.addRow("API auth key", self.authKey)
         self.authKey.show()
         self.inputInfo = qt.QLabel("Select the CT to process.")
@@ -246,6 +255,10 @@ class Panel(qt.QWidget):
         elif node.GetName() in ("CT_Interpolated_1mm", "CT_Interpolated_0_5mm") or node.GetAttribute("CTInterpolation.Pipeline"):
             raise ValueError("Select an original CT for the original target")
         return node
+
+    def remember_key(self, key):
+        self.host.token.text = key
+        self.host._api_token = key
 
     def require_auth(self):
         key = self.authKey.text.strip()

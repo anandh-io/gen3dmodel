@@ -13,6 +13,15 @@ from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadab
 BASE_URL = "https://scripts-iitmed.vercel.app"
 
 
+class SessionToken:
+    """Plain session data, compatible with earlier server UI setText bindings."""
+    def __init__(self, text=""):
+        self.text = text
+
+    def setText(self, text):
+        self.text = text
+
+
 class AuthenticationError(RuntimeError):
     """The backend rejected the current processing key."""
 
@@ -71,9 +80,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.panel = None
         self.pending = None
         self.results = queue.Queue()
-        self.token = qt.QLineEdit()
-        self.token.setEchoMode(qt.QLineEdit.Password)
-        self.token.setPlaceholderText("API auth key")
+        self.token = SessionToken()
+        self._api_token = ""
         self.loadButton = qt.QPushButton("Reload")
         self.runButton = qt.QPushButton("Run")
         self.runButton.enabled = False
@@ -120,6 +128,12 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
 
     def load_ui(self):
         try:
+            key = getattr(self, "_api_token", "")
+            try:
+                key = self.token.text
+            except (RuntimeError, ValueError, AttributeError):
+                pass
+            self.token = SessionToken(key)
             self.request("/ui", None, self.install_ui)
             self.status.text = "Loading UI and backend defaults…"
         except Exception as error:
@@ -205,3 +219,4 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.timer.stop()
         self.pending = None
         self.token.text = ""
+        self._api_token = ""

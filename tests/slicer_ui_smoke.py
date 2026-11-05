@@ -61,6 +61,15 @@ try:
     slicer.app.processEvents()
     assert widget.panel.authKey.visible
     assert widget.panel.authKey.text == "smoke-test-key"
+    # Upgrade compatibility: an older loader can retain a dead Qt token widget.
+    obsolete = qt.QLineEdit()
+    obsolete.deleteLater()
+    qt.QCoreApplication.sendPostedEvents(None, qt.QEvent.DeferredDelete)
+    widget.token = obsolete
+    widget.install_ui(code)
+    slicer.app.processEvents()
+    widget.panel.authKey.text = "replacement-after-deletion"
+    assert widget.token.text == "replacement-after-deletion"
     widget.panel.authKey.text = ""
     try:
         widget.panel.require_auth()

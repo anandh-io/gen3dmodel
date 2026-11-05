@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 
 class SpecialistTaskOrderTests(unittest.TestCase):
-    def exercise(self, missing=None, empty_optional=False, distinct_eye_voxels=False):
+    def exercise(self, missing=None, empty_optional=False, distinct_eye_voxels=False, costal_cartilage=False):
         try:
             import numpy as np
             import vtk
@@ -45,6 +45,10 @@ class SpecialistTaskOrderTests(unittest.TestCase):
 
         eye_labels = ("eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right")
         def read_mask(node, label, volume):
+            if costal_cartilage:
+                mask = np.zeros(shape, dtype=np.uint8)
+                mask.flat[-1 if label == "costal_cartilages" else 0] = 1
+                return mask
             if distinct_eye_voxels and label in eye_labels:
                 mask = np.zeros(shape, dtype=np.uint8)
                 mask.flat[eye_labels.index(label)] = 1
@@ -66,11 +70,17 @@ class SpecialistTaskOrderTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             try:
                 result = bone.create_bone_from_totalsegmentator(
-                    slicer, SimpleNamespace(), np.zeros(shape, dtype=np.int32), segment_node([]),
+                    slicer, SimpleNamespace(), np.zeros(shape, dtype=np.int32), segment_node(["costal_cartilages"] if costal_cartilage else []),
                     lambda *args: None, None, add_segment, higher_order_resampling=True)
             finally:
                 self.assertEqual(calls, ["craniofacial_structures", "headneck_bones_vessels", "head_glands_cavities"])
         return result, outputs
+
+    def test_existing_total_costal_cartilage_is_merged_into_bone(self):
+        result, outputs = self.exercise(costal_cartilage=True)
+        self.assertEqual(result, "Bone")
+        self.assertTrue(outputs["Bone"].flat[-1])
+        self.assertEqual(int(outputs["Bone"].sum()), 2)
 
     def test_all_specialists_run_before_combined_validation(self):
         result, outputs = self.exercise()
