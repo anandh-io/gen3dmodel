@@ -1,10 +1,10 @@
 # Gen3DModel backend API
 
-Implemented source contract. No deployment was performed. The historical documents under `docs/slicer-extension-discovery/` describe an earlier snapshot and a broader proposal; this document describes the implemented API.
+Implemented source contract. No deployment was performed. Historical discovery documents are preserved locally in `discovery-before-cleanup.zip`; this document describes the implemented API.
 
 ## Authentication and environment
 
-Set the managed server environment variable `SOLIDBODY_API_TOKEN`. There is no embedded credential or fallback. All three route paths below require:
+Set the managed server environment variable `SOLIDBODY_API_TOKEN`. There is no embedded credential or fallback. All processing, metadata and UI route paths require:
 
 ```http
 Authorization: Bearer <TOKEN>
@@ -128,7 +128,7 @@ Requires the same Bearer authentication. `pipeline_id` defaults to `solidbody`; 
 - `configuration_schema`: JSON Schema 2020-12 with all 22 typed defaults, enums, verified bounds, priority ordering/uniqueness and descriptions.
 - `sections` and `x-ui` annotations for grouping/order/advanced status.
 - Declarative `enabledWhen` dependency for manual-body controls when `outer_body == 0`. Inactive manual values remain in effective configuration but affect only the manual branch; they are not silently discarded.
-- `artifact_trust` explicitly declaring unsigned artifacts and blocked production execution pending independent signature verification.
+- `artifact_trust` declaring unsigned artifacts and execution based on the configured trusted HTTPS origin.
 
 An actual metadata fixture is available in [configuration-metadata.json](docs/gen3dmodel-api/configuration-metadata.json). Defaults are annotations; clients must populate them explicitly. The server remains authoritative, including strict JSON integer types and contextual/runtime validation. A generic renderer can use these fields without permanent parameter-specific controls.
 
@@ -136,15 +136,20 @@ An actual metadata fixture is available in [configuration-metadata.json](docs/ge
 
 Request files: [default](docs/gen3dmodel-api/request-default.json), [partial](docs/gen3dmodel-api/request-partial.json), [full](docs/gen3dmodel-api/request-full.json). Full uses verified backend defaults. Partial demonstrates overrides including a minimum Air island size of 200 voxels; it does not change the backend default of 1000.
 
-Artifacts are **unsigned**. SHA-256 detects a mismatch but does not authenticate the publisher. Production execution in the Slicer extension remains blocked until an independent trusted signature-verification mechanism is implemented. Do not blindly execute an HTTP response. Authentication, HTTPS, content validation and signatures address different trust boundaries. No extension changes, CT upload, signing service, deployment or credential provisioning were performed here.
+Artifacts are **unsigned**. SHA-256 detects a mismatch but does not authenticate the publisher. The simplified extension executes code from its configured trusted HTTPS origin after authentication and artifact validation. The server operator controls executable UI and processing code. No CT upload, signing service, deployment or credential provisioning was performed.
 
 ## Tests
 
 Backend transport tests call the real ASGI app without external network services. Registry tests cover source-derived defaults, strict types, nullable values, priority rules, false/zero/empty handling, malformed requests, isolation and every override reaching actual config import declarations. Existing array/mock/AST tests cover runtime helpers. These tests do not execute complete inference or qualify clinical/anatomical accuracy.
 
-Verification on 4 November 2026: backend Python ran all 17 tests in `test_post_api.py` successfully. Slicer's Python discovered 62 tests: 54 passed and 8 HTTP tests were skipped because FastAPI is not installed there; those 8 passed in backend Python. Thus all 62 distinct tests passed across the two runtimes. Python 3.15 emits a third-party Starlette deprecation warning; no test failure resulted.
+Verification on 5 November 2026: 65 tests passed across backend Python and Slicer Python (each skips tests requiring the other runtime). The real Slicer UI smoke test printed its success marker after constructing the loader and panel and checking defaults, but the hidden Slicer process exited abnormally during shutdown. Complete CT inference has not been rerun. Python 3.15 emits a third-party Starlette deprecation warning.
 
 ```powershell
 python -B -m unittest discover -s tests -p test_post_api.py -v
 & 'C:\Users\Admin\AppData\Local\slicer.org\3D Slicer 5.12.4\bin\PythonSlicer.exe' -B -m unittest discover -s tests -q
 ```
+
+
+## Server-owned UI
+
+`GET /ui` returns authenticated `text/plain` Python source with `Cache-Control: no-store`. It defines `create_panel(host)` and embeds current metadata/defaults from the same registry used by POST generation. The extension executes this code from its configured HTTPS origin, then submits explicit settings to `POST /pipeline` and executes its artifact after checking byte length and SHA-256. This intentionally replaces the old installed-source snapshot execution model. The digest checks integrity, not publisher identity. The extension checks returned effective settings equal the submitted values before execution. No CT content or node identifiers are sent to the API.

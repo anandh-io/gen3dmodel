@@ -396,6 +396,6 @@
   },
   "artifact_trust": {
     "signed": false,
-    "production_execution": "blocked_until_independent_signature_verification"
+    "production_execution": "trusted_https_origin"
   }
 }
