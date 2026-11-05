@@ -12,7 +12,7 @@ class VoxelAuditScriptTests(unittest.TestCase):
         except ImportError:
             self.skipTest("Run with PythonSlicer for NumPy")
         self.np = np
-        path = Path(__file__).resolve().parents[1] / "Check_Unused_Voxels.py"
+        path = Path(__file__).resolve().parents[1] / "tools/Check_Unused_Voxels.py"
         spec = importlib.util.spec_from_file_location("voxel_check", path)
         self.script = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.script)

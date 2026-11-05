@@ -4,7 +4,7 @@ import os
 import sys
 
 
-script_directory = os.path.dirname(os.path.abspath(__file__))
+script_directory = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if script_directory not in sys.path:
     sys.path.insert(0, script_directory)
 

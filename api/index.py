@@ -1,3 +1,4 @@
+"""HTTP entry point. Processing scripts and downloads are built by adjacent modules."""
 import json
 import os
 from pathlib import Path
@@ -10,39 +11,11 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, HTTPBasic, HTTPBasicCredentials
 
 from api.configuration import ConfigurationInvalid, SCHEMA_VERSION, metadata, request_schema, resolve_configuration
-from api.artifacts import artifact, build_configured_script
+from api.artifacts import (PIPELINE_MODULES, artifact, build_configured_script,
+                           build_pipeline_script, build_ct_enhancement_script)
 
 app = FastAPI(title="SolidBody API", version="1.0.0")
 bearer_scheme = HTTPBearer(auto_error=False)
-PIPELINE_MODULES = (
-    "config",
-    "slicer_support",
-    "progress",
-    "air_fat",
-    "partition",
-    "totalsegmentator",
-    "body",
-    "bone",
-    "pipeline",
-)
-CT_ENHANCEMENT_TARGETS = {
-    "original": {
-        "modules": ("slicer_support",),
-        "entry": None,
-    },
-    "2.5": {
-        "modules": ("slicer_support",),
-        "entry": None,
-    },
-    "0.5": {
-        "modules": ("slicer_support", "ct_resampling_0_5mm"),
-        "entry": "CT_Interpolated_0_5mm.py",
-    },
-    "1": {
-        "modules": ("slicer_support", "ct_resampling"),
-        "entry": "CT_Interpolated_1mm.py",
-    },
-}
 
 
 def _authenticate(credentials):
@@ -115,117 +88,6 @@ async def get_configuration_schema(pipeline_id: str = "solidbody"):
     if pipeline_id != "solidbody":
         return _error("PIPELINE_UNKNOWN", "Unknown pipeline identifier.", [{"path": "/pipeline_id", "message": "Expected solidbody."}], status_code=404)
     return metadata()
-
-
-def build_pipeline_script(outer_body: int, target: str = "original", speed: str = "normal", higher_order_resampling: bool = False) -> str:
-    """Bundle the modular pipeline into one script that runs inside Slicer."""
-    if target not in ("original", "2.5", "1", "0.5"):
-        raise ValueError("target must be 'original', '2.5', '1', or '0.5'.")
-    if speed not in ("normal", "fast", "fastest"):
-        raise ValueError("speed must be 'normal', 'fast', or 'fastest'.")
-    if not isinstance(higher_order_resampling, bool):
-        raise ValueError("higher_order_resampling must be a boolean.")
-    project_dir = Path(__file__).resolve().parent.parent
-    package_dir = project_dir / "solidbody_pipeline"
-    module_sources = {
-        module_name: (package_dir / (module_name + ".py")).read_text(encoding="utf-8")
-        for module_name in PIPELINE_MODULES
-    }
-
-    return (
-        "import sys\n"
-        "import types\n\n"
-        "_solidbody_package_name = 'solidbody_pipeline'\n"
-        "_solidbody_package = sys.modules.get(_solidbody_package_name)\n"
-        "if _solidbody_package is None:\n"
-        "    _solidbody_package = types.ModuleType(_solidbody_package_name)\n"
-        "    _solidbody_package.__path__ = []\n"
-        "    sys.modules[_solidbody_package_name] = _solidbody_package\n\n"
-        "_solidbody_module_sources = "
-        + json.dumps(module_sources, ensure_ascii=True)
-        + "\n"
-        "_solidbody_module_order = "
-        + json.dumps(PIPELINE_MODULES)
-        + "\n"
-        "for _solidbody_module_name in _solidbody_module_order:\n"
-        "    _solidbody_full_name = _solidbody_package_name + '.' + _solidbody_module_name\n"
-        "    _solidbody_module = types.ModuleType(_solidbody_full_name)\n"
-        "    _solidbody_module.__package__ = _solidbody_package_name\n"
-        "    sys.modules[_solidbody_full_name] = _solidbody_module\n"
-        "    setattr(_solidbody_package, _solidbody_module_name, _solidbody_module)\n"
-        "    exec(compile(_solidbody_module_sources[_solidbody_module_name], "
-        "'<' + _solidbody_full_name + '>', 'exec'), _solidbody_module.__dict__)\n\n"
-        "sys.modules['solidbody_pipeline.pipeline'].run_pipeline(outer_body="
-        + str(outer_body)
-        + ", target="
-        + repr(target)
-        + ", speed="
-        + repr(speed)
-        + ", higher_order_resampling="
-        + repr(higher_order_resampling)
-        + ")\n"
-    )
-
-
-def build_ct_enhancement_script(target: str = "original") -> str:
-    """Bundle the requested isotropic CT interpolation workflow for Slicer."""
-    if target not in CT_ENHANCEMENT_TARGETS:
-        raise ValueError("target must be 'original', '2.5', '1', or '0.5'.")
-
-    target_config = CT_ENHANCEMENT_TARGETS[target]
-    target_modules = target_config["modules"]
-    project_dir = Path(__file__).resolve().parent.parent
-    package_dir = project_dir / "solidbody_pipeline"
-    module_sources = {
-        module_name: (package_dir / (module_name + ".py")).read_text(encoding="utf-8")
-        for module_name in target_modules
-    }
-    entry_name = target_config["entry"]
-    if entry_name is None:
-        entry_name = "Original_CT.py"
-        entry_source = (
-            "import slicer\n"
-            "from solidbody_pipeline.slicer_support import get_pipeline_ct, validate_original_ct\n"
-            "_original_ct = get_pipeline_ct(slicer, 'original')\n"
-            "validate_original_ct(slicer, _original_ct)\n"
-            "print('Original CT retained. No interpolation was requested or performed.')\n"
-        )
-    else:
-        entry_source = (project_dir / entry_name).read_text(encoding="utf-8")
-
-    return (
-        "import sys\n"
-        "import types\n\n"
-        "_solidbody_package_name = 'solidbody_pipeline'\n"
-        "_solidbody_package = sys.modules.get(_solidbody_package_name)\n"
-        "if _solidbody_package is None:\n"
-        "    _solidbody_package = types.ModuleType(_solidbody_package_name)\n"
-        "    _solidbody_package.__path__ = []\n"
-        "    sys.modules[_solidbody_package_name] = _solidbody_package\n\n"
-        "_ct_enhancement_module_sources = "
-        + json.dumps(module_sources, ensure_ascii=True)
-        + "\n"
-        "_ct_enhancement_module_order = "
-        + json.dumps(target_modules)
-        + "\n"
-        "for _ct_module_name in _ct_enhancement_module_order:\n"
-        "    _ct_full_name = _solidbody_package_name + '.' + _ct_module_name\n"
-        "    _ct_module = types.ModuleType(_ct_full_name)\n"
-        "    _ct_module.__package__ = _solidbody_package_name\n"
-        "    sys.modules[_ct_full_name] = _ct_module\n"
-        "    setattr(_solidbody_package, _ct_module_name, _ct_module)\n"
-        "    exec(compile(_ct_enhancement_module_sources[_ct_module_name], "
-        "'<' + _ct_full_name + '>', 'exec'), _ct_module.__dict__)\n\n"
-        "_ct_entry_source = "
-        + json.dumps(entry_source, ensure_ascii=True)
-        + "\n"
-        "exec(compile(_ct_entry_source, "
-        + repr("<" + entry_name + ">")
-        + ", 'exec'), "
-        + "{'__name__': '__main__', '__file__': "
-        + repr(entry_name)
-        + "})\n"
-    )
 
 
 @app.get("/pipeline", response_class=PlainTextResponse)

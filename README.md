@@ -1,31 +1,81 @@
-# SolidBody Scripts
+# SolidBody / Gen3DModel
 
-This project contains the API, processing pipeline, server-owned UI and distributable Slicer extension. The separate `3D_Slicer_Extentions` project is not needed for deployment.
+One project serves the Slicer UI, generates processing scripts and builds the extension ZIP. The separate extension repository is not required.
+
+## Project layout
 
 ```text
-api/                  Routes, validation, bundling, UI and ZIP packaging
-extension/            Complete downloadable extension and installation guide
-solidbody_pipeline/   Processing stages and authoritative defaults
-tests/                API, geometry, installer and cancellation checks
-docs/gen3dmodel-api/   Current API examples
+api/
+  index.py             HTTP routes and authentication
+  configuration.py     Validation and schema derived from pipeline defaults
+  artifacts.py         One shared Python script bundler
+  hosting.py           Extension files and on-demand ZIP generation
+  ui.py                Slicer panel fetched by Reload
+extension/
+  Gen3DModel/           Small Slicer module and icon
+  install.py           Optional installer
+  README.md            End-user setup instructions
+  CMakeLists.txt       Optional Slicer extension build
+tools/                 Standalone Slicer entry scripts and voxel audit
+solidbody_pipeline/    Image processing code, grouped by processing stage
+tests/                 Backend and Slicer regression checks
+docs/
+  API.md               Endpoint reference
+  examples/            Default and partial POST requests
 ```
 
-## Download and install
+## Where to change things
 
-Deploy this project, then open `https://scripts-iitmed.vercel.app/extension/download` in Chrome. The browser prompts for username **gen3dmodel** and password **your API key**. Extract the downloaded ZIP and follow its README to add the `Gen3DModel` folder to Slicer's Additional module paths, or run its included `install.py` in Slicer. Restart Slicer. This source ZIP must be extracted; it is not a prebuilt Extension Manager package.
+| Change | File |
+| --- | --- |
+| Processing thresholds/defaults | `solidbody_pipeline/config.py` |
+| Default target, speed and body mode | `run_pipeline` arguments in `solidbody_pipeline/pipeline.py` |
+| Run stages or cancellation | `solidbody_pipeline/pipeline.py` |
+| Body / skin / bone / air | Matching files in `solidbody_pipeline/` |
+| TotalSegmentator process and caching | `solidbody_pipeline/totalsegmentator.py` |
+| UI labels and controls | `api/ui.py` |
+| HTTP endpoints or auth | `api/index.py` |
+| Downloaded ZIP contents | `api/hosting.py` |
+| Local Slicer loader | `extension/Gen3DModel/Gen3DModel.py` |
 
-Detailed end-user instructions are in [extension/README.md](extension/README.md).
+Defaults are read from the processing source. There are no generated defaults or metadata copies to keep synchronized. Tests check standalone/API/UI defaults agree. If changing the four public defaults, update the explicit standalone settings in `tools/SolidBody.py` too.
 
-## Server configuration
+## Request flow
 
-- `SOLIDBODY_API_TOKEN`: required processing bearer key; also the ZIP download password.
-- `GEN3DMODEL_DOWNLOAD_USERNAME`: optional browser download username (default `gen3dmodel`).
-- `GEN3DMODEL_PUBLIC_URL`: public HTTPS deployment URL (default `https://scripts-iitmed.vercel.app`). Downloaded module, installer and documentation use this URL automatically.
+1. Browser downloads `/extension/download` after a username/password prompt. The ZIP is rebuilt in memory on every request.
+2. The installed Slicer module loads `/ui` without a key.
+3. Run submits settings to `/pipeline` with the session API key.
+4. The backend validates settings and returns a Python artifact assembled from `solidbody_pipeline`.
+5. Slicer verifies the artifact digest and runs it against the selected CT. CT data stays local.
 
-Run locally with `python -m uvicorn api.index:app`. Public `/ui`, `/module.py`, `/install.py` and `/icon.png` endpoints support the existing bootstrap flow. `/extension/download` requires HTTP Basic authentication so browsers display their built-in credential prompt. Processing still requires Bearer authentication. No secrets are included in the ZIP.
+## Run the API
 
-The ZIP is generated in memory from an explicit list of six extension files; caches, repository history, patient data and server code are excluded. A browser may remember Basic credentials for the session, so it may not prompt on every download.
+From this directory:
 
-## Validation
+```powershell
+python -m pip install -r requirements.txt
+$env:SOLIDBODY_API_TOKEN = "your-key"
+python -m uvicorn api.index:app
+```
 
-Run `python -m unittest discover -s tests -v` with backend Python and repeat using Slicer's PythonSlicer for the numerical tests. `tests/slicer_ui_smoke.py` verifies real widgets and popup cancellation. Full CT inference requires the processing dependencies and models described in the extension README.
+For Vercel, deploy this directory using `vercel.json` and set environment variables in the deployment settings:
+
+| Variable | Purpose / default |
+| --- | --- |
+| `SOLIDBODY_API_TOKEN` | Required processing key and ZIP password |
+| `GEN3DMODEL_DOWNLOAD_USERNAME` | ZIP username; `gen3dmodel` |
+| `GEN3DMODEL_PUBLIC_URL` | Public HTTPS base URL; `https://scripts-iitmed.vercel.app` |
+
+See [API reference](docs/API.md) and [extension installation](extension/README.md). Changing code requires redeployment before hosted downloads reflect it. Changing the deployment URL requires downloading the module again.
+
+## Standalone scripts
+
+Run the files under `tools/` inside Slicer. `SolidBody.py` starts segmentation, `CT_Interpolated_1mm.py` and `CT_Interpolated_0_5mm.py` create interpolated CTs, and `Check_Unused_Voxels.py` audits voxel ownership. Keep the whole project together so the entry scripts can import `solidbody_pipeline`.
+
+## Verify changes
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Repeat with Slicer's PythonSlicer for NumPy/SciPy/VTK tests. Backend Python covers HTTP tests; Slicer Python covers numerical helpers. Each skips dependencies provided by the other. `tests/slicer_ui_smoke.py` runs inside Slicer for widget and popup-close checks. These tests do not run full model inference.

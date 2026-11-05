@@ -1,7 +1,6 @@
 __pycache__/
 *.py[cod]
 .venv/
-discovery-before-cleanup.zip
 slicer-smoke.*.log
 slicer-ui-preview.png
 Gen3DModel-extension.zip

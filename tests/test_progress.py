@@ -48,13 +48,8 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(elapsed_text(3661), "1h 01m 01s")
 
     def test_api_bundle_contains_progress_before_consumers(self):
-        api_path = Path(__file__).resolve().parents[1] / "api" / "index.py"
-        tree = ast.parse(api_path.read_text(encoding="utf-8"))
-        selected = [node for node in tree.body
-                    if (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in ("PIPELINE_MODULES", "CT_ENHANCEMENT_TARGETS") for t in node.targets))
-                    or (isinstance(node, ast.FunctionDef) and node.name in ("build_pipeline_script", "build_ct_enhancement_script"))]
-        namespace = {"Path": Path, "json": json, "__file__": str(api_path)}
-        exec(compile(ast.Module(body=selected, type_ignores=[]), str(api_path), "exec"), namespace)
+        from api import artifacts
+        namespace = vars(artifacts)
         order = namespace["PIPELINE_MODULES"]
         self.assertLess(order.index("progress"), order.index("totalsegmentator"))
         self.assertLess(order.index("air_fat"), order.index("partition"))

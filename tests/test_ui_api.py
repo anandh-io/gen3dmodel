@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class UiTests(unittest.TestCase):
     def test_standalone_entry_defaults_match_api(self):
-        tree = ast.parse((ROOT / "SolidBody.py").read_text())
+        tree = ast.parse((ROOT / "tools/SolidBody.py").read_text())
         constants = {n.targets[0].id: ast.literal_eval(n.value) for n in tree.body
                      if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)}
         defaults = backend_defaults()

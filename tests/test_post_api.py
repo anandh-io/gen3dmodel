@@ -19,9 +19,7 @@ from api.configuration import (ConfigurationInvalid, SCHEMA_REVISION, SCHEMA_VER
                                resolve_configuration)
 
 ROOT = Path(__file__).resolve().parents[1]
-API_TREE = ast.parse((ROOT / "api/index.py").read_text(encoding="utf-8"))
-ORDER = next(ast.literal_eval(n.value) for n in API_TREE.body if isinstance(n, ast.Assign)
-             and any(isinstance(t, ast.Name) and t.id == "PIPELINE_MODULES" for t in n.targets))
+from api.artifacts import PIPELINE_MODULES as ORDER
 try:
     from api.index import app
 except ModuleNotFoundError as exc:
@@ -78,12 +76,9 @@ class RegistryTests(unittest.TestCase):
         schema["properties"]["VOXEL_CLASS_PRIORITY"]["default"].clear()
         self.assertEqual(len(backend_defaults()["VOXEL_CLASS_PRIORITY"]), 15)
 
-    def test_documented_defaults_metadata_and_examples_match_registry(self):
-        docs = ROOT / "docs/gen3dmodel-api"
-        self.assertEqual(json.loads((docs / "defaults.json").read_text(encoding="utf-8")), backend_defaults())
-        self.assertEqual(json.loads((docs / "configuration-metadata.json").read_text(encoding="utf-8")), metadata())
-        for name in ("request-default.json", "request-partial.json", "request-full.json"):
-            self.assertEqual(len(resolve_configuration(json.loads((docs / name).read_text(encoding="utf-8")))), 22)
+    def test_documented_request_examples_are_valid(self):
+        for path in (ROOT / "docs/examples").glob("*.json"):
+            self.assertEqual(len(resolve_configuration(json.loads(path.read_text(encoding="utf-8")))), 22)
 
     def test_false_zero_empty_null_and_priority_replacement(self):
         priority = backend_defaults()["VOXEL_CLASS_PRIORITY"]
