@@ -83,14 +83,17 @@ try:
     assert not widget.show3DButton.enabled
     result = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode")
     result.CreateDefaultDisplayNodes()
-    widget.panel.output = result
     widget.panel.update_3d_controls()
     assert widget.show3DButton.enabled and widget.panel.opacity.enabled
-    widget.panel.opacity.value = 42
+    widget.panel.opacity.value = 0.42
     assert abs(result.GetDisplayNode().GetOpacity3D() - 0.42) < 1e-6
+    result.GetDisplayNode().SetOpacity3D(0.30)
+    widget.panel.refresh_3d_controls()
+    assert abs(widget.panel.opacity.value - 0.30) < 1e-6
     slicer.mrmlScene.RemoveNode(result)
     widget.panel.update_3d_controls()
     assert not widget.show3DButton.enabled
+    assert widget.panel.opacity.isHidden() and widget.panel.opacityLabel.isHidden()
     # Exercise the actual pipeline popup close path before the first stage.
     from solidbody_pipeline import pipeline
     from solidbody_pipeline.progress import PipelineCancelled

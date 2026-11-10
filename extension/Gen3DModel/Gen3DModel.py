@@ -162,8 +162,9 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             self.layout.removeWidget(self.panel)
             self.panel.deleteLater()
         self.panel = panel
-        self.show3DButton.enabled = False
         self.layout.addWidget(panel)
+        if hasattr(panel, "update_3d_controls"):
+            panel.update_3d_controls()
         self.status.text = "Connected. UI and settings loaded."
         self.runButton.enabled = True
 

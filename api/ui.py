@@ -129,13 +129,20 @@ class Panel(qt.QWidget):
         self.showResults.enabled = False
         self.showResults.connect("clicked()", self.show_output)
         results_form.addRow(self.showResults)
-        self.opacity = qt.QSlider(qt.Qt.Horizontal)
-        self.opacity.setRange(0, 100)
-        self.opacity.enabled = False
-        self.opacity.toolTip = "Adjust the generated segmentation's opacity in the 3D view."
-        self.opacity.connect("valueChanged(int)", self.set_3d_opacity)
-        results_form.addRow("3D opacity", self.opacity)
+        self.opacity = ctk.ctkSliderWidget()
+        self.opacity.minimum = 0.0
+        self.opacity.maximum = 1.0
+        self.opacity.singleStep = 0.01
+        self.opacity.decimals = 2
+        self.opacity.toolTip = "Adjust the segmentation's opacity in the 3D view."
+        self.opacity.connect("valueChanged(double)", self.set_3d_opacity)
+        self.opacityLabel = qt.QLabel("3D opacity")
+        results_form.addRow(self.opacityLabel, self.opacity)
         self.output = None
+        self.update_3d_controls()
+        self.opacityTimer = qt.QTimer(self)
+        self.opacityTimer.connect("timeout()", self.refresh_3d_controls)
+        self.opacityTimer.start(150)
         self.operation.connect("currentIndexChanged(int)", self.operation_changed)
         self.fields["outer_body"].connect("currentIndexChanged(int)", self.update_dependencies)
         self.operation_changed()
@@ -229,33 +236,46 @@ class Panel(qt.QWidget):
         self.setEnabled(True)
         slicer.util.errorDisplay(str(error))
 
-    def segmentation_display(self):
+    def segmentation_for_3d(self):
         if (self.output is not None and self.output.GetScene() == slicer.mrmlScene
                 and self.output.IsA("vtkMRMLSegmentationNode")):
-            return self.output.GetDisplayNode()
-        return None
+            return self.output
+        segmentations = slicer.util.getNodesByClass("vtkMRMLSegmentationNode")
+        return segmentations[-1] if segmentations else None
+
+    def segmentation_display(self):
+        segmentation = self.segmentation_for_3d()
+        return segmentation.GetDisplayNode() if segmentation is not None else None
+
+    def refresh_3d_controls(self):
+        if self.isVisible() and self.enabled and getattr(self.host, "pending", None) is None:
+            self.update_3d_controls()
 
     def update_3d_controls(self):
         display = self.segmentation_display()
-        self.opacity.enabled = display is not None
+        available = display is not None
+        self.opacity.visible = available
+        self.opacityLabel.visible = available
+        self.opacity.enabled = available
         if hasattr(self.host, "show3DButton"):
-            self.host.show3DButton.enabled = display is not None
-        if display is not None:
+            self.host.show3DButton.enabled = available
+        if available:
             blocked = self.opacity.blockSignals(True)
-            self.opacity.value = round(100 * display.GetOpacity3D())
+            self.opacity.value = display.GetOpacity3D()
             self.opacity.blockSignals(blocked)
 
     def set_3d_opacity(self, value):
         display = self.segmentation_display()
         if display is not None:
-            display.SetOpacity3D(value / 100.0)
+            display.SetOpacity3D(value)
 
     def show_3d(self):
-        display = self.segmentation_display()
+        segmentation = self.segmentation_for_3d()
+        display = segmentation.GetDisplayNode() if segmentation is not None else None
         if display is None:
             self.update_3d_controls()
             return
-        self.output.CreateClosedSurfaceRepresentation()
+        segmentation.CreateClosedSurfaceRepresentation()
         display.SetVisibility(True)
         display.SetVisibility3D(True)
         manager = slicer.app.layoutManager()
