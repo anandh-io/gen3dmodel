@@ -139,6 +139,13 @@ class Panel(qt.QWidget):
         self.opacity.connect("valueChanged(double)", self.set_3d_opacity)
         self.opacityLabel = qt.QLabel("3D opacity")
         results_form.addRow(self.opacityLabel, self.opacity)
+        self.segmentList = slicer.qMRMLSegmentsTableView()
+        self.segmentList.setMRMLScene(slicer.mrmlScene)
+        self.segmentList.visibilityColumnVisible = True
+        self.segmentList.opacityColumnVisible = True
+        self.segmentList.setMinimumHeight(220)
+        results_form.addRow(self.segmentList)
+        self.listedSegmentation = None
         self.output = None
         self.update_3d_controls()
         self.opacityTimer = qt.QTimer(self)
@@ -253,7 +260,12 @@ class Panel(qt.QWidget):
             self.update_3d_controls()
 
     def update_3d_controls(self):
-        display = self.segmentation_display()
+        segmentation = self.segmentation_for_3d()
+        if segmentation != self.listedSegmentation:
+            self.segmentList.setSegmentationNode(segmentation)
+            self.listedSegmentation = segmentation
+        self.segmentList.visible = segmentation is not None
+        display = segmentation.GetDisplayNode() if segmentation is not None else None
         available = display is not None
         self.opacity.visible = available
         self.opacityLabel.visible = available
@@ -291,8 +303,7 @@ class Panel(qt.QWidget):
         elif self.output.IsA("vtkMRMLScalarVolumeNode"):
             slicer.util.setSliceViewerLayers(background=self.output)
         else:
-            slicer.util.selectModule("SegmentEditor")
-            slicer.modules.segmenteditor.widgetRepresentation().self().editor.setSegmentationNode(self.output)
+            self.show_3d()
 
     def values(self):
         values = {}
