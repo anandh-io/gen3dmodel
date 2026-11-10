@@ -139,6 +139,10 @@ class Panel(qt.QWidget):
         self.opacity.connect("valueChanged(double)", self.set_3d_opacity)
         self.opacityLabel = qt.QLabel("3D opacity")
         results_form.addRow(self.opacityLabel, self.opacity)
+        self.restoreSurface = qt.QPushButton("Restore smooth 3D display")
+        self.restoreSurface.toolTip = "Rebuild the 3D surface from the existing labelmaps using Slicer's default surface smoothing."
+        self.restoreSurface.connect("clicked()", self.restore_surface)
+        results_form.addRow(self.restoreSurface)
         self.segmentList = slicer.qMRMLSegmentsTableView()
         self.segmentList.setMRMLScene(slicer.mrmlScene)
         self.segmentList.visibilityColumnVisible = True
@@ -265,6 +269,11 @@ class Panel(qt.QWidget):
             self.segmentList.setSegmentationNode(segmentation)
             self.listedSegmentation = segmentation
         self.segmentList.visible = segmentation is not None
+        self.restoreSurface.visible = (
+            segmentation is not None
+            and bool(segmentation.GetAttribute("SolidBody.PipelineVersion"))
+            and segmentation.GetSegmentation().GetConversionParameter("Smoothing factor") in ("0", "0.0")
+        )
         display = segmentation.GetDisplayNode() if segmentation is not None else None
         available = display is not None
         self.opacity.visible = available
@@ -276,6 +285,18 @@ class Panel(qt.QWidget):
             blocked = self.opacity.blockSignals(True)
             self.opacity.value = display.GetOpacity3D()
             self.opacity.blockSignals(blocked)
+
+    def restore_surface(self):
+        segmentation = self.segmentation_for_3d()
+        if segmentation is None:
+            return
+        segmentation.GetSegmentation().SetConversionParameter("Smoothing factor", "0.5")
+        segmentation.RemoveClosedSurfaceRepresentation()
+        if segmentation.CreateClosedSurfaceRepresentation():
+            self.status.text = "Rebuilt the 3D surfaces from the existing labelmaps."
+        else:
+            self.status.text = "Slicer could not rebuild the 3D surfaces."
+        self.update_3d_controls()
 
     def set_3d_opacity(self, value):
         display = self.segmentation_display()

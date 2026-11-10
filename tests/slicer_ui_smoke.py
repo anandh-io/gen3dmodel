@@ -94,6 +94,13 @@ try:
     result.GetDisplayNode().SetOpacity3D(0.30)
     widget.panel.refresh_3d_controls()
     assert abs(widget.panel.opacity.value - 0.30) < 1e-6
+    result.SetAttribute("SolidBody.PipelineVersion", "smoke-test")
+    result.GetSegmentation().SetConversionParameter("Smoothing factor", "0.0")
+    widget.panel.update_3d_controls()
+    assert not widget.panel.restoreSurface.isHidden()
+    widget.panel.restore_surface()
+    assert float(result.GetSegmentation().GetConversionParameter("Smoothing factor")) == 0.5
+    assert widget.panel.restoreSurface.isHidden()
     slicer.mrmlScene.RemoveNode(result)
     widget.panel.update_3d_controls()
     assert not widget.show3DButton.enabled

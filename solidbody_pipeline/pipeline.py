@@ -438,16 +438,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         # Run internal-tissue extraction after Hollow and group the requested classes.
         # Pass speed explicitly to the extension; its visible radio-button state
         # does not override this API argument.
-        # Conversion settings belong to the segmentation node. Clear cached
-        # surfaces when migrating results that used the default smoothing.
-        result_segments = segmentation.GetSegmentation()
-        surface_parameters = ("Smoothing factor", "Decimation factor")
-        if any(float(result_segments.GetConversionParameter(name)) != 0.0
-               for name in surface_parameters):
-            for name in surface_parameters:
-                result_segments.SetConversionParameter(name, "0.0")
-            segmentation.RemoveClosedSurfaceRepresentation()
-
         def _add_final_segment(segment_name, mask, color, visible=True):
             if mask.shape != ct.shape:
                 raise RuntimeError(
@@ -773,8 +763,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 extraction_state["failed"] = True
                 all_stages_finished = False
                 slicer.util.errorDisplay("Final voxel ownership verification failed: %s" % partition_error)
-        if result_segments.GetSegmentIdBySegmentName("Bone"):
-            segmentation.CreateClosedSurfaceRepresentation()
         updateProgress(
             "Preparing segment visibility and the final scene...",
             stage=9 if all_stages_finished else None,
