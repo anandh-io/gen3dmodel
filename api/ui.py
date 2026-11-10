@@ -129,6 +129,12 @@ class Panel(qt.QWidget):
         self.showResults.enabled = False
         self.showResults.connect("clicked()", self.show_output)
         results_form.addRow(self.showResults)
+        self.opacity = qt.QSlider(qt.Qt.Horizontal)
+        self.opacity.setRange(0, 100)
+        self.opacity.enabled = False
+        self.opacity.toolTip = "Adjust the generated segmentation's opacity in the 3D view."
+        self.opacity.connect("valueChanged(int)", self.set_3d_opacity)
+        results_form.addRow("3D opacity", self.opacity)
         self.output = None
         self.operation.connect("currentIndexChanged(int)", self.operation_changed)
         self.fields["outer_body"].connect("currentIndexChanged(int)", self.update_dependencies)
@@ -212,6 +218,7 @@ class Panel(qt.QWidget):
     def run_selected(self):
         self.showResults.enabled = False
         self.output = None
+        self.update_3d_controls()
         if self.operation.currentIndex == 1:
             self.enhance()
         else:
@@ -221,6 +228,41 @@ class Panel(qt.QWidget):
         self.status.text = str(error)
         self.setEnabled(True)
         slicer.util.errorDisplay(str(error))
+
+    def segmentation_display(self):
+        if (self.output is not None and self.output.GetScene() == slicer.mrmlScene
+                and self.output.IsA("vtkMRMLSegmentationNode")):
+            return self.output.GetDisplayNode()
+        return None
+
+    def update_3d_controls(self):
+        display = self.segmentation_display()
+        self.opacity.enabled = display is not None
+        if hasattr(self.host, "show3DButton"):
+            self.host.show3DButton.enabled = display is not None
+        if display is not None:
+            blocked = self.opacity.blockSignals(True)
+            self.opacity.value = round(100 * display.GetOpacity3D())
+            self.opacity.blockSignals(blocked)
+
+    def set_3d_opacity(self, value):
+        display = self.segmentation_display()
+        if display is not None:
+            display.SetOpacity3D(value / 100.0)
+
+    def show_3d(self):
+        display = self.segmentation_display()
+        if display is None:
+            self.update_3d_controls()
+            return
+        self.output.CreateClosedSurfaceRepresentation()
+        display.SetVisibility(True)
+        display.SetVisibility3D(True)
+        manager = slicer.app.layoutManager()
+        if manager is not None:
+            widget = manager.threeDWidget(0)
+            if widget is None or not widget.isVisible():
+                manager.setLayout(slicer.vtkMRMLLayoutNode.SlicerLayoutFourUpView)
 
     def show_output(self):
         if self.output is None or self.output.GetScene() != slicer.mrmlScene:
@@ -296,6 +338,7 @@ class Panel(qt.QWidget):
             fresh = [node for node in candidates if node.GetID() not in before]
             self.output = fresh[0] if len(fresh) == 1 else candidates[0] if len(candidates) == 1 else None
             self.showResults.enabled = self.output is not None
+            self.update_3d_controls()
             self.status.text = "Processing completed. Review the segmentation in Slicer."
         finally:
             self.setEnabled(True)
@@ -324,6 +367,7 @@ class Panel(qt.QWidget):
             matches = [node for node in slicer.util.getNodesByClass("vtkMRMLScalarVolumeNode") if node.GetName() == name]
             self.output = matches[0] if len(matches) == 1 else None
             self.showResults.enabled = self.output is not None
+            self.update_3d_controls()
             if self.output is not None:
                 self.input.setCurrentNode(self.output)
             self.status.text = "Interpolation completed. Switch to segmentation to continue."

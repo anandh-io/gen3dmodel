@@ -48,7 +48,7 @@ try:
     assert widget.panel.values() == backend_defaults()
     assert not hasattr(widget, "connection")
     assert not hasattr(widget, "reloadCollapsibleButton")
-    assert [b.text for b in (widget.loadButton, widget.runButton, widget.cancelButton)] == ["Reload", "Run", "Cancel"]
+    assert [b.text for b in (widget.loadButton, widget.runButton, widget.show3DButton)] == ["Reload", "Run", "Show 3D"]
     assert widget.runButton.enabled
     # A real, panel-owned password editor survives repeated Reload operations.
     parent.resize(600, 850)
@@ -80,12 +80,17 @@ try:
     widget.panel.require_auth()
     assert widget.token.text == "smoke-test-key"
     widget.panel.authKey.text = ""
-    widget.pending = lambda value: None
-    old_queue = widget.results
-    widget.cancel_request()
-    assert widget.pending is None and widget.results is not old_queue
-    assert not widget.cancelButton.enabled
-    assert widget.panel.enabled
+    assert not widget.show3DButton.enabled
+    result = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode")
+    result.CreateDefaultDisplayNodes()
+    widget.panel.output = result
+    widget.panel.update_3d_controls()
+    assert widget.show3DButton.enabled and widget.panel.opacity.enabled
+    widget.panel.opacity.value = 42
+    assert abs(result.GetDisplayNode().GetOpacity3D() - 0.42) < 1e-6
+    slicer.mrmlScene.RemoveNode(result)
+    widget.panel.update_3d_controls()
+    assert not widget.show3DButton.enabled
     # Exercise the actual pipeline popup close path before the first stage.
     from solidbody_pipeline import pipeline
     from solidbody_pipeline.progress import PipelineCancelled

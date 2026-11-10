@@ -85,21 +85,35 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.loadButton = qt.QPushButton("Reload")
         self.runButton = qt.QPushButton("Run")
         self.runButton.enabled = False
-        self.cancelButton = qt.QPushButton("Cancel")
-        self.cancelButton.enabled = False
-        self.cancelButton.toolTip = "Cancel a pending API request. During segmentation, close the progress window to stop processing."
+        self.show3DButton = qt.QPushButton("Show 3D")
+        self.show3DButton.enabled = False
+        self.show3DButton.toolTip = "Show the generated segmentation in the 3D view."
+        brand = qt.QWidget()
+        brand_layout = qt.QHBoxLayout(brand)
+        brand_layout.setContentsMargins(0, 0, 0, 0)
+        logo = qt.QLabel()
+        icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
+        logo.setPixmap(icon.pixmap(30, 30))
+        brand_layout.addWidget(logo)
+        title = qt.QLabel("Gen3DModel")
+        font = title.font
+        font.setBold(True)
+        title.font = font
+        brand_layout.addWidget(title)
+        brand_layout.addStretch(1)
+        self.layout.addWidget(brand)
         self.status = qt.QLabel("Click Reload to load the UI.")
         self.status.wordWrap = True
         toolbar = qt.QWidget()
         buttons = qt.QHBoxLayout(toolbar)
         buttons.setContentsMargins(0, 0, 0, 0)
-        for button in (self.loadButton, self.runButton, self.cancelButton):
+        for button in (self.loadButton, self.runButton, self.show3DButton):
             buttons.addWidget(button)
         self.layout.addWidget(toolbar)
         self.layout.addWidget(self.status)
         self.loadButton.connect("clicked()", self.load_ui)
         self.runButton.connect("clicked()", self.run_selected)
-        self.cancelButton.connect("clicked()", self.cancel_request)
+        self.show3DButton.connect("clicked()", self.show_3d)
         self.timer = qt.QTimer()
         self.timer.connect("timeout()", self.poll)
         self.timer.start(100)
@@ -117,7 +131,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.pending = done
         self.loadButton.enabled = False
         self.runButton.enabled = False
-        self.cancelButton.enabled = True
+        self.show3DButton.enabled = False
         results = self.results
         def work():
             try:
@@ -148,6 +162,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             self.layout.removeWidget(self.panel)
             self.panel.deleteLater()
         self.panel = panel
+        self.show3DButton.enabled = False
         self.layout.addWidget(panel)
         self.status.text = "Connected. UI and settings loaded."
         self.runButton.enabled = True
@@ -158,7 +173,6 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         except queue.Empty:
             return
         done, self.pending = self.pending, None
-        self.cancelButton.enabled = False
         try:
             if not success:
                 raise value
@@ -193,24 +207,16 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         finally:
             self.loadButton.enabled = True
             self.runButton.enabled = self.panel is not None
+            if self.panel is not None and hasattr(self.panel, "update_3d_controls"):
+                self.panel.update_3d_controls()
 
     def run_selected(self):
         if self.panel is not None and self.pending is None:
             self.panel.run_selected()
 
-    def cancel_request(self):
-        if self.pending is None:
-            return
-        # The worker finishes within its timeout; discard its queue and callback.
-        self.results = queue.Queue()
-        self.pending = None
-        self.loadButton.enabled = True
-        self.runButton.enabled = self.panel is not None
-        self.cancelButton.enabled = False
-        self.status.text = "Request cancelled."
+    def show_3d(self):
         if self.panel is not None:
-            self.panel.setEnabled(True)
-            self.panel.status.text = "Request cancelled. No processing started."
+            self.panel.show_3d()
 
     def run_artifact(self, response):
         execute_artifact(response)
