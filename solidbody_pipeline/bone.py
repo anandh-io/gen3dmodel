@@ -3,12 +3,8 @@
 import gc
 
 import numpy as np
-import vtk
-from scipy import ndimage as ndi
 
 from .config import (
-    BONE_POSTERIOR_CUT_RAS_Y_MM,
-    BONE_SMOOTHING_KERNEL_MM,
     BONE_TOTALSEG_DEVICE,
     EYE_SOURCE_LABELS,
 )
@@ -255,38 +251,6 @@ def create_bone_from_totalsegmentator(
             "headneck_bones_vessels did not produce required internal "
             "jugular vein labels: %s" % ", ".join(sorted(missing_jugular))
         )
-
-    if BONE_POSTERIOR_CUT_RAS_Y_MM is not None:
-        ijk_to_ras = vtk.vtkMatrix4x4()
-        volume.GetIJKToRASMatrix(ijk_to_ras)
-        i_grid = np.arange(ct.shape[2], dtype=np.float32)[None, :]
-        j_grid = np.arange(ct.shape[1], dtype=np.float32)[:, None]
-        for slice_index in range(ct.shape[0]):
-            ras_y = (
-                ijk_to_ras.GetElement(1, 0) * i_grid
-                + ijk_to_ras.GetElement(1, 1) * j_grid
-                + ijk_to_ras.GetElement(1, 2) * slice_index
-                + ijk_to_ras.GetElement(1, 3)
-            )
-            bone_mask[slice_index] &= (
-                ras_y >= float(BONE_POSTERIOR_CUT_RAS_Y_MM)
-            )
-
-    if BONE_SMOOTHING_KERNEL_MM > 0:
-        spacing_kji = volume.GetSpacing()[::-1]
-        kernel_size = []
-        for axis_spacing in spacing_kji:
-            size = max(
-                1, int(np.ceil(BONE_SMOOTHING_KERNEL_MM / axis_spacing))
-            )
-            if size % 2 == 0:
-                size += 1
-            kernel_size.append(size)
-        bone_mask = ndi.median_filter(
-            bone_mask.astype(np.uint8),
-            size=tuple(kernel_size),
-            mode="nearest"
-        ).astype(bool)
 
     if not np.any(bone_mask):
         raise RuntimeError(

@@ -93,6 +93,7 @@ class Panel(qt.QWidget):
                     control.setPlaceholderText("null = disabled")
             control.toolTip = field.get("description", "")
             control.setMinimumWidth(0)
+            control.enabled = not field.get("deprecated", False)
             self.fields[name] = control
             if field["x-ui"]["advanced"]:
                 section = field["x-ui"]["section"]

@@ -64,8 +64,6 @@ class SpecialistTaskOrderTests(unittest.TestCase):
         mapping = SimpleNamespace(class_map={task: {} for task in (
             "craniofacial_structures", "headneck_bones_vessels", "head_glands_cavities")})
         with patch.object(bone, "run_total_task", side_effect=predict), \
-                patch.object(bone, "BONE_POSTERIOR_CUT_RAS_Y_MM", None), \
-                patch.object(bone, "BONE_SMOOTHING_KERNEL_MM", 0.0), \
                 patch.dict(sys.modules, {"totalsegmentator.map_to_binary": mapping}), \
                 contextlib.redirect_stdout(io.StringIO()):
             try:

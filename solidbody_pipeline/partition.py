@@ -34,8 +34,18 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
             raise RuntimeError("Class %s does not match the reference CT grid." % name)
         return mask
 
+    if "Bone" in names:
+        # Reserve the original Bone mask before other classes claim voxels.
+        claimed |= load("Bone")
+        domain |= claimed
+        report["classes"]["Bone"] = {
+            "voxels": int(np.count_nonzero(claimed)),
+            "overlapping_candidates": 0, "residual_fill_added": 0,
+            "small_air_islands_removed": 0, "small_air_voxels_removed": 0,
+        }
+
     for name in priority:
-        if name not in names:
+        if name not in names or name == "Bone":
             continue
         if update:
             update("Assigning exclusive voxel ownership: %s..." % name)

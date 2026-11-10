@@ -184,7 +184,7 @@ class RegistryTests(unittest.TestCase):
                     seen.add(key)
                 elif key == "CONFIGURATION_IDENTITY":
                     self.assertEqual(value, configuration_hash(effective))
-        self.assertEqual(seen, set(effective))
+        self.assertEqual(seen, set(effective) - {"BONE_SMOOTHING_KERNEL_MM", "BONE_POSTERIOR_CUT_RAS_Y_MM"})
         self.assertFalse(any(k.startswith("solidbody_pipeline_run_") for k in sys.modules))
         self.assertEqual(backend_defaults(), defaults)
 

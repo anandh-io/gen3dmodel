@@ -44,6 +44,16 @@ class VoxelPartitionTests(unittest.TestCase):
         self.assertGreater(report["classes"]["Fat"]["residual_fill_added"], 0)
         self.assertFalse((self.masks["RemovedBed_support"] & (self.interior | self.skin)).any())
 
+    def test_bone_is_preserved_at_skin_and_outside_body(self):
+        self.masks["Bone"][0, 2, 2] = True
+        self.masks["Bone"][4, 4, 4] = True
+        original = self.masks["Bone"].copy()
+        report = self.run_partition()
+        self.np.testing.assert_array_equal(self.masks["Bone"], original)
+        self.assertFalse((self.masks["Body"] & original).any())
+        self.assertEqual(report["outside_voxels"], 0)
+        self.assertEqual(report["overlap_voxels"], 0)
+
     def test_rerun_is_idempotent(self):
         self.run_partition()
         before = {name: mask.copy() for name, mask in self.masks.items()}
