@@ -65,7 +65,7 @@ async def http(method, path, body=b"", token="unit-test-token", content_type="ap
 class RegistryTests(unittest.TestCase):
     def test_defaults_are_source_derived_and_metadata_is_a_copy(self):
         defaults = backend_defaults()
-        self.assertEqual(len(defaults), 22)
+        self.assertEqual(len(defaults), 23)
         self.assertEqual(defaults["outer_body"], 0)
         self.assertFalse(defaults["higher_order_resampling"])
         self.assertEqual(defaults["AIR_MIN_ISLAND_VOXELS"], 1000)
@@ -78,7 +78,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_documented_request_examples_are_valid(self):
         for path in (ROOT / "docs/examples").glob("*.json"):
-            self.assertEqual(len(resolve_configuration(json.loads(path.read_text(encoding="utf-8")))), 22)
+            self.assertEqual(len(resolve_configuration(json.loads(path.read_text(encoding="utf-8")))), 23)
 
     def test_false_zero_empty_null_and_priority_replacement(self):
         priority = backend_defaults()["VOXEL_CLASS_PRIORITY"]
@@ -140,7 +140,7 @@ class RegistryTests(unittest.TestCase):
             "OPENING_MM": 2.5, "CLOSING_MM": 6.5, "GAUSSIAN_SIGMA_MM": 1.5,
             "SKIN_LAYER_VOXELS": 2, "SKIN_OPENING_CLOSE_RADIUS_MM": 8.5,
             "BONE_TOTALSEG_DEVICE": "cpu", "BONE_SMOOTHING_KERNEL_MM": 1.5,
-            "BONE_POSTERIOR_CUT_RAS_Y_MM": -100.5, "AIR_PADDING_MM": 1.5,
+            "BONE_POSTERIOR_CUT_RAS_Y_MM": -100.5, "AIR_PADDING_MM": 1.5, "AIR_LATERAL_MARGIN_MM": 4.0,
             "AIR_LENGTH_FROM_TOP_MM": 250.5, "AIR_MAX_HU": -200.5,
             "AIR_OPENING_CLOSE_MM": 9.5, "AIR_MIN_ISLAND_VOXELS": 200,
             "TS_CPU_ONLY": True, "SEGMENTATION_NAME": "Custom_'\nUnicode_眼",

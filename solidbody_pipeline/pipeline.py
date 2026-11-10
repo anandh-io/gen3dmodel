@@ -21,6 +21,7 @@ from .config import (
     AIR_MIN_ISLAND_VOXELS,
     AIR_OPENING_CLOSE_MM,
     AIR_PADDING_MM,
+    AIR_LATERAL_MARGIN_MM,
     AIR_PROFILE_VERSION,
     BODY_NAME,
     CLOSING_MM,
@@ -39,7 +40,7 @@ from .config import (
     TS_GROUP_NAMES,
     VOXEL_CLASS_PRIORITY,
 )
-from .air_fat import create_air_mask, create_fat_mask
+from .air_fat import create_air_mask, create_fat_mask, trim_lateral_air
 from .bone import create_bone_from_totalsegmentator
 from .body import (
     create_manual_outer_body,
@@ -626,6 +627,11 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                         other_org_mask.astype(np.uint8), segmentation, other_org_id, volume
                     )
 
+                # Clear OtherOrg using the original candidates above so
+                # trimmed Air stays available for the Fat fill.
+                air_mask = trim_lateral_air(
+                    air_mask, solid_body_mask, ijk_to_ras, AIR_LATERAL_MARGIN_MM
+                )
                 air_id = segmentation_object.AddEmptySegment(
                     AIR_LABEL_NAME, AIR_LABEL_NAME, (0.20, 0.72, 0.92)
                 )
@@ -634,9 +640,9 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 )
                 segmentation.GetDisplayNode().SetSegmentVisibility(air_id, True)
                 print(
-                    "Air combines all CT cavity components (<= %.1f HU) and TotalSegmentator trachea; opening close %.1f mm; contour clearance %.1f mm; superior-to-cutoff extent %.1f mm; found %d Air components (%d voxels)."
+                    "Air combines all CT cavity components (<= %.1f HU) and TotalSegmentator trachea; opening close %.1f mm; contour clearance %.1f mm; superior-to-cutoff extent %.1f mm; left/right clearance %.1f mm; found %d candidate components (%d voxels retained)."
                     % (AIR_MAX_HU, AIR_OPENING_CLOSE_MM, AIR_PADDING_MM,
-                       AIR_LENGTH_FROM_TOP_MM, air_island_count, int(air_mask.sum()))
+                       AIR_LENGTH_FROM_TOP_MM, AIR_LATERAL_MARGIN_MM, air_island_count, int(air_mask.sum()))
                 )
 
                 updateProgress("Filling the remaining Body space as Fat...", stage=8, title="Fat filling")

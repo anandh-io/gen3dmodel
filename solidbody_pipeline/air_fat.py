@@ -105,6 +105,26 @@ def create_air_mask(
     return air_mask, island_count
 
 
+def trim_lateral_air(air_mask, solid_body_mask, ijk_to_ras, margin_mm):
+    """Keep Air inside a directional clearance along patient left/right."""
+    if margin_mm <= 0:
+        return air_mask
+    linear = np.array([
+        [ijk_to_ras.GetElement(row, col) for col in range(3)]
+        for row in range(3)
+    ])
+    direction_kji = np.linalg.solve(linear, [1.0, 0.0, 0.0])[::-1]
+    # Sample the RAS X line densely enough to visit neighboring grid voxels.
+    samples = int(np.ceil(2 * margin_mm * np.max(np.abs(direction_kji))))
+    distances = np.linspace(-margin_mm, margin_mm, 2 * samples + 1)
+    offsets = np.rint(distances[:, None] * direction_kji).astype(int)
+    extent = np.max(np.abs(offsets), axis=0)
+    footprint = np.zeros(tuple(2 * extent + 1), dtype=bool)
+    footprint[tuple((offsets + extent).T)] = True
+    interior = ndi.binary_erosion(solid_body_mask, structure=footprint)
+    return air_mask & interior
+
+
 def create_fat_mask(solid_body_mask, occupied_mask):
     """Assign the unoccupied part of the solid body envelope to Fat."""
     return solid_body_mask & ~occupied_mask

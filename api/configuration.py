@@ -43,6 +43,7 @@ _DEFINITIONS = {
     "BONE_TOTALSEG_DEVICE": ("string", "bone", "Specialist inference device. API restricts choices to supported CPU/GPU branches.", {"enum": ["gpu", "cpu"]}),
     "BONE_SMOOTHING_KERNEL_MM": ("number", "bone", "Positive values enable Bone median smoothing; otherwise disabled.", {}),
     "BONE_POSTERIOR_CUT_RAS_Y_MM": (["number", "null"], "bone", "Optional RAS Y bone cut plane in mm; null disables.", {}),
+    "AIR_LATERAL_MARGIN_MM": ("number", "air", "Left/right clearance from the outer body in mm. Zero disables it.", {"minimum": 0}),
     "AIR_PADDING_MM": ("number", "air", "Body-boundary clearance in mm; runtime clamps negative values to zero.", {}),
     "AIR_LENGTH_FROM_TOP_MM": ("number", "air", "Inferior air extent measured from superior body in mm.", {}),
     "AIR_MAX_HU": ("number", "air", "Maximum HU for air candidates.", {}),
