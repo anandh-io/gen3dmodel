@@ -44,7 +44,7 @@ AIR_LABEL_NAME = "Air"
 # Stable, distinct light colors for every final class and the diagnostic mask.
 SEGMENT_COLORS = {
     "Body": (0.60, 0.84, 0.65),
-    "Bone": (0.94, 0.90, 0.73),
+    "Bone": (0.75, 0.75, 0.75),
     "Eyes": (0.55, 0.84, 0.87),
     "Brain": (0.77, 0.67, 0.90),
     "Spinal cord": (0.65, 0.73, 0.94),
@@ -55,7 +55,7 @@ SEGMENT_COLORS = {
     "Lungs": (0.61, 0.83, 0.96),
     "Liver": (0.77, 0.65, 0.55),
     "Deep back muscle": (0.80, 0.84, 0.53),
-    "OtherOrg": (0.72, 0.77, 0.79),
+    "OtherOrg": (0.88, 0.76, 0.93),
     "Air": (0.60, 0.91, 0.80),
     "Fat": (0.98, 0.86, 0.53),
     "RemovedBed_support": (0.87, 0.68, 0.94),

@@ -108,17 +108,17 @@ class Panel(qt.QWidget):
         self.inputInfo = qt.QLabel("Select the CT to process.")
         self.inputInfo.wordWrap = True
         self.inputInfo.setObjectName("VolumeInfo")
-        input_form.addRow(self.inputInfo)
         self.input.connect("currentNodeChanged(vtkMRMLNode*)", self.input_changed)
 
         operation_form = input_form
         self.operation = qt.QComboBox()
         self.operation.addItems(["Segmentation / 3D model", "CT enhancement"])
         operation_form.addRow("Workflow", self.operation)
+        input_form.addRow(self.inputInfo)
 
         self.run = qt.QPushButton("Apply")
         self.run.connect("clicked()", self.run_selected)
-        self.run.setFixedSize(100, 30)
+        self.run.setFixedSize(112, 30)
         self.run.setStyleSheet("""
             QPushButton { background-color: #1976D2; color: white;
                 border: none; border-radius: 7px; font-weight: bold; }
@@ -130,33 +130,31 @@ class Panel(qt.QWidget):
         apply_layout = qt.QVBoxLayout(self.applyContainer)
         apply_layout.setContentsMargins(0, 0, 0, 0)
         apply_layout.setSpacing(6)
-        self.reload = qt.QToolButton()
+        self.reload = qt.QPushButton()
         self.reload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
         self.reload.setToolTip("Reload UI from the API")
         self.reload.setAccessibleName("Reload UI")
         self.reload.setText("Reload")
-        self.reload.setToolButtonStyle(qt.Qt.ToolButtonTextBesideIcon)
-        self.reload.setFixedSize(100, 30)
+        self.reload.setIconSize(qt.QSize(14, 14))
+        self.reload.setFixedSize(112, 30)
         action_style = """
-            QToolButton { background: palette(button); color: palette(button-text);
+            QPushButton { background: palette(button); color: palette(button-text);
                 border: 1px solid palette(mid); border-radius: 6px; padding: 3px; }
-            QToolButton:hover { border-color: #1976D2; }
-            QToolButton:checked { background: #1976D2; color: white; border-color: #1976D2; }
-            QToolButton:disabled { color: palette(mid); background: palette(button); }
+            QPushButton:hover { border-color: #1976D2; }
+            QPushButton:checked { background: #1976D2; color: white; border-color: #1976D2; }
+            QPushButton:disabled { color: palette(mid); background: palette(button); }
         """
-        self.reload.setAutoRaise(False)
         self.reload.setStyleSheet(action_style)
         self.reload.connect("clicked()", self.reload_ui)
         apply_layout.addWidget(self.reload)
         apply_layout.addWidget(self.run)
-        self.show3D = qt.QToolButton()
+        self.show3D = qt.QPushButton()
         self.show3D.setIcon(slicer.modules.models.icon)
         self.show3D.setToolTip("Show segmentation in 3D")
         self.show3D.setAccessibleName("Show 3D")
         self.show3D.setText("Show 3D")
-        self.show3D.setToolButtonStyle(qt.Qt.ToolButtonTextBesideIcon)
-        self.show3D.setFixedSize(100, 30)
-        self.show3D.setAutoRaise(False)
+        self.show3D.setIconSize(qt.QSize(14, 14))
+        self.show3D.setFixedSize(112, 30)
         self.show3D.setCheckable(True)
         self.show3D.setStyleSheet(action_style)
         self.show3D.connect("clicked()", self.toggle_3d)
@@ -168,13 +166,13 @@ class Panel(qt.QWidget):
         settings_columns_layout.setContentsMargins(0, 0, 0, 0)
         settings_columns_layout.setSpacing(12)
         buttons = qt.QWidget()
-        settings_columns_layout.addWidget(buttons, 0, qt.Qt.AlignVCenter)
         settings_controls = qt.QWidget()
         settings_form = qt.QFormLayout(settings_controls)
         settings_form.setContentsMargins(0, 0, 0, 0)
         settings_form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
         settings_form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
         settings_columns_layout.addWidget(settings_controls, 1)
+        settings_columns_layout.addWidget(buttons, 0, qt.Qt.AlignVCenter)
         settings_section_form.addRow(settings_columns)
         self.basicRows = {}
         advanced_form = group("Advanced settings")
@@ -217,9 +215,14 @@ class Panel(qt.QWidget):
                 form = settings_form
             label = qt.QLabel(labels.get(name, field["title"]))
             label.wordWrap = True
-            form.addRow(label, control)
+            if name == "higher_order_resampling":
+                control.setText("Higher-order resampling")
+                form.addRow(control)
+                label.deleteLater()
+            else:
+                form.addRow(label, control)
             if not field["x-ui"]["advanced"]:
-                self.basicRows[name] = (label, control)
+                self.basicRows[name] = (control,) if name == "higher_order_resampling" else (label, control)
         button_layout = qt.QVBoxLayout(buttons)
         button_layout.setContentsMargins(0, 0, 0, 0)
         for title, callback in [("Reset defaults", self.reset), ("Save…", self.save_configuration),
