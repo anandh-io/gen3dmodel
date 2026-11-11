@@ -242,6 +242,12 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.timer = qt.QTimer()
         self.timer.connect("timeout()", self.poll)
         self.timer.start(100)
+        # Separate from poll(): modal pipeline messages run inside poll's
+        # callback, and Qt does not re-enter that same timer while it is busy.
+        self.popupTimer = qt.QTimer(self.parent)
+        self.popupTimer.setInterval(100)
+        self.popupTimer.connect("timeout()", self.theme_popups)
+        self.popupTimer.start()
 
     def enter(self):
         self.moduleActive = True
@@ -262,19 +268,20 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         return qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
 
     def theme_popups(self):
+        if not self.moduleActive:
+            return
         # Include Slicer-generated progress/error/confirmation dialogs during
         # our workflows, without changing global Slicer application styles.
         for popup in slicer.app.topLevelWidgets():
-            if not isinstance(popup, qt.QDialog) or isinstance(popup, qt.QFileDialog):
+            if not popup.inherits("QDialog") or popup.inherits("QFileDialog"):
                 continue
             if not popup.isVisible():
                 continue
             title = popup.windowTitle
-            if not any(word in title for word in ("Gen3DModel", "Segmentation", "CT ", "Export", "Slicer error", "Confirm", "Run processing")):
+            if not popup.inherits("QMessageBox") and not any(word in title for word in ("Gen3DModel", "Segmentation", "CT ", "Export", "Slicer error", "Confirm", "Run processing", "Body Complete", "Internal Segmentation")):
                 continue
             popup.setWindowIcon(self.popup_icon())
-            if "Gen3DModel" not in title:
-                popup.setWindowTitle("Gen3DModel — " + title)
+            popup.setWindowTitle("Gen3DModel")
             if not popup.property("Gen3DModelThemed"):
                 popup.setStyleSheet(self.parent.styleSheet)
                 popup.setProperty("Gen3DModelThemed", True)
@@ -456,6 +463,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         execute_artifact(response)
 
     def cleanup(self):
+        self.popupTimer.stop()
         self.loadingTimer.stop()
         self.timer.stop()
         self.pending = None

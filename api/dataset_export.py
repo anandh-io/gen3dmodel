@@ -227,6 +227,7 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         ct = nib.load(str(staged[0]))
         shape = tuple(reversed(ct.shape))
         result = np.zeros(shape, dtype=np.uint16)
+        included = []
         for name, value in labels.items():
             segment_id = seg.GetSegmentIdBySegmentName(name)
             if not value or not segment_id:
@@ -240,6 +241,7 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             if np.any(mask & (result != 0)):
                 raise ValueError("Segments overlap at " + name + ". Run final voxel ownership validation first.")
             result[mask] = value
+            included.append(name)
         label_image = nib.Nifti1Image(result.transpose(2, 1, 0), ct.affine)
         label_image.header.set_xyzt_units(*ct.header.get_xyzt_units())
         nib.save(label_image, str(staged[1]))
@@ -259,7 +261,8 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         progress("Committing verified patient files…")
         commit_dataset_files(staged + [metadata_file], list(paths) + [dataset / "dataset.json"])
         return {"patient": patient, "files": [str(p) for p in paths], "numTraining": metadata["numTraining"],
-                "action": "Updated" if update else "Created"}
+                "action": "Updated" if update else "Created", "dataset_json": str(dataset / "dataset.json"),
+                "included_segments": included, "excluded_segments": sorted(set(names) - set(included))}
     finally:
         if staging is not None:
             if list(staging.glob("backup_*")):

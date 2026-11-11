@@ -392,9 +392,23 @@ class Panel(qt.QWidget):
         export.setStyleSheet(self.exportDataset.styleSheet)
         export.setMinimumHeight(32)
         form.addRow(export)
+        def show_export_report(success, summary, details):
+            dialog.setEnabled(True)
+            message = qt.QMessageBox(dialog)
+            message.setWindowTitle("Gen3DModel")
+            message.setStyleSheet(UI_STYLE)
+            if hasattr(self.host, "popup_icon"):
+                message.setWindowIcon(self.host.popup_icon())
+            message.setIcon(qt.QMessageBox.Information if success else qt.QMessageBox.Critical)
+            message.setTextFormat(qt.Qt.PlainText)
+            message.setText(summary)
+            message.setInformativeText(details)
+            message.setStandardButtons(qt.QMessageBox.Ok)
+            message.exec_()
         def perform_export():
             if not folder.text.strip():
                 report.text = "Select or enter the main dataset folder first."
+                show_export_report(False, "Dataset export was not started.", report.text)
                 return
             try:
                 dialog.setEnabled(False)
@@ -417,14 +431,30 @@ class Panel(qt.QWidget):
                     slicer.app.processEvents()
                 result = DATASET_EXPORT(folder.text.strip(), patient_id, ct.currentNode(),
                                         segmentation.currentNode(), update=updating, progress=progress)
-                slicer.app.settings().setValue("Gen3DModel/DatasetRoot", str(state["root"]))
-                slicer.app.settings().sync()
+                settings_warning = ""
+                try:
+                    slicer.app.settings().setValue("Gen3DModel/DatasetRoot", str(state["root"]))
+                    slicer.app.settings().sync()
+                except Exception as settings_error:
+                    settings_warning = "\nFolder preference could not be remembered: " + str(settings_error)
                 report.text = "%s %s successfully.\nVerified training pairs: %d\n\n%s" % (
                     result["action"], result["patient"], result["numTraining"], "\n".join(result["files"]))
                 self.status.text = "%s dataset entry %s. Training pairs: %d." % (result["action"], result["patient"], result["numTraining"])
-                suggest_number()
+                summary = "%s exported successfully. No further export is needed." % result["patient"]
+                details = (
+                    "Action: %s\nCT: %s\nSegmentation: %s\nVerified training pairs: %d\n\n"
+                    "Saved files:\n%s\n%s\n\nIncluded segments: %s\nExcluded segments: %s\n\n"
+                    "CT/label geometry, class values and scene archive verified.\nOther patients were preserved.%s"
+                    % (result["action"], ct.currentNode().GetName(), segmentation.currentNode().GetName(),
+                       result["numTraining"], "\n".join(result["files"]), result["dataset_json"],
+                       ", ".join(result["included_segments"]), ", ".join(result["excluded_segments"]) or "None", settings_warning))
+                show_export_report(True, summary, details)
+                dialog.accept()
             except Exception as error:
                 report.text = "Export failed:\n" + str(error)
+                show_export_report(False, "Dataset export failed.",
+                    "Patient: HN_%s\nDataset folder: %s\n\n%s\n\nCorrect this issue before retrying."
+                    % (patient.text.strip(), folder.text.strip(), str(error)))
             finally:
                 dialog.setEnabled(True)
                 export.enabled = True
