@@ -130,6 +130,16 @@ class Panel(qt.QWidget):
         apply_layout.addWidget(self.reload)
         apply_layout.addSpacing(12)
         apply_layout.addWidget(self.run)
+        self.show3D = qt.QToolButton()
+        self.show3D.setIcon(slicer.modules.models.icon)
+        self.show3D.setToolTip("Show segmentation in 3D")
+        self.show3D.setAccessibleName("Show 3D")
+        self.show3D.setFixedSize(30, 30)
+        self.show3D.setAutoRaise(True)
+        self.show3D.setStyleSheet("QToolButton { background: transparent; border: none; padding: 4px; }")
+        self.show3D.connect("clicked()", self.show_3d)
+        self.show3D.hide()
+        apply_layout.addWidget(self.show3D)
         apply_layout.addStretch(1)
         input_form.addRow(self.applyContainer)
         settings_form = group("Settings")
@@ -499,6 +509,8 @@ class Panel(qt.QWidget):
         )
         display = segmentation.GetDisplayNode() if segmentation is not None else None
         available = display is not None
+        self.show3D.visible = available
+        self.show3D.enabled = available
         self.opacity.visible = available
         self.opacityLabel.visible = available
         self.opacity.enabled = available
