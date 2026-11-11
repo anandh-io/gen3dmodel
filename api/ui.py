@@ -5,8 +5,8 @@ import ctk
 import slicer
 from urllib.parse import urlencode
 
-ACKNOWLEDGEMENT_TEXT = """Gen3DModel - Developed by Anandh S, IIT Madras.
-Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools."""
+ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
+<p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
 
 
 class Panel(qt.QWidget):
@@ -34,7 +34,7 @@ class Panel(qt.QWidget):
         input_form = group("Input and operation")
         self.input = slicer.qMRMLNodeComboBox()
         self.input.nodeTypes = ["vtkMRMLScalarVolumeNode"]
-        self.input.noneEnabled = True
+        self.input.noneEnabled = False
         self.input.addEnabled = False
         self.input.removeEnabled = False
         self.input.setMRMLScene(slicer.mrmlScene)
@@ -49,6 +49,23 @@ class Panel(qt.QWidget):
         self.operation.addItems(["Segmentation / 3D model", "CT enhancement"])
         operation_form.addRow("Workflow", self.operation)
 
+        self.run = qt.QPushButton("Apply")
+        self.run.connect("clicked()", self.run_selected)
+        self.run.setFixedSize(160, 36)
+        self.run.setStyleSheet("""
+            QPushButton { background-color: #1976D2; color: white;
+                border: none; border-radius: 7px; font-weight: bold; }
+            QPushButton:hover { background-color: #1565C0; }
+            QPushButton:pressed { background-color: #0D47A1; }
+            QPushButton:disabled { background-color: #A8B5C2; color: #EDF0F3; }
+        """)
+        self.applyContainer = qt.QWidget()
+        apply_layout = qt.QHBoxLayout(self.applyContainer)
+        apply_layout.setContentsMargins(0, 8, 0, 8)
+        apply_layout.addStretch(1)
+        apply_layout.addWidget(self.run)
+        apply_layout.addStretch(1)
+        layout.addWidget(self.applyContainer)
         settings_form = group("Settings")
         self.basicRows = {}
         advanced_form = group("Advanced settings")
@@ -103,9 +120,6 @@ class Panel(qt.QWidget):
             button.connect("clicked()", callback)
             button_layout.addWidget(button)
         settings_form.addRow(buttons)
-        self.run = qt.QPushButton("Apply")
-        self.run.connect("clicked()", self.run_selected)
-        settings_form.addRow(self.run)
         results_form = group("Results")
         self.status = qt.QLabel("Ready. Select an input CT and review the settings.")
         self.status.wordWrap = True
@@ -143,6 +157,9 @@ class Panel(qt.QWidget):
         self.operation.connect("currentIndexChanged(int)", self.operation_changed)
         self.fields["outer_body"].connect("currentIndexChanged(int)", self.update_dependencies)
         self.operation_changed()
+        if self.input.currentNode() is None and self.input.nodeCount > 0:
+            self.input.setCurrentNode(self.input.nodeFromIndex(0))
+        self.input_changed()
 
     def input_changed(self, *args):
         node = self.input.currentNode()

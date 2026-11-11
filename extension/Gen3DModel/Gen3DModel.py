@@ -12,8 +12,8 @@ import slicer
 from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadableModuleWidget
 
 BASE_URL = "https://scripts-iitmed.vercel.app"
-ACKNOWLEDGEMENT_TEXT = """Gen3DModel - Developed by Anandh S, IIT Madras.
-Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools."""
+ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
+<p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
 
 
 class SessionToken:
@@ -256,13 +256,32 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         if getattr(panel, "run", None) is None or panel.run == self.runButton:
             apply_button = qt.QPushButton("Apply")
             apply_button.connect("clicked()", self.run_selected)
-            settings = getattr(panel, "groups", {}).get("Settings")
-            if settings is not None:
-                settings.layout().addRow(apply_button)
-            else:
-                panel.layout().addWidget(apply_button)
             panel.run = apply_button
         self.runButton = panel.run
+        # Keep placement and default CT selection consistent with older servers.
+        settings = getattr(panel, "groups", {}).get("Settings")
+        if settings is not None and not hasattr(panel, "applyContainer"):
+            settings.layout().removeWidget(panel.run)
+            panel.run.setFixedSize(160, 36)
+            panel.run.setStyleSheet("""
+                QPushButton { background-color: #1976D2; color: white;
+                    border: none; border-radius: 7px; font-weight: bold; }
+                QPushButton:hover { background-color: #1565C0; }
+                QPushButton:pressed { background-color: #0D47A1; }
+                QPushButton:disabled { background-color: #A8B5C2; color: #EDF0F3; }
+            """)
+            panel.applyContainer = qt.QWidget()
+            apply_layout = qt.QHBoxLayout(panel.applyContainer)
+            apply_layout.setContentsMargins(0, 8, 0, 8)
+            apply_layout.addStretch(1)
+            apply_layout.addWidget(panel.run)
+            apply_layout.addStretch(1)
+            panel.layout().insertWidget(panel.layout().indexOf(settings), panel.applyContainer)
+        if hasattr(panel, "input"):
+            panel.input.noneEnabled = False
+            if panel.input.currentNode() is None and panel.input.nodeCount > 0:
+                panel.input.setCurrentNode(panel.input.nodeFromIndex(0))
+            panel.input_changed()
         self.layout.addWidget(panel)
         if hasattr(panel, "update_3d_controls"):
             panel.update_3d_controls()
