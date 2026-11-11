@@ -205,9 +205,9 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         heading = qt.QVBoxLayout()
         heading.setSpacing(1)
         heading.addWidget(title)
-        subtitle = qt.QLabel("CT processing & anatomical segmentation")
+        subtitle = qt.QLabel("CT Auto Segmentation Pipeline")
         subtitle.setObjectName("Gen3DSubtitle")
-        subtitle.wordWrap = True
+        subtitle.wordWrap = False
         heading.addWidget(subtitle)
         brand_layout.addLayout(heading)
         brand_layout.addStretch(1)
