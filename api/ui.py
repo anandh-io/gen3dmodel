@@ -7,26 +7,26 @@ from urllib.parse import urlencode
 
 UI_STYLE = """
 QWidget { font-size: 12px; }
-QFrame#Gen3DHeader { background: #16324F; border-radius: 10px; }
-QLabel#Gen3DTitle { color: #FFFFFF; font-size: 19px; font-weight: bold; }
-QLabel#Gen3DSubtitle { color: #C6D9EC; font-size: 11px; }
+QFrame#Gen3DHeader { background: palette(base); border: 1px solid palette(mid); border-radius: 6px; }
+QLabel#Gen3DTitle { color: palette(text); font-size: 15px; font-weight: bold; }
+QLabel#Gen3DSubtitle { color: palette(text); font-size: 10px; }
 QLabel#SectionHint { color: palette(text); font-size: 11px; font-weight: normal; padding-bottom: 5px; }
 QLabel#VolumeInfo, QLabel#ResultStatus { background: palette(alternate-base); color: palette(text);
-    border-left: 3px solid #1976D2; border-radius: 5px; padding: 9px; font-weight: normal; }
-QPushButton { min-height: 28px; padding: 4px 10px; border: 1px solid palette(mid);
+    border-left: 2px solid #1976D2; border-radius: 3px; padding: 5px; font-weight: normal; }
+QPushButton { min-height: 22px; padding: 2px 8px; border: 1px solid palette(mid);
     border-radius: 6px; background: palette(button); color: palette(button-text); }
 QPushButton:hover { border-color: #1976D2; }
 QPushButton:pressed { background: palette(midlight); }
 QPushButton:disabled { color: palette(mid); }
-QLineEdit, QComboBox { min-height: 28px; padding: 3px 7px; border: 1px solid palette(mid);
+QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid palette(mid);
     border-radius: 6px; background: palette(base); color: palette(text); }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
 ctkCollapsibleButton { background: palette(base); border: 1px solid palette(mid);
-    border-radius: 8px; padding: 9px; font-weight: bold; }
-QGroupBox { border: 1px solid palette(mid); border-radius: 6px; margin-top: 14px; padding-top: 10px; }
+    border-radius: 5px; padding: 4px; font-weight: bold; }
+QGroupBox { border: 1px solid palette(mid); border-radius: 6px; margin-top: 10px; padding-top: 5px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 4px; }
 QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
-QCheckBox { spacing: 7px; min-height: 26px; font-weight: normal; }
+QCheckBox { spacing: 7px; min-height: 22px; font-weight: normal; }
 """
 
 ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
@@ -42,7 +42,7 @@ class Panel(qt.QWidget):
         self.requested = None
         layout = qt.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(14)
+        layout.setSpacing(6)
         self.groups = {}
 
         def group(title):
@@ -52,22 +52,12 @@ class Panel(qt.QWidget):
             layout.addWidget(box)
             self.groups[title] = box
             form = qt.QFormLayout(box)
-            form.setContentsMargins(10, 10, 10, 10)
-            form.setVerticalSpacing(9)
-            form.setHorizontalSpacing(10)
+            form.setContentsMargins(8, 6, 8, 6)
+            form.setVerticalSpacing(5)
+            form.setHorizontalSpacing(8)
             form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
             form.setLabelAlignment(qt.Qt.AlignLeft)
             form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
-            hints = {
-                "Input and operation": "Choose your scan and the workflow to apply.",
-                "Settings": "Review the processing options before applying.",
-                "Advanced settings": "Fine-tune tissue thresholds and model settings.",
-                "Results": "Inspect the output and adjust its 3D display.",
-            }
-            hint = qt.QLabel(hints[title])
-            hint.setObjectName("SectionHint")
-            hint.wordWrap = True
-            form.addRow(hint)
             return form
 
         input_form = group("Input and operation")
@@ -91,7 +81,7 @@ class Panel(qt.QWidget):
 
         self.run = qt.QPushButton("Apply")
         self.run.connect("clicked()", self.run_selected)
-        self.run.setFixedSize(160, 36)
+        self.run.setFixedSize(140, 30)
         self.run.setStyleSheet("""
             QPushButton { background-color: #1976D2; color: white;
                 border: none; border-radius: 7px; font-weight: bold; }
@@ -101,7 +91,7 @@ class Panel(qt.QWidget):
         """)
         self.applyContainer = qt.QWidget()
         apply_layout = qt.QHBoxLayout(self.applyContainer)
-        apply_layout.setContentsMargins(0, 8, 0, 8)
+        apply_layout.setContentsMargins(0, 3, 0, 3)
         apply_layout.addStretch(1)
         apply_layout.addWidget(self.run)
         apply_layout.addStretch(1)

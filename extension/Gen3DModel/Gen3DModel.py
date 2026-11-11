@@ -14,26 +14,26 @@ from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadab
 BASE_URL = "https://scripts-iitmed.vercel.app"
 UI_STYLE = """
 QWidget { font-size: 12px; }
-QFrame#Gen3DHeader { background: #16324F; border-radius: 10px; }
-QLabel#Gen3DTitle { color: #FFFFFF; font-size: 19px; font-weight: bold; }
-QLabel#Gen3DSubtitle { color: #C6D9EC; font-size: 11px; }
+QFrame#Gen3DHeader { background: palette(base); border: 1px solid palette(mid); border-radius: 6px; }
+QLabel#Gen3DTitle { color: palette(text); font-size: 15px; font-weight: bold; }
+QLabel#Gen3DSubtitle { color: palette(text); font-size: 10px; }
 QLabel#SectionHint { color: palette(text); font-size: 11px; font-weight: normal; padding-bottom: 5px; }
 QLabel#VolumeInfo, QLabel#ResultStatus { background: palette(alternate-base); color: palette(text);
-    border-left: 3px solid #1976D2; border-radius: 5px; padding: 9px; font-weight: normal; }
-QPushButton { min-height: 28px; padding: 4px 10px; border: 1px solid palette(mid);
+    border-left: 2px solid #1976D2; border-radius: 3px; padding: 5px; font-weight: normal; }
+QPushButton { min-height: 22px; padding: 2px 8px; border: 1px solid palette(mid);
     border-radius: 6px; background: palette(button); color: palette(button-text); }
 QPushButton:hover { border-color: #1976D2; }
 QPushButton:pressed { background: palette(midlight); }
 QPushButton:disabled { color: palette(mid); }
-QLineEdit, QComboBox { min-height: 28px; padding: 3px 7px; border: 1px solid palette(mid);
+QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid palette(mid);
     border-radius: 6px; background: palette(base); color: palette(text); }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
 ctkCollapsibleButton { background: palette(base); border: 1px solid palette(mid);
-    border-radius: 8px; padding: 9px; font-weight: bold; }
-QGroupBox { border: 1px solid palette(mid); border-radius: 6px; margin-top: 14px; padding-top: 10px; }
+    border-radius: 5px; padding: 4px; font-weight: bold; }
+QGroupBox { border: 1px solid palette(mid); border-radius: 6px; margin-top: 10px; padding-top: 5px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 4px; }
 QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
-QCheckBox { spacing: 7px; min-height: 26px; font-weight: normal; }
+QCheckBox { spacing: 7px; min-height: 22px; font-weight: normal; }
 """
 
 ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
@@ -137,7 +137,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
     def setup(self):
         # Omit Slicer's developer-only Reload & Test section.
         self.parent.setStyleSheet(UI_STYLE)
-        self.layout.setSpacing(12)
+        self.layout.setSpacing(6)
         self.layout.setAlignment(qt.Qt.AlignTop)
         for box in self.parent.findChildren("ctkCollapsibleButton"):
             if "Help" in box.text and "Acknowledg" in box.text:
@@ -164,20 +164,20 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         brand = qt.QFrame()
         brand.setObjectName("Gen3DHeader")
         brand_layout = qt.QHBoxLayout(brand)
-        brand_layout.setContentsMargins(14, 14, 14, 14)
-        brand_layout.setSpacing(12)
+        brand_layout.setContentsMargins(8, 6, 8, 6)
+        brand_layout.setSpacing(8)
         logo = qt.QLabel()
         icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
-        logo.setPixmap(icon.pixmap(42, 42))
+        logo.setPixmap(icon.pixmap(30, 30))
         brand_layout.addWidget(logo)
         title = qt.QLabel("Gen3DModel")
         title.setObjectName("Gen3DTitle")
         font = title.font
         font.setBold(True)
-        font.setPointSize(12)
+        font.setPointSize(11)
         title.font = font
         heading = qt.QVBoxLayout()
-        heading.setSpacing(3)
+        heading.setSpacing(1)
         heading.addWidget(title)
         subtitle = qt.QLabel("CT processing & anatomical segmentation")
         subtitle.setObjectName("Gen3DSubtitle")
@@ -203,7 +203,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.layout.addWidget(self.status)
         self.loading = qt.QLabel("◌  Loading Gen3DModel…")
         self.loading.setAlignment(qt.Qt.AlignCenter)
-        self.loading.setContentsMargins(12, 18, 12, 18)
+        self.loading.setContentsMargins(8, 8, 8, 8)
         self.loading.setStyleSheet("QLabel { color: palette(mid); font-size: 12px; }")
         self.layout.addWidget(self.loading)
         self.loadingFrame = 0
@@ -301,7 +301,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         settings = getattr(panel, "groups", {}).get("Settings")
         if settings is not None and not hasattr(panel, "applyContainer"):
             settings.layout().removeWidget(panel.run)
-            panel.run.setFixedSize(160, 36)
+            panel.run.setFixedSize(140, 30)
             panel.run.setStyleSheet("""
                 QPushButton { background-color: #1976D2; color: white;
                     border: none; border-radius: 7px; font-weight: bold; }
@@ -311,7 +311,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             """)
             panel.applyContainer = qt.QWidget()
             apply_layout = qt.QHBoxLayout(panel.applyContainer)
-            apply_layout.setContentsMargins(0, 8, 0, 8)
+            apply_layout.setContentsMargins(0, 3, 0, 3)
             apply_layout.addStretch(1)
             apply_layout.addWidget(panel.run)
             apply_layout.addStretch(1)
