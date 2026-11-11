@@ -31,6 +31,8 @@ try:
             return qt.QIcon(str(root / "extension/Gen3DModel/Resources/Icons/Gen3DModel.png"))
     panel = ui_namespace["create_panel"](Host())
     assert panel.exportDataset.text == "Export Dataset"
+    assert not panel.show3D.isHidden()
+    assert not panel.show3D.enabled
     assert panel.reload.text == "Reload"
     assert not panel.reload.icon.isNull()
     assert panel.reload.parentWidget() == panel.run.parentWidget()
@@ -63,6 +65,19 @@ try:
         mask = np.zeros_like(values, dtype=np.uint8)
         mask.flat[index] = 1
         slicer.util.updateSegmentBinaryLabelmapFromArray(mask, segmentation, segment_id, ct)
+    toggle_panel = ui_namespace["create_panel"](Host())
+    segmentation.CreateClosedSurfaceRepresentation()
+    segmentation.GetDisplayNode().SetVisibility(True)
+    segmentation.GetDisplayNode().SetVisibility3D(True)
+    toggle_panel.update_3d_controls()
+    assert toggle_panel.show3D.enabled and toggle_panel.show3D.checked
+    visibility_2d = segmentation.GetDisplayNode().GetVisibility2D()
+    toggle_panel.toggle_3d()
+    assert not segmentation.GetDisplayNode().GetVisibility3D()
+    assert not toggle_panel.show3D.checked
+    assert segmentation.GetDisplayNode().GetVisibility2D() == visibility_2d
+    toggle_panel.opacityTimer.stop()
+    toggle_panel.deleteLater()
     with tempfile.TemporaryDirectory() as directory:
         destination = Path(directory) / "HeadNeck_Research"
         result = export_dataset(destination, "HN_001", ct, segmentation)

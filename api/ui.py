@@ -137,8 +137,15 @@ class Panel(qt.QWidget):
         self.reload.setText("Reload")
         self.reload.setToolButtonStyle(qt.Qt.ToolButtonTextBesideIcon)
         self.reload.setFixedSize(100, 30)
-        self.reload.setAutoRaise(True)
-        self.reload.setStyleSheet("QToolButton { background: transparent; border: none; padding: 4px; }")
+        action_style = """
+            QToolButton { background: palette(button); color: palette(button-text);
+                border: 1px solid palette(mid); border-radius: 6px; padding: 3px; }
+            QToolButton:hover { border-color: #1976D2; }
+            QToolButton:checked { background: #1976D2; color: white; border-color: #1976D2; }
+            QToolButton:disabled { color: palette(mid); background: palette(button); }
+        """
+        self.reload.setAutoRaise(False)
+        self.reload.setStyleSheet(action_style)
         self.reload.connect("clicked()", self.reload_ui)
         apply_layout.addWidget(self.reload)
         apply_layout.addWidget(self.run)
@@ -149,20 +156,19 @@ class Panel(qt.QWidget):
         self.show3D.setText("Show 3D")
         self.show3D.setToolButtonStyle(qt.Qt.ToolButtonTextBesideIcon)
         self.show3D.setFixedSize(100, 30)
-        self.show3D.setAutoRaise(True)
-        self.show3D.setStyleSheet("QToolButton { background: transparent; border: none; padding: 4px; }")
-        self.show3D.connect("clicked()", self.show_3d)
-        self.show3D.hide()
+        self.show3D.setAutoRaise(False)
+        self.show3D.setCheckable(True)
+        self.show3D.setStyleSheet(action_style)
+        self.show3D.connect("clicked()", self.toggle_3d)
         apply_layout.addWidget(self.show3D)
-        apply_layout.addStretch(1)
-        input_columns_layout.addWidget(self.applyContainer, 0, qt.Qt.AlignTop)
+        input_columns_layout.addWidget(self.applyContainer, 0, qt.Qt.AlignVCenter)
         settings_section_form = group("Settings")
         settings_columns = qt.QWidget()
         settings_columns_layout = qt.QHBoxLayout(settings_columns)
         settings_columns_layout.setContentsMargins(0, 0, 0, 0)
         settings_columns_layout.setSpacing(12)
         buttons = qt.QWidget()
-        settings_columns_layout.addWidget(buttons, 0, qt.Qt.AlignTop)
+        settings_columns_layout.addWidget(buttons, 0, qt.Qt.AlignVCenter)
         settings_controls = qt.QWidget()
         settings_form = qt.QFormLayout(settings_controls)
         settings_form.setContentsMargins(0, 0, 0, 0)
@@ -222,7 +228,6 @@ class Panel(qt.QWidget):
             button.setFixedSize(100, 30)
             button.connect("clicked()", callback)
             button_layout.addWidget(button)
-        button_layout.addStretch(1)
         results_form = group("Results")
         self.status = qt.QLabel("Ready. Select an input CT and review the settings.")
         self.status.wordWrap = True
@@ -535,9 +540,14 @@ class Panel(qt.QWidget):
             and segmentation.GetSegmentation().GetConversionParameter("Smoothing factor") in ("0", "0.0")
         )
         display = segmentation.GetDisplayNode() if segmentation is not None else None
-        available = display is not None
-        self.show3D.visible = available
+        available = display is not None and segmentation.GetSegmentation().GetNumberOfSegments() > 0
+        self.show3D.visible = True
         self.show3D.enabled = available
+        active = bool(available and display.GetVisibility() and display.GetVisibility3D()
+                      and segmentation.GetSegmentation().ContainsRepresentation("Closed surface"))
+        self.show3D.setChecked(active)
+        self.show3D.setText("Hide 3D" if active else "Show 3D")
+        self.show3D.setToolTip("Hide segmentation in 3D" if active else "Show segmentation in 3D")
         self.opacity.visible = available
         self.opacityLabel.visible = available
         self.opacity.enabled = available
@@ -564,6 +574,20 @@ class Panel(qt.QWidget):
         display = self.segmentation_display()
         if display is not None:
             display.SetOpacity3D(value)
+
+    def toggle_3d(self):
+        segmentation = self.segmentation_for_3d()
+        display = segmentation.GetDisplayNode() if segmentation is not None else None
+        if display is None:
+            self.update_3d_controls()
+            return
+        active = (display.GetVisibility() and display.GetVisibility3D()
+                  and segmentation.GetSegmentation().ContainsRepresentation("Closed surface"))
+        if active:
+            display.SetVisibility3D(False)
+        else:
+            self.show_3d()
+        self.update_3d_controls()
 
     def show_3d(self):
         segmentation = self.segmentation_for_3d()
