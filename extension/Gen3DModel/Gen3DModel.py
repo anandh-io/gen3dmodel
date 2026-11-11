@@ -28,12 +28,32 @@ QPushButton:disabled { color: palette(mid); }
 QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid palette(mid);
     border-radius: 6px; background: palette(base); color: palette(text); }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
-ctkCollapsibleButton { background: palette(base); border: 1px solid palette(mid);
-    border-radius: 5px; padding: 4px; font-weight: bold; }
-QGroupBox { border: 1px solid palette(mid); border-radius: 6px; margin-top: 10px; padding-top: 5px; }
+ctkCollapsibleButton { background: transparent; border: none; border-top: 1px solid palette(mid);
+    border-radius: 0px; padding: 4px 0px; font-weight: bold; }
+QGroupBox { border: none; border-top: 1px solid palette(midlight); border-radius: 0px; margin-top: 10px; padding-top: 5px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 4px; }
 QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
 QCheckBox { spacing: 7px; min-height: 22px; font-weight: normal; }
+
+QComboBox { padding-right: 26px; border-radius: 5px; }
+QComboBox:hover { border-color: #1976D2; }
+QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right;
+    width: 23px; border: none; border-left: 1px solid palette(midlight);
+    background: palette(alternate-base); border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
+QComboBox::down-arrow { image: none; width: 0px; height: 0px;
+    border-left: 4px solid transparent; border-right: 4px solid transparent;
+    border-top: 5px solid #1976D2; }
+QComboBox QAbstractItemView { background: palette(base); color: palette(text);
+    border: 1px solid palette(mid); padding: 3px; outline: none;
+    selection-background-color: #1976D2; selection-color: white; }
+QComboBox QAbstractItemView::item { min-height: 24px; padding: 2px 6px; }
+QScrollBar:vertical { width: 6px; background: transparent; margin: 0; border: none; }
+QScrollBar::handle:vertical { background: #1976D2; min-height: 28px; border-radius: 3px; }
+QScrollBar::handle:vertical:hover { background: #1565C0; }
+QScrollBar:horizontal { height: 6px; background: transparent; margin: 0; border: none; }
+QScrollBar::handle:horizontal { background: #1976D2; min-width: 28px; border-radius: 3px; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 """
 
 ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
@@ -219,6 +239,14 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
 
     def enter(self):
         self.moduleActive = True
+        # Slicer's module scrollbar belongs to an ancestor of this widget.
+        ancestor = self.parent.parentWidget()
+        while ancestor is not None:
+            if ancestor.inherits("QAbstractScrollArea"):
+                ancestor.verticalScrollBar().setStyleSheet(UI_STYLE)
+                ancestor.horizontalScrollBar().setStyleSheet(UI_STYLE)
+                break
+            ancestor = ancestor.parentWidget()
         self.refresh_ct_availability()
 
     def exit(self):
