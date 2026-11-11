@@ -213,6 +213,9 @@ class Panel(qt.QWidget):
         self.saveData = qt.QPushButton("Save / export data…")
         self.saveData.connect("clicked()", lambda: slicer.util.openSaveDataDialog())
         results_form.addRow(self.saveData)
+        self.exportDataset = qt.QPushButton("Export Dataset")
+        self.exportDataset.connect("clicked()", self.export_dataset_dialog)
+        results_form.addRow(self.exportDataset)
         self.output = None
         self.update_3d_controls()
         self.opacityTimer = qt.QTimer(self)
@@ -224,6 +227,86 @@ class Panel(qt.QWidget):
         if self.input.currentNode() is None and self.input.nodeCount > 0:
             self.input.setCurrentNode(self.input.nodeFromIndex(0))
         self.input_changed()
+
+    def export_dataset_dialog(self):
+        dialog = qt.QDialog(self)
+        dialog.setWindowTitle("Export HeadNeck Dataset")
+        dialog.setMinimumWidth(460)
+        form = qt.QFormLayout(dialog)
+        folder_row = qt.QWidget()
+        folder_layout = qt.QHBoxLayout(folder_row)
+        folder_layout.setContentsMargins(0, 0, 0, 0)
+        folder = qt.QLineEdit(str(slicer.app.settings().value("Gen3DModel/DatasetRoot", "")))
+        folder.setPlaceholderText("Path to HeadNeck_Research")
+        browse = qt.QPushButton("Browse…")
+        folder_layout.addWidget(folder)
+        folder_layout.addWidget(browse)
+        def select_folder():
+            selected = qt.QFileDialog.getExistingDirectory(dialog, "Select HeadNeck_Research", folder.text)
+            if selected:
+                folder.text = selected
+        browse.connect("clicked()", select_folder)
+        form.addRow("Dataset folder", folder_row)
+        patient = qt.QLineEdit()
+        patient.setPlaceholderText("HN_001 — enter patient ID manually")
+        form.addRow("Patient ID", patient)
+        mode = qt.QComboBox()
+        mode.addItems(["Create new patient", "Update existing patient"])
+        form.addRow("Action", mode)
+        ct = slicer.qMRMLNodeComboBox()
+        ct.nodeTypes = ["vtkMRMLScalarVolumeNode"]
+        ct.addEnabled = ct.removeEnabled = False
+        ct.setMRMLScene(slicer.mrmlScene)
+        ct.setCurrentNode(self.input.currentNode())
+        form.addRow("Reference CT", ct)
+        segmentation = slicer.qMRMLNodeComboBox()
+        segmentation.nodeTypes = ["vtkMRMLSegmentationNode"]
+        segmentation.addEnabled = segmentation.removeEnabled = False
+        segmentation.setMRMLScene(slicer.mrmlScene)
+        segmentation.setCurrentNode(self.segmentation_for_3d())
+        form.addRow("Segmentation", segmentation)
+        report = qt.QLabel("Exports CT, exclusive class labels, and the complete current scene.\nExisting class IDs and other patients are preserved.")
+        report.wordWrap = True
+        report.setTextFormat(qt.Qt.PlainText)
+        form.addRow(report)
+        export = qt.QPushButton("Export")
+        form.addRow(export)
+        def perform_export():
+            if not folder.text.strip():
+                report.text = "Select the HeadNeck_Research folder first."
+                return
+            try:
+                dialog.setEnabled(False)
+                report.text = "Validating existing dataset…"
+                slicer.app.processEvents()
+                state = DATASET_INSPECT(folder.text.strip(), patient.text.strip())
+                updating = mode.currentIndex == 1
+                if state["exists"] and not updating:
+                    raise ValueError("Patient already exists. Select Update existing patient.")
+                if updating and not state["exists"]:
+                    raise ValueError("Patient does not exist. Select Create new patient.")
+                if updating and not slicer.util.confirmYesNoDisplay(
+                    "Replace only %s CT, labelmap and scene files in:\n%s?\nOther patients will remain unchanged." % (patient.text.strip(), state["root"]),
+                    windowTitle="Confirm patient update"):
+                    return
+                export.enabled = False
+                def progress(message):
+                    report.text = message
+                    slicer.app.processEvents()
+                result = DATASET_EXPORT(folder.text.strip(), patient.text.strip(), ct.currentNode(),
+                                        segmentation.currentNode(), update=updating, progress=progress)
+                slicer.app.settings().setValue("Gen3DModel/DatasetRoot", str(state["root"]))
+                slicer.app.settings().sync()
+                report.text = "%s %s successfully.\nVerified training pairs: %d\n\n%s" % (
+                    result["action"], result["patient"], result["numTraining"], "\n".join(result["files"]))
+                self.status.text = "%s dataset entry %s. Training pairs: %d." % (result["action"], result["patient"], result["numTraining"])
+            except Exception as error:
+                report.text = "Export failed:\n" + str(error)
+            finally:
+                dialog.setEnabled(True)
+                export.enabled = True
+        export.connect("clicked()", perform_export)
+        dialog.exec_()
 
     def input_changed(self, *args):
         node = self.input.currentNode()

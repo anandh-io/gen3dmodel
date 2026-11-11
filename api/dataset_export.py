@@ -1,0 +1,232 @@
+"""Local-only dataset writer, embedded in /ui. No patient data is uploaded."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import tempfile
+import zipfile
+
+
+DATASET_CLASSES = (
+    "Body", "Bone", "Eyes", "Brain", "Spinal cord", "Internal jugular vein",
+    "Parotid", "Thyroid gland", "Heart", "Lungs", "Liver", "Deep back muscle",
+    "Air", "OtherOrg", "Fat",
+)
+
+
+def dataset_paths(root, patient):
+    root = Path(root).expanduser().resolve()
+    if not re.fullmatch(r"HN_[0-9]{3,}", patient):
+        raise ValueError("Patient ID must be HN_ followed by at least three digits, for example HN_001.")
+    dataset = root / "nnUNet_Dataset" / "Dataset001_HeadNeck"
+    return root, dataset, (
+        dataset / "imagesTr" / (patient + "_0000.nii.gz"),
+        dataset / "labelsTr" / (patient + ".nii.gz"),
+        root / "Original_Data" / (patient + ".mrb"),
+    )
+
+
+def validate_mapping(metadata):
+    labels = metadata.get("labels")
+    if not isinstance(labels, dict) or labels.get("background") != 0:
+        raise ValueError("dataset.json must define background as class 0.")
+    if any(type(v) is not int or v < 0 for v in labels.values()):
+        raise ValueError("Only integer class mappings are supported; existing mapping was not changed.")
+    if len(set(labels.values())) != len(labels) or sorted(labels.values()) != list(range(len(labels))):
+        raise ValueError("Existing class IDs must be unique and consecutive from 0; no IDs were changed.")
+    if max(labels.values()) > 65535:
+        raise ValueError("Class IDs exceed the supported uint16 range.")
+    missing = set(DATASET_CLASSES) - set(labels)
+    if missing:
+        raise ValueError("Existing mapping is missing classes: " + ", ".join(sorted(missing)))
+    if metadata.get("channel_names") != {"0": "CT"} or metadata.get("file_ending") != ".nii.gz":
+        raise ValueError("Expected single-channel CT with file_ending .nii.gz; existing metadata was not changed.")
+    return labels
+
+
+def verify_pair(image_path, label_path, labels):
+    import nibabel as nib
+    import numpy as np
+    image, label = nib.load(str(image_path)), nib.load(str(label_path))
+    if len(image.shape) != 3 or image.shape != label.shape or not np.allclose(image.affine, label.affine, atol=1e-5, rtol=0):
+        raise ValueError("CT/label geometry mismatch: " + image_path.name)
+    allowed = set(labels.values())
+    nonzero = False
+    for z in range(image.shape[2]):
+        ct_slice = np.asarray(image.dataobj[:, :, z])
+        values = np.asarray(label.dataobj[:, :, z])
+        if not np.isfinite(ct_slice).all() or not np.isfinite(values).all():
+            raise ValueError("Nonfinite CT or labels: " + image_path.name)
+        if not set(np.unique(values)).issubset(allowed):
+            raise ValueError("Unknown class IDs in " + label_path.name)
+        nonzero |= bool(np.any(values))
+    if not nonzero:
+        raise ValueError("Empty training labelmap: " + label_path.name)
+
+
+def inspect_dataset(root, patient):
+    root, dataset, paths = dataset_paths(root, patient)
+    if root.name != "HeadNeck_Research":
+        raise ValueError("Select or enter the main folder named HeadNeck_Research.")
+    for directory in (root, root / "Original_Data", root / "nnUNet_Dataset", dataset,
+                      dataset / "imagesTr", dataset / "labelsTr"):
+        if directory.exists() and not directory.is_dir():
+            raise ValueError("Expected a folder: " + str(directory))
+        if directory.is_symlink():
+            raise ValueError("Linked dataset folders are unsupported: " + str(directory))
+    metadata_path = dataset / "dataset.json"
+    original = root / "Original_Data"
+    images, label_files = {}, {}
+    for directory, pattern, target in ((dataset / "imagesTr", r"(HN_[0-9]{3,})_0000\.nii\.gz", images),
+                                        (dataset / "labelsTr", r"(HN_[0-9]{3,})\.nii\.gz", label_files)):
+        if directory.exists():
+            for path in directory.iterdir():
+                match = re.fullmatch(pattern, path.name)
+                if not match or not path.is_file() or path.is_symlink():
+                    raise ValueError("Unexpected file or patient subfolder: " + str(path))
+                target[match[1]] = path
+    if not metadata_path.exists() and (images or label_files or (original.exists() and any(original.iterdir()))):
+        raise ValueError("Existing patient data has no dataset.json; cannot safely infer class IDs.")
+    if metadata_path.exists():
+        if metadata_path.is_symlink():
+            raise ValueError("Linked dataset.json is unsupported.")
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    else:
+        metadata = {"channel_names": {"0": "CT"}, "labels": {"background": 0, **{name: i + 1 for i, name in enumerate(DATASET_CLASSES)}},
+                    "numTraining": 0, "file_ending": ".nii.gz"}
+    labels = validate_mapping(metadata)
+    problems = []
+    for case in sorted(set(images) | set(label_files)):
+        if case not in images or case not in label_files:
+            problems.append(case + ": missing CT or labelmap")
+        elif case != patient:
+            try:
+                verify_pair(images[case], label_files[case], labels)
+            except Exception as error:
+                problems.append(case + ": " + str(error))
+        if not (original / (case + ".mrb")).is_file():
+            problems.append(case + ": missing Original_Data scene")
+    if original.exists():
+        for scene in original.glob("*.mrb"):
+            case = scene.name[:-4]
+            if case not in images or case not in label_files:
+                problems.append(case + ": scene has no complete CT/label pair")
+    # An explicit update can repair only the selected patient's incomplete entry.
+    other_problems = [problem for problem in problems if not problem.startswith(patient + ":")]
+    if other_problems:
+        raise ValueError("Dataset validation failed; no files changed:\n" + "\n".join(other_problems))
+    return {"root": root, "dataset": dataset, "paths": paths, "metadata": metadata,
+            "patients": set(images) & set(label_files), "exists": any(p.exists() for p in paths),
+            "warnings": problems}
+
+
+def commit_dataset_files(staged, destinations):
+    """Roll back this patient's files and metadata if a replacement fails."""
+    backups, installed = [], []
+    try:
+        for index, (source, destination) in enumerate(zip(staged, destinations)):
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            backup = source.parent / ("backup_%d" % index)
+            if destination.exists():
+                if destination.is_symlink() or not destination.is_file():
+                    raise ValueError("Unsafe export destination: " + str(destination))
+                os.replace(destination, backup)
+                backups.append((destination, backup))
+            os.replace(source, destination)
+            installed.append(destination)
+    except BaseException:
+        for path in reversed(installed):
+            path.unlink()
+        for destination, backup in reversed(backups):
+            os.replace(backup, destination)
+        raise
+    for destination, backup in backups:
+        backup.unlink()
+
+
+def export_dataset(root, patient, volume, segmentation, update=False, progress=lambda message: None):
+    import nibabel as nib
+    import numpy as np
+    import slicer
+    root, dataset, paths = dataset_paths(root, patient)
+    if root.name != "HeadNeck_Research":
+        raise ValueError("The main folder must be named HeadNeck_Research.")
+    root.mkdir(parents=True, exist_ok=True)
+    lock = root / ".dataset-export.lock"
+    try:
+        descriptor = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise ValueError("Another export is active (or an interrupted export left .dataset-export.lock).")
+    os.close(descriptor)
+    staging = None
+    try:
+        progress("Validating existing dataset…")
+        state = inspect_dataset(root, patient)
+        if state["exists"] and not update:
+            raise ValueError("Patient already exists. Choose Update existing patient and confirm replacement.")
+        if update and not state["exists"]:
+            raise ValueError("Patient does not exist. Choose Create new patient.")
+        if volume is None or volume.GetImageData() is None or segmentation is None:
+            raise ValueError("Select a CT and segmentation before exporting.")
+        if volume.GetParentTransformNode() or segmentation.GetParentTransformNode():
+            raise ValueError("Harden CT and segmentation transforms before exporting.")
+        associated = segmentation.GetAttribute("SolidBody.InputVolumeID")
+        if associated and associated != volume.GetID():
+            raise ValueError("The segmentation belongs to a different CT. Select its reference CT.")
+        labels = state["metadata"]["labels"]
+        seg = segmentation.GetSegmentation()
+        names = [seg.GetNthSegment(i).GetName() for i in range(seg.GetNumberOfSegments())]
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate segment names; class mapping would be ambiguous.")
+        unknown = set(names) - set(labels) - {"RemovedBed_support"}
+        missing = set(DATASET_CLASSES) - set(names)
+        if unknown or missing or "background" in names:
+            raise ValueError("Segment mapping mismatch. Missing: %s; unknown: %s" % (sorted(missing), sorted(unknown)))
+        staging = Path(tempfile.mkdtemp(prefix=".dataset-export-", dir=str(root)))
+        staged = [staging / path.name for path in paths]
+        progress("Exporting reference CT…")
+        if not slicer.util.saveNode(volume, str(staged[0])):
+            raise RuntimeError("CT export failed.")
+        ct = nib.load(str(staged[0]))
+        shape = tuple(reversed(ct.shape))
+        result = np.zeros(shape, dtype=np.uint16)
+        for name, value in labels.items():
+            segment_id = seg.GetSegmentIdBySegmentName(name)
+            if not value or not segment_id:
+                continue
+            progress("Exporting class: " + name)
+            mask = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, segment_id, volume).astype(bool)
+            if mask.shape != shape:
+                raise ValueError("Segment geometry mismatch: " + name)
+            if np.any(mask & (result != 0)):
+                raise ValueError("Segments overlap at " + name + ". Run final voxel ownership validation first.")
+            result[mask] = value
+        label_image = nib.Nifti1Image(result.transpose(2, 1, 0), ct.affine)
+        label_image.header.set_xyzt_units(*ct.header.get_xyzt_units())
+        nib.save(label_image, str(staged[1]))
+        del result
+        progress("Saving original scene bundle…")
+        if not slicer.util.saveScene(str(staged[2])):
+            raise RuntimeError("Scene bundle export failed.")
+        with zipfile.ZipFile(staged[2]) as archive:
+            if archive.testzip() is not None or not any(name.endswith(".mrml") for name in archive.namelist()):
+                raise ValueError("Scene bundle verification failed.")
+        progress("Verifying CT, labels and class IDs…")
+        verify_pair(staged[0], staged[1], labels)
+        metadata = state["metadata"]
+        metadata["numTraining"] = len(state["patients"] | {patient})
+        metadata_file = staging / "dataset.json"
+        metadata_file.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+        progress("Committing verified patient files…")
+        commit_dataset_files(staged + [metadata_file], list(paths) + [dataset / "dataset.json"])
+        return {"patient": patient, "files": [str(p) for p in paths], "numTraining": metadata["numTraining"],
+                "action": "Updated" if update else "Created"}
+    finally:
+        if staging is not None:
+            if list(staging.glob("backup_*")):
+                # Recovery files must survive if rollback itself was interrupted.
+                print("Dataset recovery backups retained at " + str(staging))
+            else:
+                shutil.rmtree(staging)
+        lock.unlink()

@@ -68,6 +68,10 @@ For Vercel, deploy this directory using `vercel.json` and set environment variab
 
 See [API reference](docs/API.md) and [extension installation](extension/README.md). Changing code requires redeployment before hosted downloads reflect it. Changing the deployment URL requires downloading the module again.
 
+Use **Results > Export Dataset** for patient-numbered nnU-Net CT/label pairs and
+original MRB scenes. See [dataset export](docs/DATASET_EXPORT.md) for folder layout,
+manual numbering, validation, and updating existing patients.
+
 ## Standalone scripts
 
 Run the files under `tools/` inside Slicer. `SolidBody.py` starts segmentation, `CT_Interpolated_1mm.py` and `CT_Interpolated_0_5mm.py` create interpolated CTs, and `Check_Unused_Voxels.py` audits voxel ownership. Keep the whole project together so the entry scripts can import `solidbody_pipeline`.

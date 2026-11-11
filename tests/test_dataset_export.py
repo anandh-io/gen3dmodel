@@ -1,0 +1,152 @@
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from api.dataset_export import DATASET_CLASSES, commit_dataset_files, dataset_paths, export_dataset, inspect_dataset
+
+
+class DatasetExportTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            import nibabel as nib
+            import numpy as np
+        except ImportError:
+            self.skipTest("Run with PythonSlicer for nibabel and NumPy")
+        self.nib, self.np = nib, np
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / "HeadNeck_Research"
+        self.volume = SimpleNamespace(GetImageData=lambda: object(), GetParentTransformNode=lambda: None, GetID=lambda: "ct")
+        self.names = list(DATASET_CLASSES)
+        segments = SimpleNamespace(GetNumberOfSegments=lambda: len(self.names),
+            GetNthSegment=lambda i: SimpleNamespace(GetName=lambda: self.names[i]),
+            GetSegmentIdBySegmentName=lambda name: name if name in self.names else "")
+        self.segmentation = SimpleNamespace(GetSegmentation=lambda: segments,
+            GetParentTransformNode=lambda: None, GetAttribute=lambda name: "ct" if name == "SolidBody.InputVolumeID" else None)
+        def save_ct(node, path):
+            nib.save(nib.Nifti1Image(np.arange(64, dtype=np.int16).reshape(4, 4, 4), np.diag([1., 2., 3., 1.])), path)
+            return True
+        def save_scene(path):
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("scene/scene.mrml", "<MRML/>")
+            return True
+        def mask(node, name, volume):
+            result = np.zeros((4, 4, 4), dtype=np.uint8)
+            result.flat[self.names.index(name)] = 1
+            return result
+        self.slicer = SimpleNamespace(util=SimpleNamespace(saveNode=save_ct, saveScene=save_scene,
+            arrayFromSegmentBinaryLabelmap=mask))
+        self.mock_slicer = patch.dict("sys.modules", {"slicer": self.slicer})
+        self.mock_slicer.start()
+        self.addCleanup(self.mock_slicer.stop)
+
+    def export(self, patient="HN_001", **kwargs):
+        return export_dataset(self.root, patient, self.volume, self.segmentation, **kwargs)
+
+    def test_new_add_update_reuses_mapping_and_preserves_other_patient(self):
+        self.export()
+        _, dataset, paths = dataset_paths(self.root, "HN_001")
+        before = {path: path.read_bytes() for path in paths}
+        metadata_path = dataset / "dataset.json"
+        metadata = json.loads(metadata_path.read_text())
+        a, b = DATASET_CLASSES[:2]
+        metadata["labels"][a], metadata["labels"][b] = metadata["labels"][b], metadata["labels"][a]
+        metadata["description"] = "preserve me"
+        metadata_path.write_text(json.dumps(metadata))
+        self.export("HN_002")
+        self.export("HN_002", update=True)
+        for path, content in before.items():
+            self.assertEqual(path.read_bytes(), content)
+        after = json.loads(metadata_path.read_text())
+        self.assertEqual(after["labels"], metadata["labels"])
+        self.assertEqual(after["description"], "preserve me")
+        self.assertEqual(after["numTraining"], 2)
+        _, _, second = dataset_paths(self.root, "HN_002")
+        labels = self.nib.load(str(second[1])).get_fdata().transpose(2, 1, 0)
+        self.assertEqual(labels.flat[0], metadata["labels"][a])
+        self.assertEqual(sorted(p.name for p in (dataset / "imagesTr").iterdir()), ["HN_001_0000.nii.gz", "HN_002_0000.nii.gz"])
+
+    def test_existing_requires_explicit_update(self):
+        self.export()
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.export()
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            self.export("HN_003", update=True)
+
+    def test_unknown_label_value_and_invalid_mapping_are_not_silently_rewritten(self):
+        self.export()
+        _, dataset, paths = dataset_paths(self.root, "HN_001")
+        image = self.nib.load(str(paths[1]))
+        values = self.np.asarray(image.dataobj).copy()
+        values[0, 0, 0] = 99
+        self.nib.save(self.nib.Nifti1Image(values, image.affine), str(paths[1]))
+        with self.assertRaisesRegex(ValueError, "Unknown class IDs"):
+            self.export("HN_002")
+        metadata_path = dataset / "dataset.json"
+        metadata = json.loads(metadata_path.read_text())
+        metadata["labels"]["Body"] = 0
+        metadata_path.write_text(json.dumps(metadata))
+        before = metadata_path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "unique and consecutive"):
+            self.export(update=True)
+        self.assertEqual(metadata_path.read_bytes(), before)
+
+    def test_concurrent_export_is_blocked(self):
+        self.root.mkdir()
+        lock = self.root / ".dataset-export.lock"
+        lock.write_text("active")
+        with self.assertRaisesRegex(ValueError, "Another export"):
+            self.export()
+        self.assertEqual(lock.read_text(), "active")
+
+    def test_broken_other_patient_blocks_export(self):
+        self.export()
+        _, _, paths = dataset_paths(self.root, "HN_001")
+        paths[1].unlink()
+        with self.assertRaisesRegex(ValueError, "missing CT or labelmap"):
+            self.export("HN_002")
+        # Explicitly repair the selected entry without renumbering it.
+        self.export(update=True)
+
+    def test_bad_geometry_unknown_labels_and_subfolders_block_export(self):
+        self.export()
+        _, dataset, paths = dataset_paths(self.root, "HN_001")
+        self.nib.save(self.nib.Nifti1Image(self.np.ones((2, 2, 2), dtype=self.np.uint8), self.np.eye(4)), str(paths[1]))
+        with self.assertRaisesRegex(ValueError, "geometry mismatch"):
+            self.export("HN_002")
+        self.export(update=True)
+        (dataset / "imagesTr" / "HN_002").mkdir()
+        with self.assertRaisesRegex(ValueError, "patient subfolder"):
+            inspect_dataset(self.root, "HN_002")
+
+    def test_failed_scene_export_leaves_patient_unchanged(self):
+        self.export()
+        _, dataset, paths = dataset_paths(self.root, "HN_001")
+        tracked = list(paths) + [dataset / "dataset.json"]
+        before = {path: path.read_bytes() for path in tracked}
+        self.slicer.util.saveScene = lambda path: False
+        with self.assertRaisesRegex(RuntimeError, "Scene bundle"):
+            self.export(update=True)
+        self.assertEqual(before, {path: path.read_bytes() for path in tracked})
+        self.assertFalse((self.root / ".dataset-export.lock").exists())
+
+    def test_commit_failure_rolls_back(self):
+        self.root.mkdir()
+        old, new = self.root / "old", self.root / "new"
+        old.write_text("original")
+        new.write_text("replacement")
+        with self.assertRaises(FileNotFoundError):
+            commit_dataset_files([new, self.root / "missing"], [old, self.root / "other"])
+        self.assertEqual(old.read_text(), "original")
+
+    def test_path_traversal_and_overlapping_segments_are_rejected(self):
+        with self.assertRaises(ValueError):
+            self.export("../HN_001")
+        self.slicer.util.arrayFromSegmentBinaryLabelmap = lambda *args: self.np.ones((4, 4, 4), dtype=bool)
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            self.export()
+        self.assertFalse(dataset_paths(self.root, "HN_001")[2][0].exists())

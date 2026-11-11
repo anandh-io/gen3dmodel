@@ -133,6 +133,9 @@ def get_ui_code():
     """Public Slicer UI and defaults; processing routes are public."""
     source = Path(__file__).with_name("ui.py").read_text(encoding="utf-8")
     header = "import json\nMETADATA = json.loads(" + repr(json.dumps(metadata())) + ")\n"
+    exporter = Path(__file__).with_name("dataset_export.py").read_text(encoding="utf-8")
+    header += "_dataset_namespace = {}\nexec(compile(" + repr(exporter) + ", '<Gen3DModel dataset export>', 'exec'), _dataset_namespace)\n"
+    header += "DATASET_EXPORT = _dataset_namespace['export_dataset']\nDATASET_INSPECT = _dataset_namespace['inspect_dataset']\n"
     return PlainTextResponse(header + source, headers={"Cache-Control": "no-store"})
 
 
