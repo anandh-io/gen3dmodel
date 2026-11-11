@@ -361,7 +361,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             panel.reload.setStyleSheet("QToolButton { background: transparent; border: none; padding: 4px; }")
             panel.reload.connect("clicked()", lambda: self.load_ui() if self.pending is None else None)
             row = panel.applyContainer.layout()
-            row.insertWidget(row.indexOf(panel.run) + 1, panel.reload)
+            row.insertWidget(row.indexOf(panel.run), panel.reload)
+            row.insertSpacing(row.indexOf(panel.run), 12)
         if input_section is not None and hasattr(panel, "applyContainer"):
             if panel.layout().indexOf(panel.applyContainer) >= 0:
                 panel.layout().removeWidget(panel.applyContainer)
