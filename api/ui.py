@@ -1,10 +1,15 @@
 """Server-owned Slicer panel. METADATA is supplied by GET /ui."""
 import json
-from types import SimpleNamespace
 import qt
 import ctk
 import slicer
 from urllib.parse import urlencode
+
+ACKNOWLEDGEMENT_TEXT = """
+<p>Gen3DModel is a 3D Slicer extension designed to support CT image processing, automated anatomical segmentation, and 3D model generation.</p>
+<p>Developed by <b>Anandh S, Indian Institute of Technology Madras</b>.</p>
+<p>We gratefully acknowledge the developers and contributors of <b>3D Slicer</b> and <b>TotalSegmentator</b>, whose open-source software supports the functionality of this extension.</p>
+"""
 
 
 class Panel(qt.QWidget):
@@ -29,7 +34,7 @@ class Panel(qt.QWidget):
             form.setLabelAlignment(qt.Qt.AlignLeft)
             return form
 
-        input_form = group("Input CT")
+        input_form = group("Input and operation")
         self.input = slicer.qMRMLNodeComboBox()
         self.input.nodeTypes = ["vtkMRMLScalarVolumeNode"]
         self.input.noneEnabled = True
@@ -37,31 +42,12 @@ class Panel(qt.QWidget):
         self.input.removeEnabled = False
         self.input.setMRMLScene(slicer.mrmlScene)
         input_form.addRow("CT volume", self.input)
-        # Own the visible field here. Reparenting the loader's initially hidden
-        # token widget can leave it hidden after UI refreshes in PythonQt.
-        self.authKey = qt.QLineEdit(self)
-        self.authKey.setEchoMode(qt.QLineEdit.Password)
-        self.authKey.setPlaceholderText("Enter API auth key before Run")
-        self.authKey.setMinimumHeight(24)
-        # Older installed loaders may hold a deleted QLineEdit from a prior UI.
-        # Replace it with plain session data; never retain a credential widget.
-        key = getattr(host, "_api_token", "")
-        try:
-            if hasattr(host, "token"):
-                key = host.token.text
-        except (RuntimeError, ValueError, AttributeError):
-            pass
-        host.token = SimpleNamespace(text=key)
-        self.authKey.text = key
-        self.authKey.connect("textChanged(QString)", self.remember_key)
-        input_form.addRow("API auth key", self.authKey)
-        self.authKey.show()
         self.inputInfo = qt.QLabel("Select the CT to process.")
         self.inputInfo.wordWrap = True
         input_form.addRow(self.inputInfo)
         self.input.connect("currentNodeChanged(vtkMRMLNode*)", self.input_changed)
 
-        operation_form = group("Operation")
+        operation_form = input_form
         self.operation = qt.QComboBox()
         self.operation.addItems(["Segmentation / 3D model", "CT enhancement"])
         operation_form.addRow("Workflow", self.operation)
@@ -120,7 +106,9 @@ class Panel(qt.QWidget):
             button.connect("clicked()", callback)
             button_layout.addWidget(button)
         settings_form.addRow(buttons)
-        self.run = getattr(host, "runButton", None)
+        self.run = qt.QPushButton("Apply")
+        self.run.connect("clicked()", self.run_selected)
+        settings_form.addRow(self.run)
         results_form = group("Results")
         self.status = qt.QLabel("Ready. Select an input CT and review the settings.")
         self.status.wordWrap = True
@@ -351,21 +339,8 @@ class Panel(qt.QWidget):
             raise ValueError("Select an original CT for the original target")
         return node
 
-    def remember_key(self, key):
-        self.host.token.text = key
-        self.host._api_token = key
-
-    def require_auth(self):
-        key = self.authKey.text.strip()
-        if not key:
-            self.authKey.setFocus()
-            raise ValueError("Enter the API auth key in Input CT before clicking Run.")
-        if hasattr(self.host, "token"):
-            self.host.token.text = key
-
     def submit(self):
         try:
-            self.require_auth()
             values = self.values()
             self.selected = self.select_input(values["target"])
             self.requested = values
@@ -398,7 +373,6 @@ class Panel(qt.QWidget):
 
     def enhance(self):
         try:
-            self.require_auth()
             target = self.values()["target"]
             if target not in ("1", "0.5"):
                 raise ValueError("Choose target 1 or 0.5 for interpolation")

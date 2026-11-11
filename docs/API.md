@@ -7,9 +7,9 @@ Base URL: `https://scripts-iitmed.vercel.app`. The server only generates code an
 | Method | Path | Auth | Returns |
 | --- | --- | --- | --- |
 | GET | `/ui` | Public | Python UI with current configuration schema/defaults |
-| POST | `/pipeline` | Bearer key | Validated configuration and processing artifact |
-| GET | `/pipeline` | Bearer key | Legacy processing script with four query options |
-| GET | `/ct-enhancement?target=1` | Bearer key | CT interpolation script |
+| POST | `/pipeline` | Public | Validated configuration and processing artifact |
+| GET | `/pipeline` | Public | Legacy processing script with four query options |
+| GET | `/ct-enhancement?target=1` | Public | CT interpolation script |
 | GET | `/api/config/schema` | Bearer key | Configuration schema, defaults and UI sections |
 | GET | `/extension/download` | Browser Basic login | Fresh extension ZIP |
 | GET | `/module.py` | Public | Small Slicer loader |
@@ -20,7 +20,7 @@ Base URL: `https://scripts-iitmed.vercel.app`. The server only generates code an
 
 ## Authentication
 
-Processing uses `Authorization: Bearer <SOLIDBODY_API_TOKEN>`. ZIP downloads use HTTP Basic authentication: username `GEN3DMODEL_DOWNLOAD_USERNAME` (default `gen3dmodel`) and password `SOLIDBODY_API_TOKEN`. A missing/invalid ZIP login returns 401 with a Basic challenge so Chrome displays its credentials popup. Browsers can remember credentials within the session.
+Processing routes require no API key. The configuration schema route retains Bearer authentication. ZIP downloads use HTTP Basic authentication: username `GEN3DMODEL_DOWNLOAD_USERNAME` (default `gen3dmodel`) and password `SOLIDBODY_API_TOKEN`. A missing/invalid ZIP login returns 401 with a Basic challenge so Chrome displays its credentials popup. Browsers can remember credentials within the session.
 
 No key is embedded in downloaded files. Missing server authentication configuration returns 503 after credentials are supplied. Missing/invalid credentials return 401. UI/bootstrap requests require no credentials.
 

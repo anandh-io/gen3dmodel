@@ -44,7 +44,7 @@ Defaults are read from the processing source. There are no generated defaults or
 
 1. Browser downloads `/extension/download` after a username/password prompt. The ZIP is rebuilt in memory on every request.
 2. The installed Slicer module loads `/ui` without a key.
-3. Run submits settings to `/pipeline` with the session API key.
+3. Apply submits settings to `/pipeline` without an API key.
 4. The backend validates settings and returns a Python artifact assembled from `solidbody_pipeline`.
 5. Slicer verifies the artifact digest and runs it against the selected CT. CT data stays local.
 
@@ -62,7 +62,7 @@ For Vercel, deploy this directory using `vercel.json` and set environment variab
 
 | Variable | Purpose / default |
 | --- | --- |
-| `SOLIDBODY_API_TOKEN` | Required processing key and ZIP password |
+| `SOLIDBODY_API_TOKEN` | ZIP password and configuration-schema key |
 | `GEN3DMODEL_DOWNLOAD_USERNAME` | ZIP username; `gen3dmodel` |
 | `GEN3DMODEL_PUBLIC_URL` | Public HTTPS base URL; `https://scripts-iitmed.vercel.app` |
 

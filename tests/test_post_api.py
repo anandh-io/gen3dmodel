@@ -275,7 +275,7 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(set(request_body["content"]["application/json"]["schema"]["properties"]["configuration"]["properties"]), set(full))
 
     def test_auth_is_required_before_body_parsing(self):
-        for method, path in (("POST", "/pipeline"), ("GET", "/api/config/schema")):
+        for method, path in (("GET", "/api/config/schema"),):
             for token in (None, "incorrect", "unit-test-token眼"):
                 status, headers, data = self.request(method, path, b"{", token=token)
                 self.assertEqual(status, 401)
@@ -297,10 +297,10 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.request(body=b"{}", content_type="text/plain")[0], 415)
         self.assertEqual(self.request(body=b" " * (1024 * 1024 + 1))[0], 413)
 
-    def test_missing_environment_secret_fails_closed(self):
+    def test_processing_does_not_require_environment_secret(self):
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(self.request()[0], 503)
-            self.assertEqual(self.request(token=None)[0], 401)
+            self.assertEqual(self.request()[0], 200)
+            self.assertEqual(self.request(token=None)[0], 200)
 
     def test_generation_failures_do_not_leak_sensitive_detail(self):
         with patch("api.index.build_configured_script", side_effect=OSError("secret patient path")):
@@ -315,13 +315,12 @@ class HTTPTests(unittest.TestCase):
         self.assertTrue(script.endswith("run_pipeline(outer_body=1, target='original', speed='normal', higher_order_resampling=True)\n"))
         self.assertEqual(self.request("GET", "/pipeline?target=invalid")[0], 422)
         status, headers, data = self.request("GET", "/pipeline", token=None)
-        self.assertEqual(status, 401)
-        self.assertEqual(data, {"detail": "Invalid or missing bearer token"})
-        self.assertEqual(headers[b"www-authenticate"], b"Bearer")
+        self.assertEqual(status, 200)
+        self.assertIn("run_pipeline", data)
         status, headers, script = self.request("GET", "/ct-enhancement?target=original")
         self.assertEqual(status, 200)
         self.assertIn("No interpolation was requested", script)
-        self.assertEqual(self.request("GET", "/ct-enhancement", token="wrong")[0], 401)
+        self.assertEqual(self.request("GET", "/ct-enhancement", token="wrong")[0], 200)
 
 
 if __name__ == "__main__":

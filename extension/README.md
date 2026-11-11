@@ -20,7 +20,9 @@ The installer copies the bundled module and icon into Slicer's application data 
 
 ## Run
 
-Open Gen3DModel. Click Reload to get the UI from https://scripts-iitmed.vercel.app, select the CT and settings, and click Run. UI loading is public. Processing prompts for your API auth key, retained only for the session. Closing the segmentation progress popup cancels the workflow; a native operation already underway must return before cancellation takes effect. Partial scene results remain.
+The Gen3DModel icon appears immediately before the "Modules:" label in Slicer's module selection toolbar after startup. Click it to open the module. It does not create a separate toolbar row. To add this feature to an existing installation, replace the installed module with this updated version and restart Slicer; the panel's Reload button updates the remote UI only.
+
+Open Gen3DModel to load the UI automatically from https://scripts-iitmed.vercel.app. Select the CT, workflow and settings, then click Apply. UI loading and processing require no API key. Downloads retain password authentication. Closing the segmentation progress popup cancels the workflow; a native operation already underway must return before cancellation takes effect. Partial scene results remain.
 
 Requires Slicer 5.12, internet access, the processing dependencies (NumPy, SciPy, VTK, nibabel and TotalSegmentator), and the TotalSegmentator Slicer extension when using its body model. The module installer does not install models or inference dependencies.
 

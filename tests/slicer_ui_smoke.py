@@ -48,38 +48,13 @@ try:
     assert widget.panel.values() == backend_defaults()
     assert not hasattr(widget, "connection")
     assert not hasattr(widget, "reloadCollapsibleButton")
-    assert [b.text for b in (widget.loadButton, widget.runButton, widget.show3DButton)] == ["Reload", "Run", "Show 3D"]
+    assert widget.loadButton.isHidden() and widget.show3DButton.isHidden()
+    assert widget.runButton.text == "Apply"
+    assert widget.runButton == widget.panel.run
     assert widget.runButton.enabled
-    # A real, panel-owned password editor survives repeated Reload operations.
-    parent.resize(600, 850)
-    parent.show()
-    slicer.app.processEvents()
-    assert widget.panel.authKey.visible and widget.panel.authKey.height >= 24
-    widget.panel.authKey.text = "smoke-test-key"
-    assert widget.token.text == "smoke-test-key"
-    widget.install_ui(code)
-    slicer.app.processEvents()
-    assert widget.panel.authKey.visible
-    assert widget.panel.authKey.text == "smoke-test-key"
-    # Upgrade compatibility: an older loader can retain a dead Qt token widget.
-    obsolete = qt.QLineEdit()
-    obsolete.deleteLater()
-    qt.QCoreApplication.sendPostedEvents(None, qt.QEvent.DeferredDelete)
-    widget.token = obsolete
-    widget.install_ui(code)
-    slicer.app.processEvents()
-    widget.panel.authKey.text = "replacement-after-deletion"
-    assert widget.token.text == "replacement-after-deletion"
-    widget.panel.authKey.text = ""
-    try:
-        widget.panel.require_auth()
-        raise AssertionError("Empty auth key must be rejected before a request")
-    except ValueError:
-        pass
-    widget.panel.authKey.text = "smoke-test-key"
-    widget.panel.require_auth()
-    assert widget.token.text == "smoke-test-key"
-    widget.panel.authKey.text = ""
+    assert not hasattr(widget.panel, "authKey")
+    assert "Input and operation" in widget.panel.groups
+    assert "Operation" not in widget.panel.groups
     assert not widget.show3DButton.enabled
     result = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode")
     result.CreateDefaultDisplayNodes()

@@ -58,7 +58,7 @@ def _reject_constant(value):
     raise ValueError("Nonstandard JSON constant")
 
 
-@app.post("/pipeline", dependencies=[Depends(require_auth)], openapi_extra={"requestBody": {"required": False, "content": {"application/json": {"schema": request_schema()}}}})
+@app.post("/pipeline", openapi_extra={"requestBody": {"required": False, "content": {"application/json": {"schema": request_schema()}}}})
 async def post_pipeline(request: Request):
     raw = bytearray()
     async for chunk in request.stream():
@@ -112,8 +112,6 @@ def get_solidbody_code(
     ),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> PlainTextResponse:
-    _authenticate(credentials)
-
     script = build_pipeline_script(outer_body, target, speed, higher_order_resampling)
     return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")
 
@@ -126,15 +124,13 @@ def get_ct_enhancement_code(
     ),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> PlainTextResponse:
-    _authenticate(credentials)
-
     script = build_ct_enhancement_script(target)
     return PlainTextResponse(content=script, media_type="text/plain; charset=utf-8")
 
 
 @app.get("/ui", response_class=PlainTextResponse)
 def get_ui_code():
-    """Public Slicer UI and defaults; processing routes require authentication."""
+    """Public Slicer UI and defaults; processing routes are public."""
     source = Path(__file__).with_name("ui.py").read_text(encoding="utf-8")
     header = "import json\nMETADATA = json.loads(" + repr(json.dumps(metadata())) + ")\n"
     return PlainTextResponse(header + source, headers={"Cache-Control": "no-store"})
