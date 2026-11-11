@@ -12,11 +12,8 @@ import slicer
 from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadableModuleWidget
 
 BASE_URL = "https://scripts-iitmed.vercel.app"
-ACKNOWLEDGEMENT_TEXT = """
-<p>Gen3DModel is a 3D Slicer extension designed to support CT image processing, automated anatomical segmentation, and 3D model generation.</p>
-<p>Developed by <b>Anandh S, Indian Institute of Technology Madras</b>.</p>
-<p>We gratefully acknowledge the developers and contributors of <b>3D Slicer</b> and <b>TotalSegmentator</b>, whose open-source software supports the functionality of this extension.</p>
-"""
+ACKNOWLEDGEMENT_TEXT = """Gen3DModel - Developed by Anandh S, IIT Madras.
+Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools."""
 
 
 class SessionToken:
@@ -155,7 +152,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.layout.addWidget(acknowledgement)
         self.acknowledgement = acknowledgement
         self.importButton = qt.QPushButton("Import CT")
-        self.importButton.connect("clicked()", lambda: slicer.util.selectModule("Data"))
+        self.importButton.connect("clicked()", lambda: slicer.util.selectModule("DICOM"))
         self.layout.addWidget(self.importButton)
         self.importButton.hide()
         self.moduleActive = False
