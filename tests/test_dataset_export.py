@@ -27,6 +27,8 @@ class DatasetExportTests(unittest.TestCase):
             GetSegmentIdBySegmentName=lambda name: name if name in self.names else "")
         self.segmentation = SimpleNamespace(GetSegmentation=lambda: segments,
             GetParentTransformNode=lambda: None, GetAttribute=lambda name: "ct" if name == "SolidBody.InputVolumeID" else None)
+        self.hidden = set()
+        self.segmentation.GetDisplayNode = lambda: SimpleNamespace(GetSegmentVisibility=lambda name: name not in self.hidden)
         def save_ct(node, path):
             nib.save(nib.Nifti1Image(np.arange(64, dtype=np.int16).reshape(4, 4, 4), np.diag([1., 2., 3., 1.])), path)
             return True
@@ -76,6 +78,32 @@ class DatasetExportTests(unittest.TestCase):
             self.export()
         with self.assertRaisesRegex(ValueError, "does not exist"):
             self.export("HN_003", update=True)
+
+    def test_only_visible_segments_have_label_voxels_and_ids_stay_fixed(self):
+        self.hidden = {"Bone", "Brain"}
+        self.export()
+        _, dataset, paths = dataset_paths(self.root, "HN_001")
+        image = self.nib.load(str(paths[1])).get_fdata().transpose(2, 1, 0)
+        metadata = json.loads((dataset / "dataset.json").read_text())
+        for index, name in enumerate(DATASET_CLASSES):
+            self.assertEqual(image.flat[index], 0 if name in self.hidden else metadata["labels"][name])
+        self.assertEqual(metadata["labels"]["Bone"], 2)
+
+    def test_first_export_creates_folders_at_custom_root_and_formats_number(self):
+        self.root = Path(self.temp.name) / "DATASET_R"
+        original_save = self.slicer.util.saveNode
+        def save_with_folders_ready(node, path):
+            for relative in ("Original_Data", "nnUNet_Dataset/Dataset001_HeadNeck/imagesTr",
+                             "nnUNet_Dataset/Dataset001_HeadNeck/labelsTr"):
+                self.assertTrue((self.root / relative).is_dir())
+            return original_save(node, path)
+        self.slicer.util.saveNode = save_with_folders_ready
+        result = self.export("1")
+        self.assertEqual(result["patient"], "HN_001")
+        self.assertTrue(inspect_dataset(self.root, "001")["exists"])
+        self.assertTrue(all(path.exists() for path in dataset_paths(self.root, "1")[2]))
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.export("1")
 
     def test_unknown_label_value_and_invalid_mapping_are_not_silently_rewritten(self):
         self.export()

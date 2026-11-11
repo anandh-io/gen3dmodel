@@ -136,6 +136,7 @@ def get_ui_code():
     exporter = Path(__file__).with_name("dataset_export.py").read_text(encoding="utf-8")
     header += "_dataset_namespace = {}\nexec(compile(" + repr(exporter) + ", '<Gen3DModel dataset export>', 'exec'), _dataset_namespace)\n"
     header += "DATASET_EXPORT = _dataset_namespace['export_dataset']\nDATASET_INSPECT = _dataset_namespace['inspect_dataset']\n"
+    header += "DATASET_PATIENT_ID = _dataset_namespace['normalize_patient_id']\n"
     return PlainTextResponse(header + source, headers={"Cache-Control": "no-store"})
 
 

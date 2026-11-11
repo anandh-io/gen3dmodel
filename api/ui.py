@@ -224,6 +224,13 @@ class Panel(qt.QWidget):
         self.saveData.connect("clicked()", lambda: slicer.util.openSaveDataDialog())
         results_form.addRow(self.saveData)
         self.exportDataset = qt.QPushButton("Export Dataset")
+        self.exportDataset.setStyleSheet("""
+            QPushButton { background-color: #1976D2; color: white;
+                border: none; border-radius: 7px; font-weight: bold; }
+            QPushButton:hover { background-color: #1565C0; }
+            QPushButton:pressed { background-color: #0D47A1; }
+            QPushButton:disabled { background-color: #A8B5C2; color: #EDF0F3; }
+        """)
         self.exportDataset.connect("clicked()", self.export_dataset_dialog)
         results_form.addRow(self.exportDataset)
         self.output = None
@@ -251,7 +258,7 @@ class Panel(qt.QWidget):
         folder_layout = qt.QHBoxLayout(folder_row)
         folder_layout.setContentsMargins(0, 0, 0, 0)
         folder = qt.QLineEdit(str(slicer.app.settings().value("Gen3DModel/DatasetRoot", "")))
-        folder.setPlaceholderText("Path to HeadNeck_Research")
+        folder.setPlaceholderText("Main dataset folder — created if missing")
         browse = qt.QPushButton("Browse…")
         folder_layout.addWidget(folder)
         folder_layout.addWidget(browse)
@@ -262,8 +269,8 @@ class Panel(qt.QWidget):
         browse.connect("clicked()", select_folder)
         form.addRow("Dataset folder", folder_row)
         patient = qt.QLineEdit()
-        patient.setPlaceholderText("HN_001 — enter patient ID manually")
-        form.addRow("Patient ID", patient)
+        patient.setPlaceholderText("1 → HN_001, 2 → HN_002")
+        form.addRow("Patient number / ID", patient)
         mode = qt.QComboBox()
         mode.addItems(["Create new patient", "Update existing patient"])
         form.addRow("Action", mode)
@@ -279,7 +286,16 @@ class Panel(qt.QWidget):
         segmentation.setMRMLScene(slicer.mrmlScene)
         segmentation.setCurrentNode(self.segmentation_for_3d())
         form.addRow("Segmentation", segmentation)
-        report = qt.QLabel("Exports CT, exclusive class labels, and the complete current scene.\nExisting class IDs and other patients are preserved.")
+        def select_reference_ct(*args):
+            selected = segmentation.currentNode()
+            if selected is not None:
+                reference_id = selected.GetAttribute("SolidBody.InputVolumeID")
+                reference = slicer.mrmlScene.GetNodeByID(reference_id) if reference_id else None
+                if reference is not None:
+                    ct.setCurrentNode(reference)
+        segmentation.connect("currentNodeChanged(vtkMRMLNode*)", select_reference_ct)
+        select_reference_ct()
+        report = qt.QLabel("Exports CT, labels for visible segments only, and the complete current scene.\nHidden segments become background. Class IDs stay unchanged; removed bed is excluded.")
         report.wordWrap = True
         report.setTextFormat(qt.Qt.PlainText)
         form.addRow(report)
@@ -287,12 +303,13 @@ class Panel(qt.QWidget):
         form.addRow(export)
         def perform_export():
             if not folder.text.strip():
-                report.text = "Select the HeadNeck_Research folder first."
+                report.text = "Select or enter the main dataset folder first."
                 return
             try:
                 dialog.setEnabled(False)
                 report.text = "Validating existing dataset…"
                 slicer.app.processEvents()
+                patient.text = DATASET_PATIENT_ID(patient.text)
                 state = DATASET_INSPECT(folder.text.strip(), patient.text.strip())
                 updating = mode.currentIndex == 1
                 if state["exists"] and not updating:

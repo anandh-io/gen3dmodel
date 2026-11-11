@@ -1,8 +1,11 @@
 # Export HeadNeck research data
 
 In Gen3DModel's Results section, click **Export Dataset**. Select or enter your
-main folder named `HeadNeck_Research` (it may be a new folder), enter a patient ID
-such as `HN_001`, and choose **Create new patient** or **Update existing patient**.
+main dataset folder (it may have any name, such as `HeadNeck_Research` or
+`DATASET_R`, and may be a new folder), enter a patient number such as `1`
+(formatted as `HN_001`) or a complete ID such as `HN_001`, and choose
+**Create new patient** or **Update existing patient**. Required folders are
+created before patient files are written on the first export.
 Review the reference CT and segmentation selectors, then click **Export**.
 The folder is remembered after a successful export; patient numbers are always
 entered manually and never incremented or renumbered automatically.
@@ -26,6 +29,13 @@ HeadNeck_Research/
 The MRB contains the complete current Slicer scene. CT and labels use the selected
 CT's exact voxel grid. Segment names map to class IDs, not display colors or segment
 order. The removed-bed/support diagnostic is excluded from training labels.
+Only segments with their per-segment visibility enabled are written to the
+training labelmap. Hidden segment voxels remain background (0). Class IDs in
+dataset.json are retained, even for hidden classes; they are never renumbered.
+The MRB still contains all scene data and segments, including hidden ones.
+Selecting a segmentation automatically selects its recorded reference CT. If the
+segmentation was made on an interpolated CT, that CT is exported with its labels;
+the original CT remains in the MRB along with other loaded scene data.
 The exporter rejects overlapping masks, unknown segment names, missing required
 classes, transformed inputs, and a CT that differs from the segmentation's recorded
 reference. Harden transforms and finish segmentation before exporting.

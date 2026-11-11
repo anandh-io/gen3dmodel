@@ -15,10 +15,18 @@ DATASET_CLASSES = (
 )
 
 
+def normalize_patient_id(patient):
+    patient = str(patient).strip()
+    if re.fullmatch(r"[0-9]+", patient):
+        patient = "HN_" + patient.zfill(3)
+    if not re.fullmatch(r"HN_[0-9]{3,}", patient):
+        raise ValueError("Enter a patient number such as 1, or an ID such as HN_001.")
+    return patient
+
+
 def dataset_paths(root, patient):
     root = Path(root).expanduser().resolve()
-    if not re.fullmatch(r"HN_[0-9]{3,}", patient):
-        raise ValueError("Patient ID must be HN_ followed by at least three digits, for example HN_001.")
+    patient = normalize_patient_id(patient)
     dataset = root / "nnUNet_Dataset" / "Dataset001_HeadNeck"
     return root, dataset, (
         dataset / "imagesTr" / (patient + "_0000.nii.gz"),
@@ -66,9 +74,8 @@ def verify_pair(image_path, label_path, labels):
 
 
 def inspect_dataset(root, patient):
+    patient = normalize_patient_id(patient)
     root, dataset, paths = dataset_paths(root, patient)
-    if root.name != "HeadNeck_Research":
-        raise ValueError("Select or enter the main folder named HeadNeck_Research.")
     for directory in (root, root / "Original_Data", root / "nnUNet_Dataset", dataset,
                       dataset / "imagesTr", dataset / "labelsTr"):
         if directory.exists() and not directory.is_dir():
@@ -149,9 +156,8 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
     import nibabel as nib
     import numpy as np
     import slicer
+    patient = normalize_patient_id(patient)
     root, dataset, paths = dataset_paths(root, patient)
-    if root.name != "HeadNeck_Research":
-        raise ValueError("The main folder must be named HeadNeck_Research.")
     root.mkdir(parents=True, exist_ok=True)
     lock = root / ".dataset-export.lock"
     try:
@@ -167,6 +173,9 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             raise ValueError("Patient already exists. Choose Update existing patient and confirm replacement.")
         if update and not state["exists"]:
             raise ValueError("Patient does not exist. Choose Create new patient.")
+        # Initialize the exact folder structure before writing any patient files.
+        for directory in (root / "Original_Data", dataset / "imagesTr", dataset / "labelsTr"):
+            directory.mkdir(parents=True, exist_ok=True)
         if volume is None or volume.GetImageData() is None or segmentation is None:
             raise ValueError("Select a CT and segmentation before exporting.")
         if volume.GetParentTransformNode() or segmentation.GetParentTransformNode():
@@ -176,6 +185,9 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             raise ValueError("The segmentation belongs to a different CT. Select its reference CT.")
         labels = state["metadata"]["labels"]
         seg = segmentation.GetSegmentation()
+        display = segmentation.GetDisplayNode()
+        if display is None:
+            raise ValueError("Segmentation has no display settings; cannot determine visible segments.")
         names = [seg.GetNthSegment(i).GetName() for i in range(seg.GetNumberOfSegments())]
         if len(names) != len(set(names)):
             raise ValueError("Duplicate segment names; class mapping would be ambiguous.")
@@ -194,6 +206,8 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         for name, value in labels.items():
             segment_id = seg.GetSegmentIdBySegmentName(name)
             if not value or not segment_id:
+                continue
+            if name == "RemovedBed_support" or not display.GetSegmentVisibility(segment_id):
                 continue
             progress("Exporting class: " + name)
             mask = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, segment_id, volume).astype(bool)
