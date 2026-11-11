@@ -27,6 +27,8 @@ try:
     assert callable(ui_namespace["DATASET_EXPORT"])
     class Host:
         pending = None
+        def popup_icon(self):
+            return qt.QIcon(str(root / "extension/Gen3DModel/Resources/Icons/Gen3DModel.png"))
     panel = ui_namespace["create_panel"](Host())
     assert panel.exportDataset.text == "Export Dataset"
     assert panel.reload.text == ""
@@ -35,11 +37,11 @@ try:
     checked_dialog = []
     def close_export_dialog():
         for widget in slicer.app.topLevelWidgets():
-            if isinstance(widget, qt.QDialog) and widget.windowTitle == "Export HeadNeck Dataset":
+            if isinstance(widget, qt.QDialog) and widget.windowTitle == "Gen3DModel — Export Dataset":
                 assert any(button.text == "Export" for button in widget.findChildren("QPushButton"))
                 number = next(field for field in widget.findChildren("QLineEdit") if field.objectName == "DatasetPatientNumber")
                 assert number.text.isdigit()
-                assert any(label.text == "HN_" for label in number.findChildren("QLabel"))
+                assert any(label.text == "HN_" for label in number.parentWidget().findChildren("QLabel"))
                 checked_dialog.append(True)
                 widget.reject()
     qt.QTimer.singleShot(100, close_export_dialog)

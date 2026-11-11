@@ -258,6 +258,27 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
     def exit(self):
         self.moduleActive = False
 
+    def popup_icon(self):
+        return qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
+
+    def theme_popups(self):
+        # Include Slicer-generated progress/error/confirmation dialogs during
+        # our workflows, without changing global Slicer application styles.
+        for popup in slicer.app.topLevelWidgets():
+            if not isinstance(popup, qt.QDialog) or isinstance(popup, qt.QFileDialog):
+                continue
+            if not popup.isVisible():
+                continue
+            title = popup.windowTitle
+            if not any(word in title for word in ("Gen3DModel", "Segmentation", "CT ", "Export", "Slicer error", "Confirm", "Run processing")):
+                continue
+            popup.setWindowIcon(self.popup_icon())
+            if "Gen3DModel" not in title:
+                popup.setWindowTitle("Gen3DModel — " + title)
+            if not popup.property("Gen3DModelThemed"):
+                popup.setStyleSheet(self.parent.styleSheet)
+                popup.setProperty("Gen3DModelThemed", True)
+
     def refresh_ct_availability(self):
         available = any(node.GetImageData() is not None
                         and node.GetImageData().GetNumberOfPoints() > 0
@@ -384,6 +405,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
 
     def poll(self):
         if getattr(self, "moduleActive", False):
+            self.theme_popups()
             self.refresh_ct_availability()
         try:
             success, value = self.results.get_nowait()
@@ -409,6 +431,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 self.panel.status.text = str(error)
             slicer.util.errorDisplay(str(error))
         finally:
+            if self.panel is not None and hasattr(self.panel, "finish_enhancement"):
+                self.panel.finish_enhancement()
             if hasattr(self, "loading"):
                 self.loading.hide()
                 self.loadingTimer.stop()

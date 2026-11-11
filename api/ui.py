@@ -251,7 +251,7 @@ class Panel(qt.QWidget):
 
     def export_dataset_dialog(self):
         dialog = qt.QDialog(self)
-        dialog.setWindowTitle("Export HeadNeck Dataset")
+        dialog.setWindowTitle("Gen3DModel — Export Dataset")
         dialog.setMinimumWidth(460)
         dialog.setStyleSheet(UI_STYLE)
         form = qt.QFormLayout(dialog)
@@ -259,9 +259,21 @@ class Panel(qt.QWidget):
         form.setVerticalSpacing(9)
         form.setHorizontalSpacing(12)
         form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
-        heading = qt.QLabel("Export Dataset")
-        heading.setStyleSheet("font-size: 16px; font-weight: bold; padding-bottom: 4px;")
-        form.addRow(heading)
+        header = qt.QWidget()
+        header_layout = qt.QHBoxLayout(header)
+        header_layout.setContentsMargins(0, 0, 0, 6)
+        logo = qt.QLabel()
+        if hasattr(self.host, "popup_icon"):
+            icon = self.host.popup_icon()
+            dialog.setWindowIcon(icon)
+            logo.setPixmap(icon.pixmap(32, 32))
+        header_layout.addWidget(logo)
+        heading = qt.QLabel("Gen3DModel")
+        heading.setStyleSheet("font-size: 17px; font-weight: bold;")
+        header_layout.addWidget(heading)
+        header_layout.addStretch(1)
+        form.addRow(header)
+        form.addRow(qt.QLabel("Export Dataset"))
         folder_row = qt.QWidget()
         folder_layout = qt.QHBoxLayout(folder_row)
         folder_layout.setContentsMargins(0, 0, 0, 0)
@@ -279,13 +291,19 @@ class Panel(qt.QWidget):
         patient = qt.QLineEdit()
         patient.setObjectName("DatasetPatientNumber")
         patient.setValidator(qt.QRegExpValidator(qt.QRegExp("[0-9]{1,9}"), patient))
-        patient.setTextMargins(34, 0, 0, 0)
-        prefix = qt.QLabel("HN_", patient)
+        patient_box = qt.QFrame()
+        patient_box.setObjectName("PatientIdBox")
+        patient_box.setStyleSheet("QFrame#PatientIdBox { border: 1px solid palette(mid); border-radius: 5px; background: palette(base); }")
+        patient_layout = qt.QHBoxLayout(patient_box)
+        patient_layout.setContentsMargins(7, 0, 4, 0)
+        patient_layout.setSpacing(0)
+        prefix = qt.QLabel("HN_")
         prefix.setAlignment(qt.Qt.AlignVCenter | qt.Qt.AlignLeft)
-        prefix.setGeometry(8, 0, 30, 30)
-        prefix.setAttribute(qt.Qt.WA_TransparentForMouseEvents)
+        patient.setStyleSheet("QLineEdit { border: none; background: transparent; padding: 1px 0px; }")
+        patient_layout.addWidget(prefix)
+        patient_layout.addWidget(patient)
         patient.text = "001"
-        form.addRow("Patient ID", patient)
+        form.addRow("Patient ID", patient_box)
         mode = qt.QComboBox()
         mode.addItems(["Create new patient", "Update existing patient"])
         form.addRow("Action", mode)
@@ -594,14 +612,37 @@ class Panel(qt.QWidget):
             if target not in ("1", "0.5"):
                 raise ValueError("Choose target 1 or 0.5 for interpolation")
             self.selected = self.select_input("original")
+            self.enhancementProgress = qt.QProgressDialog("Preparing CT enhancement…", "", 0, 0, self)
+            self.enhancementProgress.setWindowTitle("Gen3DModel — CT Enhancement")
+            self.enhancementProgress.setCancelButton(None)
+            self.enhancementProgress.setMinimumDuration(0)
+            self.enhancementProgress.setAutoClose(False)
+            self.enhancementProgress.setWindowModality(qt.Qt.ApplicationModal)
+            self.enhancementProgress.setMinimumWidth(400)
+            self.enhancementProgress.setStyleSheet(UI_STYLE)
+            if hasattr(self.host, "popup_icon"):
+                self.enhancementProgress.setWindowIcon(self.host.popup_icon())
+            self.enhancementProgress.show()
+            slicer.app.processEvents()
             self.host.request("/ct-enhancement?" + urlencode({"target": target}), None, self.complete_enhancement)
             self.setEnabled(False)
             self.status.text = "Requesting interpolation script…"
         except Exception as error:
+            self.finish_enhancement()
             self.report_error(error)
+
+    def finish_enhancement(self):
+        popup = getattr(self, "enhancementProgress", None)
+        if popup is not None:
+            popup.close()
+            popup.deleteLater()
+            self.enhancementProgress = None
 
     def complete_enhancement(self, script):
         try:
+            if getattr(self, "enhancementProgress", None) is not None:
+                self.enhancementProgress.setLabelText("Gen3DModel\n\nCreating the enhanced CT. Please wait…")
+                slicer.app.processEvents()
             if self.selected.GetScene() != slicer.mrmlScene:
                 raise ValueError("Selected CT was removed during the request")
             slicer.util.setSliceViewerLayers(background=self.selected)
@@ -616,6 +657,7 @@ class Panel(qt.QWidget):
                 self.input.setCurrentNode(self.output)
             self.status.text = "Interpolation completed. Switch to segmentation to continue."
         finally:
+            self.finish_enhancement()
             self.setEnabled(True)
 
 
