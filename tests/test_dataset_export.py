@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from api.dataset_export import DATASET_CLASSES, commit_dataset_files, dataset_paths, export_dataset, inspect_dataset
+from api.dataset_export import DATASET_CLASSES, commit_dataset_files, dataset_paths, export_dataset, inspect_dataset, suggest_patient_number
 
 
 class DatasetExportTests(unittest.TestCase):
@@ -78,6 +78,15 @@ class DatasetExportTests(unittest.TestCase):
             self.export()
         with self.assertRaisesRegex(ValueError, "does not exist"):
             self.export("HN_003", update=True)
+
+    def test_number_suggestion_fills_gaps_and_reserves_incomplete_cases(self):
+        self.assertEqual(suggest_patient_number(self.root), 1)
+        self.export("1")
+        self.assertEqual(suggest_patient_number(self.root), 2)
+        self.export("3")
+        self.assertEqual(suggest_patient_number(self.root), 2)
+        (self.root / "Original_Data" / "HN_002.mrb").write_bytes(b"incomplete")
+        self.assertEqual(suggest_patient_number(self.root), 4)
 
     def test_only_visible_segments_have_label_voxels_and_ids_stay_fixed(self):
         self.hidden = {"Bone", "Brain"}

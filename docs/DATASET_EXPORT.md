@@ -7,8 +7,11 @@ main dataset folder (it may have any name, such as `HeadNeck_Research` or
 **Create new patient** or **Update existing patient**. Required folders are
 created before patient files are written on the first export.
 Review the reference CT and segmentation selectors, then click **Export**.
-The folder is remembered after a successful export; patient numbers are always
-entered manually and never incremented or renumbered automatically.
+The folder is remembered after a successful export; the patient field has a fixed HN_ prefix with only digits editable. The first
+unused positive number is suggested from all three storage locations (including
+incomplete entries), or 1 for an empty dataset. You may override the suggestion;
+existing patients are never renumbered. After a successful create, the next unused
+number is suggested. Update mode leaves the number under manual control.
 
 Updates require confirmation and replace only the named patient's three files,
 plus the shared metadata's `numTraining` count. Other patient files are untouched.

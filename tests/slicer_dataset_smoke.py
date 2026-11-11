@@ -37,6 +37,9 @@ try:
         for widget in slicer.app.topLevelWidgets():
             if isinstance(widget, qt.QDialog) and widget.windowTitle == "Export HeadNeck Dataset":
                 assert any(button.text == "Export" for button in widget.findChildren("QPushButton"))
+                number = next(field for field in widget.findChildren("QLineEdit") if field.objectName == "DatasetPatientNumber")
+                assert number.text.isdigit()
+                assert any(label.text == "HN_" for label in number.findChildren("QLabel"))
                 checked_dialog.append(True)
                 widget.reject()
     qt.QTimer.singleShot(100, close_export_dialog)

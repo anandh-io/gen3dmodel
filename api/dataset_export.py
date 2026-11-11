@@ -24,6 +24,24 @@ def normalize_patient_id(patient):
     return patient
 
 
+def suggest_patient_number(root):
+    """First unused positive number, reserving even incomplete patient entries."""
+    root = Path(root).expanduser()
+    used = set()
+    for directory in (root / "Original_Data",
+                      root / "nnUNet_Dataset" / "Dataset001_HeadNeck" / "imagesTr",
+                      root / "nnUNet_Dataset" / "Dataset001_HeadNeck" / "labelsTr"):
+        if directory.is_dir():
+            for path in directory.iterdir():
+                match = re.fullmatch(r"HN_([0-9]+)(?:_0000\.nii\.gz|\.nii\.gz|\.mrb)", path.name)
+                if match:
+                    used.add(int(match[1]))
+    candidate = 1
+    while candidate in used:
+        candidate += 1
+    return candidate
+
+
 def dataset_paths(root, patient):
     root = Path(root).expanduser().resolve()
     patient = normalize_patient_id(patient)

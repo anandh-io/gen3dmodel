@@ -253,7 +253,15 @@ class Panel(qt.QWidget):
         dialog = qt.QDialog(self)
         dialog.setWindowTitle("Export HeadNeck Dataset")
         dialog.setMinimumWidth(460)
+        dialog.setStyleSheet(UI_STYLE)
         form = qt.QFormLayout(dialog)
+        form.setContentsMargins(16, 14, 16, 14)
+        form.setVerticalSpacing(9)
+        form.setHorizontalSpacing(12)
+        form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
+        heading = qt.QLabel("Export Dataset")
+        heading.setStyleSheet("font-size: 16px; font-weight: bold; padding-bottom: 4px;")
+        form.addRow(heading)
         folder_row = qt.QWidget()
         folder_layout = qt.QHBoxLayout(folder_row)
         folder_layout.setContentsMargins(0, 0, 0, 0)
@@ -269,11 +277,28 @@ class Panel(qt.QWidget):
         browse.connect("clicked()", select_folder)
         form.addRow("Dataset folder", folder_row)
         patient = qt.QLineEdit()
-        patient.setPlaceholderText("1 → HN_001, 2 → HN_002")
-        form.addRow("Patient number / ID", patient)
+        patient.setObjectName("DatasetPatientNumber")
+        patient.setValidator(qt.QRegExpValidator(qt.QRegExp("[0-9]{1,9}"), patient))
+        patient.setTextMargins(34, 0, 0, 0)
+        prefix = qt.QLabel("HN_", patient)
+        prefix.setAlignment(qt.Qt.AlignVCenter | qt.Qt.AlignLeft)
+        prefix.setGeometry(8, 0, 30, 30)
+        prefix.setAttribute(qt.Qt.WA_TransparentForMouseEvents)
+        patient.text = "001"
+        form.addRow("Patient ID", patient)
         mode = qt.QComboBox()
         mode.addItems(["Create new patient", "Update existing patient"])
         form.addRow("Action", mode)
+        def suggest_number(*args):
+            if mode.currentIndex == 0:
+                try:
+                    patient.text = str(DATASET_NEXT_NUMBER(folder.text.strip())).zfill(3) if folder.text.strip() else "001"
+                except OSError:
+                    pass  # Export validation reports inaccessible folders.
+        folder.connect("editingFinished()", suggest_number)
+        browse.connect("clicked()", suggest_number)
+        mode.connect("currentIndexChanged(int)", suggest_number)
+        suggest_number()
         ct = slicer.qMRMLNodeComboBox()
         ct.nodeTypes = ["vtkMRMLScalarVolumeNode"]
         ct.addEnabled = ct.removeEnabled = False
@@ -298,8 +323,11 @@ class Panel(qt.QWidget):
         report = qt.QLabel("Exports CT, labels for visible segments only, and the complete current scene.\nHidden segments become background. Class IDs stay unchanged; removed bed is excluded.")
         report.wordWrap = True
         report.setTextFormat(qt.Qt.PlainText)
+        report.setObjectName("ResultStatus")
         form.addRow(report)
         export = qt.QPushButton("Export")
+        export.setStyleSheet(self.exportDataset.styleSheet)
+        export.setMinimumHeight(32)
         form.addRow(export)
         def perform_export():
             if not folder.text.strip():
@@ -309,28 +337,29 @@ class Panel(qt.QWidget):
                 dialog.setEnabled(False)
                 report.text = "Validating existing dataset…"
                 slicer.app.processEvents()
-                patient.text = DATASET_PATIENT_ID(patient.text)
-                state = DATASET_INSPECT(folder.text.strip(), patient.text.strip())
+                patient_id = DATASET_PATIENT_ID(patient.text)
+                state = DATASET_INSPECT(folder.text.strip(), patient_id)
                 updating = mode.currentIndex == 1
                 if state["exists"] and not updating:
                     raise ValueError("Patient already exists. Select Update existing patient.")
                 if updating and not state["exists"]:
                     raise ValueError("Patient does not exist. Select Create new patient.")
                 if updating and not slicer.util.confirmYesNoDisplay(
-                    "Replace only %s CT, labelmap and scene files in:\n%s?\nOther patients will remain unchanged." % (patient.text.strip(), state["root"]),
+                    "Replace only %s CT, labelmap and scene files in:\n%s?\nOther patients will remain unchanged." % (patient_id, state["root"]),
                     windowTitle="Confirm patient update"):
                     return
                 export.enabled = False
                 def progress(message):
                     report.text = message
                     slicer.app.processEvents()
-                result = DATASET_EXPORT(folder.text.strip(), patient.text.strip(), ct.currentNode(),
+                result = DATASET_EXPORT(folder.text.strip(), patient_id, ct.currentNode(),
                                         segmentation.currentNode(), update=updating, progress=progress)
                 slicer.app.settings().setValue("Gen3DModel/DatasetRoot", str(state["root"]))
                 slicer.app.settings().sync()
                 report.text = "%s %s successfully.\nVerified training pairs: %d\n\n%s" % (
                     result["action"], result["patient"], result["numTraining"], "\n".join(result["files"]))
                 self.status.text = "%s dataset entry %s. Training pairs: %d." % (result["action"], result["patient"], result["numTraining"])
+                suggest_number()
             except Exception as error:
                 report.text = "Export failed:\n" + str(error)
             finally:
