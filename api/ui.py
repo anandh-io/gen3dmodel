@@ -5,6 +5,30 @@ import ctk
 import slicer
 from urllib.parse import urlencode
 
+UI_STYLE = """
+QWidget { font-size: 12px; }
+QFrame#Gen3DHeader { background: #16324F; border-radius: 10px; }
+QLabel#Gen3DTitle { color: #FFFFFF; font-size: 19px; font-weight: bold; }
+QLabel#Gen3DSubtitle { color: #C6D9EC; font-size: 11px; }
+QLabel#SectionHint { color: palette(text); font-size: 11px; font-weight: normal; padding-bottom: 5px; }
+QLabel#VolumeInfo, QLabel#ResultStatus { background: palette(alternate-base); color: palette(text);
+    border-left: 3px solid #1976D2; border-radius: 5px; padding: 9px; font-weight: normal; }
+QPushButton { min-height: 28px; padding: 4px 10px; border: 1px solid palette(mid);
+    border-radius: 6px; background: palette(button); color: palette(button-text); }
+QPushButton:hover { border-color: #1976D2; }
+QPushButton:pressed { background: palette(midlight); }
+QPushButton:disabled { color: palette(mid); }
+QLineEdit, QComboBox { min-height: 28px; padding: 3px 7px; border: 1px solid palette(mid);
+    border-radius: 6px; background: palette(base); color: palette(text); }
+QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
+ctkCollapsibleButton { background: palette(base); border: 1px solid palette(mid);
+    border-radius: 8px; padding: 9px; font-weight: bold; }
+QGroupBox { border: 1px solid palette(mid); border-radius: 6px; margin-top: 14px; padding-top: 10px; }
+QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 4px; }
+QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
+QCheckBox { spacing: 7px; min-height: 26px; font-weight: normal; }
+"""
+
 ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
 
@@ -12,12 +36,13 @@ ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madr
 class Panel(qt.QWidget):
     def __init__(self, host):
         super().__init__()
+        self.setStyleSheet(UI_STYLE)
         self.host = host
         self.fields = {}
         self.requested = None
         layout = qt.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(14)
         self.groups = {}
 
         def group(title):
@@ -27,8 +52,22 @@ class Panel(qt.QWidget):
             layout.addWidget(box)
             self.groups[title] = box
             form = qt.QFormLayout(box)
+            form.setContentsMargins(10, 10, 10, 10)
+            form.setVerticalSpacing(9)
+            form.setHorizontalSpacing(10)
             form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
             form.setLabelAlignment(qt.Qt.AlignLeft)
+            form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
+            hints = {
+                "Input and operation": "Choose your scan and the workflow to apply.",
+                "Settings": "Review the processing options before applying.",
+                "Advanced settings": "Fine-tune tissue thresholds and model settings.",
+                "Results": "Inspect the output and adjust its 3D display.",
+            }
+            hint = qt.QLabel(hints[title])
+            hint.setObjectName("SectionHint")
+            hint.wordWrap = True
+            form.addRow(hint)
             return form
 
         input_form = group("Input and operation")
@@ -41,6 +80,7 @@ class Panel(qt.QWidget):
         input_form.addRow("CT volume", self.input)
         self.inputInfo = qt.QLabel("Select the CT to process.")
         self.inputInfo.wordWrap = True
+        self.inputInfo.setObjectName("VolumeInfo")
         input_form.addRow(self.inputInfo)
         self.input.connect("currentNodeChanged(vtkMRMLNode*)", self.input_changed)
 
@@ -123,6 +163,7 @@ class Panel(qt.QWidget):
         results_form = group("Results")
         self.status = qt.QLabel("Ready. Select an input CT and review the settings.")
         self.status.wordWrap = True
+        self.status.setObjectName("ResultStatus")
         self.status.setTextFormat(qt.Qt.PlainText)
         results_form.addRow(self.status)
         self.showResults = qt.QPushButton("Show output")

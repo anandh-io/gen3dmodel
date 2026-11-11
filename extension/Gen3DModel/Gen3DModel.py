@@ -12,6 +12,30 @@ import slicer
 from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadableModuleWidget
 
 BASE_URL = "https://scripts-iitmed.vercel.app"
+UI_STYLE = """
+QWidget { font-size: 12px; }
+QFrame#Gen3DHeader { background: #16324F; border-radius: 10px; }
+QLabel#Gen3DTitle { color: #FFFFFF; font-size: 19px; font-weight: bold; }
+QLabel#Gen3DSubtitle { color: #C6D9EC; font-size: 11px; }
+QLabel#SectionHint { color: palette(text); font-size: 11px; font-weight: normal; padding-bottom: 5px; }
+QLabel#VolumeInfo, QLabel#ResultStatus { background: palette(alternate-base); color: palette(text);
+    border-left: 3px solid #1976D2; border-radius: 5px; padding: 9px; font-weight: normal; }
+QPushButton { min-height: 28px; padding: 4px 10px; border: 1px solid palette(mid);
+    border-radius: 6px; background: palette(button); color: palette(button-text); }
+QPushButton:hover { border-color: #1976D2; }
+QPushButton:pressed { background: palette(midlight); }
+QPushButton:disabled { color: palette(mid); }
+QLineEdit, QComboBox { min-height: 28px; padding: 3px 7px; border: 1px solid palette(mid);
+    border-radius: 6px; background: palette(base); color: palette(text); }
+QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
+ctkCollapsibleButton { background: palette(base); border: 1px solid palette(mid);
+    border-radius: 8px; padding: 9px; font-weight: bold; }
+QGroupBox { border: 1px solid palette(mid); border-radius: 6px; margin-top: 14px; padding-top: 10px; }
+QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 4px; }
+QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
+QCheckBox { spacing: 7px; min-height: 26px; font-weight: normal; }
+"""
+
 ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
 
@@ -112,6 +136,8 @@ class Gen3DModel(ScriptedLoadableModule):
 class Gen3DModelWidget(ScriptedLoadableModuleWidget):
     def setup(self):
         # Omit Slicer's developer-only Reload & Test section.
+        self.parent.setStyleSheet(UI_STYLE)
+        self.layout.setSpacing(12)
         self.layout.setAlignment(qt.Qt.AlignTop)
         for box in self.parent.findChildren("ctkCollapsibleButton"):
             if "Help" in box.text and "Acknowledg" in box.text:
@@ -135,23 +161,35 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.show3DButton = qt.QPushButton("Show 3D")
         self.show3DButton.enabled = False
         self.show3DButton.toolTip = "Show the generated segmentation in the 3D view."
-        brand = qt.QWidget()
+        brand = qt.QFrame()
+        brand.setObjectName("Gen3DHeader")
         brand_layout = qt.QHBoxLayout(brand)
-        brand_layout.setContentsMargins(0, 0, 0, 0)
+        brand_layout.setContentsMargins(14, 14, 14, 14)
+        brand_layout.setSpacing(12)
         logo = qt.QLabel()
         icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
-        logo.setPixmap(icon.pixmap(30, 30))
+        logo.setPixmap(icon.pixmap(42, 42))
         brand_layout.addWidget(logo)
         title = qt.QLabel("Gen3DModel")
+        title.setObjectName("Gen3DTitle")
         font = title.font
         font.setBold(True)
+        font.setPointSize(12)
         title.font = font
-        brand_layout.addWidget(title)
+        heading = qt.QVBoxLayout()
+        heading.setSpacing(3)
+        heading.addWidget(title)
+        subtitle = qt.QLabel("CT processing & anatomical segmentation")
+        subtitle.setObjectName("Gen3DSubtitle")
+        subtitle.wordWrap = True
+        heading.addWidget(subtitle)
+        brand_layout.addLayout(heading)
         brand_layout.addStretch(1)
         self.layout.addWidget(brand)
         self.layout.addWidget(acknowledgement)
         self.acknowledgement = acknowledgement
         self.importButton = qt.QPushButton("Import CT")
+        self.importButton.setMinimumHeight(36)
         self.importButton.connect("clicked()", lambda: slicer.util.selectModule("DICOM"))
         self.layout.addWidget(self.importButton)
         self.importButton.hide()
@@ -245,6 +283,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
     def install_ui(self, code):
         namespace = {"__name__": "gen3dmodel_remote_ui"}
         exec(compile(code, "<Gen3DModel API UI>", "exec"), namespace)
+        self.parent.setStyleSheet(namespace.get("UI_STYLE", UI_STYLE))
         self.acknowledgementLabel.setText(namespace.get("ACKNOWLEDGEMENT_TEXT", ACKNOWLEDGEMENT_TEXT))
         panel = namespace["create_panel"](self)
         if self.panel is not None:
