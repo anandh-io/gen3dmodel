@@ -159,7 +159,7 @@ class Panel(qt.QWidget):
         self.show3D.setStyleSheet(action_style)
         self.show3D.connect("clicked()", self.toggle_3d)
         apply_layout.addWidget(self.show3D)
-        input_columns_layout.addWidget(self.applyContainer, 0, qt.Qt.AlignVCenter)
+        input_columns_layout.addWidget(self.applyContainer, 0, qt.Qt.AlignTop)
         settings_section_form = group("Settings")
         settings_columns = qt.QWidget()
         settings_columns_layout = qt.QHBoxLayout(settings_columns)
@@ -172,7 +172,7 @@ class Panel(qt.QWidget):
         settings_form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
         settings_form.setRowWrapPolicy(qt.QFormLayout.WrapLongRows)
         settings_columns_layout.addWidget(settings_controls, 1)
-        settings_columns_layout.addWidget(buttons, 0, qt.Qt.AlignVCenter)
+        settings_columns_layout.addWidget(buttons, 0, qt.Qt.AlignTop)
         settings_section_form.addRow(settings_columns)
         self.basicRows = {}
         advanced_form = group("Advanced settings")
