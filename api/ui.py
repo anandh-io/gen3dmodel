@@ -120,6 +120,15 @@ class Panel(qt.QWidget):
         apply_layout.setContentsMargins(0, 3, 0, 3)
         apply_layout.addStretch(1)
         apply_layout.addWidget(self.run)
+        self.reload = qt.QToolButton()
+        self.reload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
+        self.reload.setToolTip("Reload UI from the API")
+        self.reload.setAccessibleName("Reload UI")
+        self.reload.setFixedSize(30, 30)
+        self.reload.setAutoRaise(True)
+        self.reload.setStyleSheet("QToolButton { background: transparent; border: none; padding: 4px; }")
+        self.reload.connect("clicked()", self.reload_ui)
+        apply_layout.addWidget(self.reload)
         apply_layout.addStretch(1)
         input_form.addRow(self.applyContainer)
         settings_form = group("Settings")
@@ -227,6 +236,10 @@ class Panel(qt.QWidget):
         if self.input.currentNode() is None and self.input.nodeCount > 0:
             self.input.setCurrentNode(self.input.nodeFromIndex(0))
         self.input_changed()
+
+    def reload_ui(self):
+        if getattr(self.host, "pending", None) is None:
+            self.host.load_ui()
 
     def export_dataset_dialog(self):
         dialog = qt.QDialog(self)

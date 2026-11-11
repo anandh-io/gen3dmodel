@@ -351,6 +351,17 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             apply_layout.addStretch(1)
             panel.layout().insertWidget(panel.layout().indexOf(settings), panel.applyContainer)
         input_section = getattr(panel, "groups", {}).get("Input and operation")
+        if hasattr(panel, "applyContainer") and not hasattr(panel, "reload"):
+            panel.reload = qt.QToolButton()
+            panel.reload.setIcon(panel.style().standardIcon(qt.QStyle.SP_BrowserReload))
+            panel.reload.setToolTip("Reload UI from the API")
+            panel.reload.setAccessibleName("Reload UI")
+            panel.reload.setFixedSize(30, 30)
+            panel.reload.setAutoRaise(True)
+            panel.reload.setStyleSheet("QToolButton { background: transparent; border: none; padding: 4px; }")
+            panel.reload.connect("clicked()", lambda: self.load_ui() if self.pending is None else None)
+            row = panel.applyContainer.layout()
+            row.insertWidget(row.indexOf(panel.run) + 1, panel.reload)
         if input_section is not None and hasattr(panel, "applyContainer"):
             if panel.layout().indexOf(panel.applyContainer) >= 0:
                 panel.layout().removeWidget(panel.applyContainer)

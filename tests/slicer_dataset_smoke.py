@@ -29,6 +29,9 @@ try:
         pending = None
     panel = ui_namespace["create_panel"](Host())
     assert panel.exportDataset.text == "Export Dataset"
+    assert panel.reload.text == ""
+    assert not panel.reload.icon.isNull()
+    assert panel.reload.parentWidget() == panel.run.parentWidget()
     checked_dialog = []
     def close_export_dialog():
         for widget in slicer.app.topLevelWidgets():
