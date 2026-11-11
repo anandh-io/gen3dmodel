@@ -31,7 +31,7 @@ try:
             return qt.QIcon(str(root / "extension/Gen3DModel/Resources/Icons/Gen3DModel.png"))
     panel = ui_namespace["create_panel"](Host())
     assert panel.exportDataset.text == "Export Dataset"
-    assert panel.reload.text == ""
+    assert panel.reload.text == "Reload"
     assert not panel.reload.icon.isNull()
     assert panel.reload.parentWidget() == panel.run.parentWidget()
     checked_dialog = []

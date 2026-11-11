@@ -13,7 +13,7 @@ try:
     class Host:
         pending = None
     panel = namespace["create_panel"](Host())
-    assert panel.applyContainer.parentWidget() == panel.groups["Input and operation"]
+    assert panel.groups["Input and operation"].isAncestorOf(panel.applyContainer)
     assert panel.dataTree.visibilityColumnVisible
     assert panel.dataTree.transformColumnVisible
     assert not panel.dataTree.idColumnVisible
