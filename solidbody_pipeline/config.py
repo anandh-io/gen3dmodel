@@ -41,6 +41,25 @@ VOXEL_CLASS_PRIORITY = [
 ]
 FAT_LABEL_NAME = "Fat"
 AIR_LABEL_NAME = "Air"
+# Stable, distinct light colors for every final class and the diagnostic mask.
+SEGMENT_COLORS = {
+    "Body": (0.60, 0.84, 0.65),
+    "Bone": (0.94, 0.90, 0.73),
+    "Eyes": (0.55, 0.84, 0.87),
+    "Brain": (0.77, 0.67, 0.90),
+    "Spinal cord": (0.65, 0.73, 0.94),
+    "Internal jugular vein": (0.53, 0.68, 0.83),
+    "Parotid": (0.91, 0.65, 0.82),
+    "Thyroid gland": (0.94, 0.73, 0.58),
+    "Heart": (0.93, 0.58, 0.62),
+    "Lungs": (0.61, 0.83, 0.96),
+    "Liver": (0.77, 0.65, 0.55),
+    "Deep back muscle": (0.80, 0.84, 0.53),
+    "OtherOrg": (0.72, 0.77, 0.79),
+    "Air": (0.60, 0.91, 0.80),
+    "Fat": (0.98, 0.86, 0.53),
+    "RemovedBed_support": (0.87, 0.68, 0.94),
+}
 EYE_SOURCE_LABELS = {"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}
 INTERNAL_MAPPING_VERSION = "eyes-with-optic-nerves-costal-cartilage-raw-bone-v4"
 

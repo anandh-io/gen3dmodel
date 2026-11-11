@@ -36,6 +36,7 @@ from .config import (
     POSTERIOR_CUT_DEPTH_MM,
     REMOVED_NAME,
     SEGMENTATION_NAME,
+    SEGMENT_COLORS,
     TS_CPU_ONLY,
     TS_GROUP_NAMES,
     VOXEL_CLASS_PRIORITY,
@@ -311,8 +312,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             seg = segmentation.GetSegmentation()
             body_id = seg.AddEmptySegment(BODY_NAME, BODY_NAME)
             removed_id = seg.AddEmptySegment(REMOVED_NAME, REMOVED_NAME)
-            seg.GetSegment(body_id).SetColor(0.35, 0.72, 0.42)
-            seg.GetSegment(removed_id).SetColor(0.95, 0.38, 0.12)
+            seg.GetSegment(body_id).SetColor(*SEGMENT_COLORS[BODY_NAME])
+            seg.GetSegment(removed_id).SetColor(*SEGMENT_COLORS[REMOVED_NAME])
             slicer.util.updateSegmentBinaryLabelmapFromArray(largest_body.astype(np.uint8), segmentation, body_id, volume)
             slicer.util.updateSegmentBinaryLabelmapFromArray(removed_mask.astype(np.uint8), segmentation, removed_id, volume)
             segmentation.GetDisplayNode().SetSegmentVisibility(body_id, True)
@@ -449,7 +450,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             if segment_name != "Bone":
                 mask = mask.astype(bool, copy=False) & solid_body_mask
             segment_id = segmentation.GetSegmentation().AddEmptySegment(
-                segment_name, segment_name, color
+                segment_name, segment_name, SEGMENT_COLORS.get(segment_name, color)
             )
             slicer.util.updateSegmentBinaryLabelmapFromArray(
                 mask.astype(np.uint8), segmentation, segment_id, volume
@@ -635,7 +636,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     air_mask, solid_body_mask, ijk_to_ras, AIR_LATERAL_MARGIN_MM
                 )
                 air_id = segmentation_object.AddEmptySegment(
-                    AIR_LABEL_NAME, AIR_LABEL_NAME, (0.20, 0.72, 0.92)
+                    AIR_LABEL_NAME, AIR_LABEL_NAME, SEGMENT_COLORS[AIR_LABEL_NAME]
                 )
                 slicer.util.updateSegmentBinaryLabelmapFromArray(
                     air_mask.astype(np.uint8), segmentation, air_id, volume
@@ -656,7 +657,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     ).astype(bool)
                 fat_mask = create_fat_mask(solid_body_mask, occupied)
                 fat_id = segmentation_object.AddEmptySegment(
-                    "Fat", "Fat", (0.92, 0.72, 0.48)
+                    "Fat", "Fat", SEGMENT_COLORS[FAT_LABEL_NAME]
                 )
                 slicer.util.updateSegmentBinaryLabelmapFromArray(
                     fat_mask.astype(np.uint8), segmentation, fat_id, volume
@@ -773,6 +774,9 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         display_node = segmentation.GetDisplayNode()
         for segment_index in range(segmentation.GetSegmentation().GetNumberOfSegments()):
             segment_id = segmentation.GetSegmentation().GetNthSegmentID(segment_index)
+            segment = segmentation.GetSegmentation().GetSegment(segment_id)
+            if segment.GetName() in SEGMENT_COLORS:
+                segment.SetColor(*SEGMENT_COLORS[segment.GetName()])
             display_node.SetSegmentVisibility(segment_id, segment_id != removed_id)
         display_node.SetOpacity3D(0.30)
         display_node.SetOpacity2DFill(0.30)
