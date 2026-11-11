@@ -15,6 +15,7 @@ try:
     panel = namespace["create_panel"](Host())
     assert panel.dataTree.visibilityColumnVisible
     assert panel.dataTree.transformColumnVisible
+    assert not panel.dataTree.idColumnVisible
     assert panel.dataTree.contextMenuEnabled
     volume = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLScalarVolumeNode", "ResultsSmoke")
     hierarchy = slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene)

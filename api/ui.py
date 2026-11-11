@@ -206,6 +206,7 @@ class Panel(qt.QWidget):
         # PythonQt exposes these C++ setters through Qt properties.
         self.dataTree.visibilityColumnVisible = True
         self.dataTree.transformColumnVisible = True
+        self.dataTree.idColumnVisible = False
         self.dataTree.setMinimumHeight(240)
         self.dataTree.setToolTip("Right-click an item for Data module actions, including rename, delete and available export options.")
         results_form.addRow(self.dataTree)
