@@ -8,8 +8,8 @@ from urllib.parse import urlencode
 UI_STYLE = """
 QWidget { font-size: 12px; }
 QFrame#Gen3DHeader { background: palette(base); border: 1px solid palette(mid); border-radius: 6px; }
-QLabel#Gen3DTitle { color: palette(text); font-size: 15px; font-weight: bold; }
-QLabel#Gen3DSubtitle { color: palette(text); font-size: 10px; }
+QLabel#Gen3DTitle { color: palette(text); font-size: 17px; font-weight: bold; }
+QLabel#Gen3DSubtitle { color: palette(text); font-size: 11px; }
 QLabel#SectionHint { color: palette(text); font-size: 11px; font-weight: normal; padding-bottom: 5px; }
 QLabel#VolumeInfo, QLabel#ResultStatus { background: palette(alternate-base); color: palette(text);
     border-left: 2px solid #1976D2; border-radius: 3px; padding: 5px; font-weight: normal; }
@@ -23,8 +23,8 @@ QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid pal
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
 ctkCollapsibleButton { background: transparent; border: none; border-top: 1px solid palette(mid);
     border-radius: 0px; padding: 4px 0px; font-weight: bold; }
-QGroupBox { border: none; border-top: 1px solid palette(midlight); border-radius: 0px; margin-top: 10px; padding-top: 5px; }
-QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 4px; }
+QGroupBox { border: none; border-top: 2px solid palette(mid); border-radius: 0px; margin-top: 12px; padding-top: 6px; }
+QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 5px; font-weight: bold; }
 QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
 QCheckBox { spacing: 7px; min-height: 22px; font-weight: normal; }
 
@@ -53,7 +53,7 @@ from pathlib import Path as _UIPath
 _arrow_file = _UIPath(_ui_tempfile.gettempdir()) / "gen3dmodel-dropdown-chevron-v1.svg"
 _arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8" viewBox="0 0 12 8"><path d="M2 2 L6 6 L10 2" fill="none" stroke="#1976D2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>', encoding="utf-8")
 UI_STYLE = UI_STYLE.replace("GEN3D_ARROW_PATH", _arrow_file.as_posix())
-UI_STYLE += "\nQLabel#VolumeInfo { background: transparent; border: none; border-radius: 0px; color: #7A7F87; padding: 2px 0px; font-size: 11px; font-weight: normal; }\n"
+UI_STYLE += "\nQLabel#VolumeInfo { background: #F0F1F3; border: none; border-radius: 4px; color: #30343B; padding: 5px 7px; font-size: 11px; font-weight: normal; }\n"
 
 ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
