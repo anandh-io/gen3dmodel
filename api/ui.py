@@ -121,7 +121,7 @@ class Panel(qt.QWidget):
         apply_layout.addStretch(1)
         apply_layout.addWidget(self.run)
         apply_layout.addStretch(1)
-        layout.addWidget(self.applyContainer)
+        input_form.addRow(self.applyContainer)
         settings_form = group("Settings")
         self.basicRows = {}
         advanced_form = group("Advanced settings")

@@ -350,6 +350,11 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             apply_layout.addWidget(panel.run)
             apply_layout.addStretch(1)
             panel.layout().insertWidget(panel.layout().indexOf(settings), panel.applyContainer)
+        input_section = getattr(panel, "groups", {}).get("Input and operation")
+        if input_section is not None and hasattr(panel, "applyContainer"):
+            if panel.layout().indexOf(panel.applyContainer) >= 0:
+                panel.layout().removeWidget(panel.applyContainer)
+                input_section.layout().addRow(panel.applyContainer)
         if hasattr(panel, "input"):
             panel.input.noneEnabled = False
             if panel.input.currentNode() is None and panel.input.nodeCount > 0:
