@@ -28,9 +28,9 @@ def suggest_patient_number(root):
     """First unused positive number, reserving even incomplete patient entries."""
     root = Path(root).expanduser()
     used = set()
-    for directory in (root / "Original_Data",
-                      root / "nnUNet_Dataset" / "Dataset001_HeadNeck" / "imagesTr",
-                      root / "nnUNet_Dataset" / "Dataset001_HeadNeck" / "labelsTr"):
+    for directory in (root / "Scenes",
+                      root / "dataset" / "cts",
+                      root / "dataset" / "labels"):
         if directory.is_dir():
             for path in directory.iterdir():
                 match = re.fullmatch(r"HN_([0-9]+)(?:_0000\.nii\.gz|\.nii\.gz|\.mrb)", path.name)
@@ -45,11 +45,11 @@ def suggest_patient_number(root):
 def dataset_paths(root, patient):
     root = Path(root).expanduser().resolve()
     patient = normalize_patient_id(patient)
-    dataset = root / "nnUNet_Dataset" / "Dataset001_HeadNeck"
+    dataset = root / "dataset"
     return root, dataset, (
-        dataset / "imagesTr" / (patient + "_0000.nii.gz"),
-        dataset / "labelsTr" / (patient + ".nii.gz"),
-        root / "Original_Data" / (patient + ".mrb"),
+        dataset / "cts" / (patient + "_0000.nii.gz"),
+        dataset / "labels" / (patient + ".nii.gz"),
+        root / "Scenes" / (patient + ".mrb"),
     )
 
 
@@ -94,17 +94,23 @@ def verify_pair(image_path, label_path, labels):
 def inspect_dataset(root, patient):
     patient = normalize_patient_id(patient)
     root, dataset, paths = dataset_paths(root, patient)
-    for directory in (root, root / "Original_Data", root / "nnUNet_Dataset", dataset,
-                      dataset / "imagesTr", dataset / "labelsTr"):
+    legacy_scene = root / "Original_Data"
+    legacy_data = root / "nnUNet_Dataset" / "Dataset001_HeadNeck"
+    if (legacy_scene.is_dir() and any(legacy_scene.iterdir())) or (legacy_data.is_dir() and any(legacy_data.iterdir())):
+        raise ValueError("Existing data uses the previous folder layout. Move Original_Data to Scenes, "
+                         "and nnUNet_Dataset/Dataset001_HeadNeck to dataset; rename imagesTr to cts "
+                         "and labelsTr to labels. Keep dataset.json unchanged. No files were changed.")
+    for directory in (root, root / "Scenes", dataset,
+                      dataset / "cts", dataset / "labels"):
         if directory.exists() and not directory.is_dir():
             raise ValueError("Expected a folder: " + str(directory))
         if directory.is_symlink():
             raise ValueError("Linked dataset folders are unsupported: " + str(directory))
     metadata_path = dataset / "dataset.json"
-    original = root / "Original_Data"
+    original = root / "Scenes"
     images, label_files = {}, {}
-    for directory, pattern, target in ((dataset / "imagesTr", r"(HN_[0-9]{3,})_0000\.nii\.gz", images),
-                                        (dataset / "labelsTr", r"(HN_[0-9]{3,})\.nii\.gz", label_files)):
+    for directory, pattern, target in ((dataset / "cts", r"(HN_[0-9]{3,})_0000\.nii\.gz", images),
+                                        (dataset / "labels", r"(HN_[0-9]{3,})\.nii\.gz", label_files)):
         if directory.exists():
             for path in directory.iterdir():
                 match = re.fullmatch(pattern, path.name)
@@ -131,7 +137,7 @@ def inspect_dataset(root, patient):
             except Exception as error:
                 problems.append(case + ": " + str(error))
         if not (original / (case + ".mrb")).is_file():
-            problems.append(case + ": missing Original_Data scene")
+            problems.append(case + ": missing Scenes scene")
     if original.exists():
         for scene in original.glob("*.mrb"):
             case = scene.name[:-4]
@@ -192,7 +198,7 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         if update and not state["exists"]:
             raise ValueError("Patient does not exist. Choose Create new patient.")
         # Initialize the exact folder structure before writing any patient files.
-        for directory in (root / "Original_Data", dataset / "imagesTr", dataset / "labelsTr"):
+        for directory in (root / "Scenes", dataset / "cts", dataset / "labels"):
             directory.mkdir(parents=True, exist_ok=True)
         if volume is None or volume.GetImageData() is None or segmentation is None:
             raise ValueError("Select a CT and segmentation before exporting.")

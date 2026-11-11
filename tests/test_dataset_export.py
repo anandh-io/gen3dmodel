@@ -70,7 +70,7 @@ class DatasetExportTests(unittest.TestCase):
         _, _, second = dataset_paths(self.root, "HN_002")
         labels = self.nib.load(str(second[1])).get_fdata().transpose(2, 1, 0)
         self.assertEqual(labels.flat[0], metadata["labels"][a])
-        self.assertEqual(sorted(p.name for p in (dataset / "imagesTr").iterdir()), ["HN_001_0000.nii.gz", "HN_002_0000.nii.gz"])
+        self.assertEqual(sorted(p.name for p in (dataset / "cts").iterdir()), ["HN_001_0000.nii.gz", "HN_002_0000.nii.gz"])
 
     def test_existing_requires_explicit_update(self):
         self.export()
@@ -85,7 +85,7 @@ class DatasetExportTests(unittest.TestCase):
         self.assertEqual(suggest_patient_number(self.root), 2)
         self.export("3")
         self.assertEqual(suggest_patient_number(self.root), 2)
-        (self.root / "Original_Data" / "HN_002.mrb").write_bytes(b"incomplete")
+        (self.root / "Scenes" / "HN_002.mrb").write_bytes(b"incomplete")
         self.assertEqual(suggest_patient_number(self.root), 4)
 
     def test_only_visible_segments_have_label_voxels_and_ids_stay_fixed(self):
@@ -102,8 +102,8 @@ class DatasetExportTests(unittest.TestCase):
         self.root = Path(self.temp.name) / "DATASET_R"
         original_save = self.slicer.util.saveNode
         def save_with_folders_ready(node, path):
-            for relative in ("Original_Data", "nnUNet_Dataset/Dataset001_HeadNeck/imagesTr",
-                             "nnUNet_Dataset/Dataset001_HeadNeck/labelsTr"):
+            for relative in ("Scenes", "dataset/cts",
+                             "dataset/labels"):
                 self.assertTrue((self.root / relative).is_dir())
             return original_save(node, path)
         self.slicer.util.saveNode = save_with_folders_ready
@@ -156,7 +156,7 @@ class DatasetExportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "geometry mismatch"):
             self.export("HN_002")
         self.export(update=True)
-        (dataset / "imagesTr" / "HN_002").mkdir()
+        (dataset / "cts" / "HN_002").mkdir()
         with self.assertRaisesRegex(ValueError, "patient subfolder"):
             inspect_dataset(self.root, "HN_002")
 

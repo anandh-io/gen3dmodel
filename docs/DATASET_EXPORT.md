@@ -17,16 +17,15 @@ Updates require confirmation and replace only the named patient's three files,
 plus the shared metadata's `numTraining` count. Other patient files are untouched.
 
 ```text
-HeadNeck_Research/
-  Original_Data/
+DATASET_R/
+  Scenes/
     HN_001.mrb
-  nnUNet_Dataset/
-    Dataset001_HeadNeck/
-      imagesTr/
-        HN_001_0000.nii.gz
-      labelsTr/
-        HN_001.nii.gz
-      dataset.json
+  dataset/
+    cts/
+      HN_001_0000.nii.gz
+    labels/
+      HN_001.nii.gz
+    dataset.json
 ```
 
 The MRB contains the complete current Slicer scene. CT and labels use the selected
@@ -66,3 +65,9 @@ inspect them before removing a stale `.dataset-export.lock` file.
 
 The writer is delivered with `/ui`; all image data and filesystem operations stay
 local to Slicer. Deploy the updated API and reopen Gen3DModel to load this feature.
+
+This is a custom storage layout. nnU-Net training tools expect imagesTr and
+labelsTr under a DatasetXXX_Name directory, so organize a training copy in that
+standard layout when preparing training. Existing exports in Original_Data and
+nnUNet_Dataset are never renamed automatically; export stops with migration
+instructions to avoid creating a second, disconnected patient collection.
