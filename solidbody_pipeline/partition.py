@@ -24,8 +24,12 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         raise RuntimeError("Body and final residual Fat/fill classes are required.")
     if not priority or priority[0] != "Body" or priority[-1] != "Fat":
         raise RuntimeError("Priority must put Body first and residual Fat/fill last.")
+    # Internal tissue ordering remains configurable within these fixed stages.
+    priority = (["Body"] + (["Bone"] if "Bone" in priority else [])
+                + [name for name in priority if name not in ("Body", "Bone", "Air", "Fat")]
+                + (["Air"] if "Air" in priority else []) + ["Fat"])
     domain = interior | skin
-    claimed = np.zeros(interior.shape, dtype=bool)
+    claimed = skin.copy()
     report = {"classes": {}, "overlap_voxels": 0, "unassigned_voxels": 0, "outside_voxels": 0}
 
     def load(name):
@@ -34,25 +38,22 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
             raise RuntimeError("Class %s does not match the reference CT grid." % name)
         return mask
 
-    if "Bone" in names:
-        # Reserve the original Bone mask before other classes claim voxels.
-        claimed |= load("Bone")
-        domain |= claimed
-        report["classes"]["Bone"] = {
-            "voxels": int(np.count_nonzero(claimed)),
-            "overlapping_candidates": 0, "residual_fill_added": 0,
-            "small_air_islands_removed": 0, "small_air_voxels_removed": 0,
-        }
-
     for name in priority:
-        if name not in names or name == "Bone":
+        if name not in names:
             continue
         if update:
             update("Assigning exclusive voxel ownership: %s..." % name)
         mask = load(name)
         overlap = int(np.count_nonzero(mask & claimed))
-        permitted = (skin & ~interior) if name == "Body" else interior
-        clean = mask & permitted & ~claimed
+        if name == "Body":
+            # Restore the exact saved shell, even if a previous run damaged it.
+            clean = skin.copy()
+        elif name == "Bone":
+            # Retain raw Bone outside the envelope, except protected shell voxels.
+            clean = mask & ~claimed
+            domain |= clean
+        else:
+            clean = mask & interior & ~claimed
         removed_islands = removed_air_voxels = 0
         if name == "Air":
             clean, removed_islands, removed_air_voxels = remove_small_air_islands(clean, air_minimum_size_voxels)
@@ -81,8 +82,11 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         report["outside_voxels"] += int(np.count_nonzero(mask & ~domain))
         seen |= mask
     report["unassigned_voxels"] = int(np.count_nonzero(domain & ~seen))
+    report["shell_changed_voxels"] = int(np.count_nonzero(load("Body") ^ skin))
     if diagnostic_name in names:
         report["overlap_voxels"] += int(np.count_nonzero(load(diagnostic_name) & seen))
+    if report["shell_changed_voxels"]:
+        raise RuntimeError("Preserved shell verification failed: %d changed voxels." % report["shell_changed_voxels"])
     if report["overlap_voxels"] or report["outside_voxels"] or (fill_gaps and report["unassigned_voxels"]):
         raise RuntimeError("Voxel partition failed: overlap=%d, unassigned=%d, outside=%d."
                            % (report["overlap_voxels"], report["unassigned_voxels"], report["outside_voxels"]))

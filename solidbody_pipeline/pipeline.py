@@ -242,7 +242,9 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         if resume_body:
             updateProgress("Restoring the completed Body and skin shell...", stage=2, title="Outer body, smoothing and skin shell")
             print("Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.")
-            final_body = existing_body
+            final_body = unpack_body_envelope(
+                segmentation.GetAttribute("SolidBody.SkinEnvelope"), ct.shape
+            )
             removed_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                 segmentation, removed_id, volume
             ).astype(bool)

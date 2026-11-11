@@ -44,15 +44,25 @@ class VoxelPartitionTests(unittest.TestCase):
         self.assertGreater(report["classes"]["Fat"]["residual_fill_added"], 0)
         self.assertFalse((self.masks["RemovedBed_support"] & (self.interior | self.skin)).any())
 
-    def test_bone_is_preserved_at_skin_and_outside_body(self):
+    def test_shell_wins_over_bone_and_bone_outside_body_is_retained(self):
         self.masks["Bone"][0, 2, 2] = True
         self.masks["Bone"][4, 4, 4] = True
         original = self.masks["Bone"].copy()
         report = self.run_partition()
-        self.np.testing.assert_array_equal(self.masks["Bone"], original)
-        self.assertFalse((self.masks["Body"] & original).any())
+        self.np.testing.assert_array_equal(self.masks["Bone"], original & ~self.skin)
+        self.np.testing.assert_array_equal(self.masks["Body"], self.skin)
+        self.assertEqual(report["shell_changed_voxels"], 0)
         self.assertEqual(report["outside_voxels"], 0)
         self.assertEqual(report["overlap_voxels"], 0)
+
+    def test_damaged_shell_is_restored_and_excluded_from_every_other_class(self):
+        self.masks["Body"][:] = False
+        for name in ("Bone", "Brain", "Air", "OtherOrg", "Fat"):
+            self.masks[name] |= self.skin
+        self.run_partition()
+        self.np.testing.assert_array_equal(self.masks["Body"], self.skin)
+        for name in ("Bone", "Brain", "Air", "OtherOrg", "Fat"):
+            self.assertFalse((self.masks[name] & self.skin).any())
 
     def test_rerun_is_idempotent(self):
         self.run_partition()
