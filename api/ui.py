@@ -203,8 +203,9 @@ class Panel(qt.QWidget):
         self.dataTree.setMRMLScene(slicer.mrmlScene)
         self.dataTree.setContextMenuEnabled(True)
         self.dataTree.setMultiSelection(True)
-        self.dataTree.setVisibilityColumnVisible(True)
-        self.dataTree.setTransformColumnVisible(True)
+        # PythonQt exposes these C++ setters through Qt properties.
+        self.dataTree.visibilityColumnVisible = True
+        self.dataTree.transformColumnVisible = True
         self.dataTree.setMinimumHeight(240)
         self.dataTree.setToolTip("Right-click an item for Data module actions, including rename, delete and available export options.")
         results_form.addRow(self.dataTree)
