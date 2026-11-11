@@ -33,13 +33,11 @@ QComboBox:hover { border-color: #1976D2; }
 QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right;
     width: 23px; border: none; border-left: 1px solid palette(midlight);
     background: palette(alternate-base); border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
-QComboBox::down-arrow { image: none; width: 0px; height: 0px;
-    border-left: 4px solid transparent; border-right: 4px solid transparent;
-    border-top: 5px solid #1976D2; }
+QComboBox::down-arrow { image: url("GEN3D_ARROW_PATH"); width: 12px; height: 8px; border: none; }
 QComboBox QAbstractItemView { background: palette(base); color: palette(text);
-    border: 1px solid palette(mid); padding: 3px; outline: none;
+    border: 1px solid palette(mid); padding: 0px; outline: none; font-size: 12px;
     selection-background-color: #1976D2; selection-color: white; }
-QComboBox QAbstractItemView::item { min-height: 24px; padding: 2px 6px; }
+QComboBox QAbstractItemView::item { min-height: 22px; padding: 1px 6px; font-size: 12px; }
 QScrollBar:vertical { width: 6px; background: transparent; margin: 0; border: none; }
 QScrollBar::handle:vertical { background: #1976D2; min-height: 28px; border-radius: 3px; }
 QScrollBar::handle:vertical:hover { background: #1565C0; }
@@ -48,6 +46,14 @@ QScrollBar::handle:horizontal { background: #1976D2; min-width: 28px; border-rad
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 """
+
+# Cache the chevron locally so Qt renders a real arrow on every platform.
+import tempfile as _ui_tempfile
+from pathlib import Path as _UIPath
+_arrow_file = _UIPath(_ui_tempfile.gettempdir()) / "gen3dmodel-dropdown-chevron-v1.svg"
+_arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8" viewBox="0 0 12 8"><path d="M2 2 L6 6 L10 2" fill="none" stroke="#1976D2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>', encoding="utf-8")
+UI_STYLE = UI_STYLE.replace("GEN3D_ARROW_PATH", _arrow_file.as_posix())
+UI_STYLE += "\nQLabel#VolumeInfo { background: transparent; border: none; border-radius: 0px; color: #7A7F87; padding: 2px 0px; font-size: 11px; font-weight: normal; }\n"
 
 ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
