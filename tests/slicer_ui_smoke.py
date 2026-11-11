@@ -61,9 +61,11 @@ try:
     result.GetSegmentation().AddEmptySegment("Bone", "Bone")
     widget.panel.update_3d_controls()
     assert widget.show3DButton.enabled and widget.panel.opacity.enabled
-    assert widget.panel.segmentList.segmentationNode() == result
-    assert widget.panel.segmentList.visibilityColumnVisible
-    assert not widget.panel.segmentList.isHidden()
+    hierarchy = slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene)
+    assert hierarchy.GetItemByDataNode(result)
+    assert widget.panel.dataTree.contextMenuEnabled
+    assert not widget.panel.dataTree.isHidden()
+    assert widget.panel.saveData.text == "Save / export data…"
     widget.panel.opacity.value = 0.42
     assert abs(result.GetDisplayNode().GetOpacity3D() - 0.42) < 1e-6
     result.GetDisplayNode().SetOpacity3D(0.30)
@@ -80,7 +82,7 @@ try:
     widget.panel.update_3d_controls()
     assert not widget.show3DButton.enabled
     assert widget.panel.opacity.isHidden() and widget.panel.opacityLabel.isHidden()
-    assert widget.panel.segmentList.isHidden() and widget.panel.segmentList.segmentationNode() is None
+    assert not widget.panel.dataTree.isHidden()
     # Exercise the actual pipeline popup close path before the first stage.
     from solidbody_pipeline import pipeline
     from solidbody_pipeline.progress import PipelineCancelled

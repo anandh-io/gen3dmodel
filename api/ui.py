@@ -199,13 +199,18 @@ class Panel(qt.QWidget):
         self.restoreSurface.toolTip = "Rebuild the 3D surface from the existing labelmaps using Slicer's default surface smoothing."
         self.restoreSurface.connect("clicked()", self.restore_surface)
         results_form.addRow(self.restoreSurface)
-        self.segmentList = slicer.qMRMLSegmentsTableView()
-        self.segmentList.setMRMLScene(slicer.mrmlScene)
-        self.segmentList.visibilityColumnVisible = True
-        self.segmentList.opacityColumnVisible = True
-        self.segmentList.setMinimumHeight(220)
-        results_form.addRow(self.segmentList)
-        self.listedSegmentation = None
+        self.dataTree = slicer.qMRMLSubjectHierarchyTreeView()
+        self.dataTree.setMRMLScene(slicer.mrmlScene)
+        self.dataTree.setContextMenuEnabled(True)
+        self.dataTree.setMultiSelection(True)
+        self.dataTree.setVisibilityColumnVisible(True)
+        self.dataTree.setTransformColumnVisible(True)
+        self.dataTree.setMinimumHeight(240)
+        self.dataTree.setToolTip("Right-click an item for Data module actions, including rename, delete and available export options.")
+        results_form.addRow(self.dataTree)
+        self.saveData = qt.QPushButton("Save / export data…")
+        self.saveData.connect("clicked()", lambda: slicer.util.openSaveDataDialog())
+        results_form.addRow(self.saveData)
         self.output = None
         self.update_3d_controls()
         self.opacityTimer = qt.QTimer(self)
@@ -324,10 +329,6 @@ class Panel(qt.QWidget):
 
     def update_3d_controls(self):
         segmentation = self.segmentation_for_3d()
-        if segmentation != self.listedSegmentation:
-            self.segmentList.setSegmentationNode(segmentation)
-            self.listedSegmentation = segmentation
-        self.segmentList.visible = segmentation is not None
         self.restoreSurface.visible = (
             segmentation is not None
             and bool(segmentation.GetAttribute("SolidBody.PipelineVersion"))
