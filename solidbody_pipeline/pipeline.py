@@ -64,6 +64,7 @@ from .progress import elapsed_text, PipelineCancellation
 from .partition import partition_voxels
 from .config import tasks
 from .task_selection import plan_tasks
+from .rtstruct import rtstruct_gtv_mask
 
 def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_resampling=False):
     if outer_body not in (0, 1):
@@ -134,7 +135,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             % volume.GetName()
         )
 
-    task_outputs = {"body": {BODY_NAME, REMOVED_NAME}, "bone": {"Bone"},
+    gtv_input = rtstruct_gtv_mask(slicer, volume) if "gtv" in run_tasks else None
+    task_outputs = {"body": {BODY_NAME, REMOVED_NAME}, "gtv": {"GTV"}, "bone": {"Bone"},
                     "tissues": set(tissue_names), "air": {AIR_LABEL_NAME}, "fat": {FAT_LABEL_NAME}}
     editable_names = set().union(*(task_outputs[name] for name in run_tasks))
     protected_names = existing_names_for_plan - editable_names
@@ -543,6 +545,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             )
             segmentation.SetAttribute("SolidBody.VoxelPartitionAudit", json.dumps(report, sort_keys=True))
             segmentation.SetAttribute("SolidBody.VoxelPriority", json.dumps(VOXEL_CLASS_PRIORITY))
+            segmentation.SetAttribute("SolidBody.EffectiveVoxelPriority", json.dumps(report["effective_priority"]))
             segmentation.SetAttribute("SolidBody.VoxelPartitionComplete", "true" if fill_gaps else "false")
             partition_verified = fill_gaps
             if fill_gaps:
@@ -762,6 +765,20 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 slicer.util.errorDisplay(message)
 
         # Execute the confirmed task plan in the fixed anatomical stage order.
+        if "gtv" in run_tasks:
+            updateProgress("Importing the RTSTRUCT tumor contour...", stage=3, title="GTV tumor contour")
+            tumor_mask, source = gtv_input
+            tumor_mask = tumor_mask & ~final_body
+            if not np.any(tumor_mask):
+                raise RuntimeError("No GTV voxels remain after reserving the preserved shell.")
+            seg = segmentation.GetSegmentation()
+            previous = seg.GetSegmentIdBySegmentName("GTV")
+            if previous:
+                seg.RemoveSegment(previous)
+            tumor_id = seg.AddEmptySegment("GTV", "GTV", SEGMENT_COLORS["GTV"])
+            slicer.util.updateSegmentBinaryLabelmapFromArray(tumor_mask.astype(np.uint8), segmentation, tumor_id, volume)
+            segmentation.GetDisplayNode().SetSegmentVisibility(tumor_id, True)
+            segmentation.SetAttribute("SolidBody.GTVSource", json.dumps(source))
         if "bone" in run_tasks or "tissues" in run_tasks:
             seg = segmentation.GetSegmentation()
             replace_names = ([] if "bone" not in run_tasks else ["Bone"]) + ([] if "tissues" not in run_tasks else tissue_names)

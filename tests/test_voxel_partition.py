@@ -96,6 +96,21 @@ class VoxelPartitionTests(unittest.TestCase):
             self.partition(lambda name: self.skin, lambda *args: None, ["Body", "Body"], self.priority,
                            self.interior, self.skin)
 
+    def test_optional_gtv_claims_voxels_after_shell_and_before_bone(self):
+        self.masks["GTV"] = self.np.zeros_like(self.skin)
+        self.masks["GTV"][0, 2, 2] = True  # Shell must win here.
+        self.masks["GTV"][2, 2, 2] = True  # GTV must win over Bone and Brain.
+        self.masks["GTV"][4, 4, 4] = True  # Do not silently clip the clinical contour to a threshold envelope.
+        report = self.run_partition()
+        self.assertFalse(self.masks["GTV"][0, 2, 2])
+        self.assertTrue(self.masks["Body"][0, 2, 2])
+        self.assertTrue(self.masks["GTV"][2, 2, 2])
+        self.assertTrue(self.masks["GTV"][4, 4, 4])
+        self.assertFalse(self.masks["Bone"][2, 2, 2])
+        self.assertFalse(self.masks["Brain"][2, 2, 2])
+        self.assertEqual(report["effective_priority"][:3], ["Body", "GTV", "Bone"])
+        self.assertEqual(report["overlap_voxels"], 0)
+
     def test_manual_bone_and_tissues_are_unchanged_when_filling_fat(self):
         # Manual corrections already resolved the overlaps.
         self.masks["Brain"] &= ~self.masks["Bone"]

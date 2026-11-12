@@ -85,6 +85,16 @@ exist for a partial selection that excludes Body. Task choices do not invalidate
 otherwise matching saved results or model caches. Bone and Tissues share inference
 models; selecting either may run shared models while replacing only selected classes.
 The task dropdown replaces the former opt-in Air/Fat dialogs for new outputs.
+An optional tumor task appears only when a linked RTSTRUCT contains GTV_T
+(also accepting GTV-T or GTV T), or otherwise GTV. GTV-N is not a fallback.
+All includes the available tumor task. It copies the contour to a GTV segment on
+the selected CT grid without editing the source RTSTRUCT. Interpolated CTs may
+use an RTSTRUCT linked to their recorded original CT. Ambiguous matching contours
+are rejected rather than selecting one by scene order. Voxel priority becomes
+preserved shell → GTV → Bone → other tissues → Air → residual Fat. GTV is not
+silently clipped to the manual threshold envelope, but shell voxels remain reserved.
+Existing protected manual outputs are still checked for conflicts: include their
+tasks in the update or resolve those overlaps manually before replacing GTV.
 When Fat is selected and an earlier selected task will run, existing residual Fat
 is released before processing and regenerated last. It is not treated as a locked
 completed result in that case. For example, selected Body/Air/Fat with Body skipped

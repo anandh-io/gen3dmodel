@@ -138,6 +138,9 @@ def get_ui_code():
     header += "DATASET_EXPORT = _dataset_namespace['export_dataset']\nDATASET_INSPECT = _dataset_namespace['inspect_dataset']\n"
     header += "DATASET_PATIENT_ID = _dataset_namespace['normalize_patient_id']\n"
     header += "DATASET_NEXT_NUMBER = _dataset_namespace['suggest_patient_number']\n"
+    rtstruct = (Path(__file__).resolve().parents[1] / "solidbody_pipeline/rtstruct.py").read_text(encoding="utf-8")
+    header += "_rtstruct_namespace = {}\nexec(compile(" + repr(rtstruct) + ", '<Gen3DModel RTSTRUCT>', 'exec'), _rtstruct_namespace)\n"
+    header += "FIND_RTSTRUCT_GTV = _rtstruct_namespace['find_rtstruct_gtv']\n"
     return PlainTextResponse(header + source, headers={"Cache-Control": "no-store"})
 
 

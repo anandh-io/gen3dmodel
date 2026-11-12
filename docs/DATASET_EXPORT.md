@@ -44,11 +44,16 @@ reference. Harden transforms and finish segmentation before exporting.
 
 For a new dataset, labels are `background=0`, then Body, Bone, Eyes, Brain,
 Spinal cord, Internal jugular vein, Parotid, Thyroid gland, Heart, Lungs, Liver,
-Deep back muscle, Air, OtherOrg, Fat as IDs 1–15. For an existing dataset, its
+Deep back muscle, Air, OtherOrg, Fat as IDs 1–15, and optional GTV as ID 16.
+Cases without GTV retain that class in metadata but have no GTV voxels.
+For an existing dataset, its
 integer class mapping is reused unchanged, even if its class order differs.
 All required class names must exist. Only single-channel CT `.nii.gz` datasets
 with unique consecutive integer class IDs are supported; incompatible metadata
 is reported rather than rewritten or guessed. Extra metadata fields are preserved.
+An older dataset without a GTV mapping cannot receive a visible GTV segment until
+its mapping is explicitly extended; the exporter will report the unmapped class
+instead of changing existing class IDs automatically.
 
 Existing CT/label pairs are checked for readable voxel data, matching geometry,
 and allowed class values. Missing pairs, missing scenes, and patient subfolders

@@ -124,7 +124,7 @@ def inspect_dataset(root, patient):
             raise ValueError("Linked dataset.json is unsupported.")
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     else:
-        metadata = {"channel_names": {"0": "CT"}, "labels": {"background": 0, **{name: i + 1 for i, name in enumerate(DATASET_CLASSES)}},
+        metadata = {"channel_names": {"0": "CT"}, "labels": {"background": 0, **{name: i + 1 for i, name in enumerate(DATASET_CLASSES)}, "GTV": len(DATASET_CLASSES) + 1},
                     "numTraining": 0, "file_ending": ".nii.gz"}
     labels = validate_mapping(metadata)
     problems = []

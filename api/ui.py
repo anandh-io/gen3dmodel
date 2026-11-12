@@ -62,7 +62,9 @@ ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madr
 class TaskSelector(qt.QToolButton):
     def __init__(self, values):
         super().__init__()
-        self.order = ("body", "bone", "tissues", "air", "fat")
+        self.order = ("body", "gtv", "bone", "tissues", "air", "fat")
+        self.active_order = tuple(name for name in self.order if name != "gtv")
+        self.gtv_source_key = None
         self.setPopupMode(qt.QToolButton.MenuButtonPopup)
         self.setToolButtonStyle(qt.Qt.ToolButtonTextOnly)
         self.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
@@ -85,18 +87,36 @@ class TaskSelector(qt.QToolButton):
             QCheckBox:hover { background: #1976D2; color: white; }
         """)
         self.checks = {}
+        self.task_actions = {}
         for name in ("all",) + self.order:
             check = qt.QCheckBox("All" if name == "all" else name.title(), self.taskMenu)
             action = qt.QWidgetAction(self.taskMenu)
             action.setDefaultWidget(check)
             self.taskMenu.addAction(action)
+            self.task_actions[name] = action
             self.checks[name] = check
             check.connect("toggled(bool)", lambda checked, task=name: self.changed(task, checked))
         self.setMenu(self.taskMenu)
+        self.task_actions["gtv"].setVisible(False)
         self.set_tasks(values)
 
     def selected_tasks(self):
-        return [name for name in self.order if self.checks[name].checked]
+        return [name for name in self.active_order if self.checks[name].checked]
+
+    def set_gtv_source(self, source):
+        key = (source[0].GetID(), source[1], source[2]) if source else None
+        if key == self.gtv_source_key:
+            return
+        values = self.selected_tasks()
+        was_all = self.checks["all"].checked
+        self.gtv_source_key = key
+        self.active_order = self.order if source else tuple(name for name in self.order if name != "gtv")
+        self.task_actions["gtv"].setVisible(source is not None)
+        if source:
+            self.checks["gtv"].setText(source[2])
+            if was_all:
+                values.append("gtv")
+        self.set_tasks(values)
 
     def set_tasks(self, values):
         for name in self.order:
@@ -108,14 +128,14 @@ class TaskSelector(qt.QToolButton):
 
     def changed(self, name, checked):
         if name == "all":
-            self.set_tasks(list(self.order) if checked else [])
+            self.set_tasks(list(self.active_order) if checked else [])
             return
         values = self.selected_tasks()
         blocked = self.checks["all"].blockSignals(True)
-        self.checks["all"].checked = len(values) == len(self.order)
+        self.checks["all"].checked = len(values) == len(self.active_order)
         self.checks["all"].blockSignals(blocked)
-        self.setText("All tasks" if len(values) == len(self.order) else ", ".join(item.title() for item in values) or "Select tasks…")
-        self.setToolTip("Order: Body → Bone → Tissues → Air → Fat")
+        self.setText("All tasks" if len(values) == len(self.active_order) else ", ".join(self.checks[item].text for item in values) or "Select tasks…")
+        self.setToolTip("Order: Body → optional GTV → Bone → Tissues → Air → Fat")
 
 
 class Panel(qt.QWidget):
@@ -531,6 +551,7 @@ class Panel(qt.QWidget):
         dialog.exec_()
 
     def input_changed(self, *args):
+        self.refresh_rtstruct_task()
         node = self.input.currentNode()
         if node is not None and node.GetImageData() is not None:
             self.inputInfo.text = "Dimensions: %s  ·  Spacing: %s mm" % (
@@ -538,6 +559,17 @@ class Panel(qt.QWidget):
                 " × ".join("%.3g" % v for v in node.GetSpacing()))
         else:
             self.inputInfo.text = "Select the CT to process."
+
+    def refresh_rtstruct_task(self):
+        selector = self.fields.get("tasks")
+        finder = globals().get("FIND_RTSTRUCT_GTV")
+        if selector is None or finder is None:
+            return
+        try:
+            selector.set_gtv_source(finder(slicer, self.input.currentNode()))
+        except ValueError as error:
+            selector.set_gtv_source(None)
+            selector.setToolTip(str(error))
 
     def operation_changed(self, *args):
         enhancement = self.operation.currentIndex == 1
@@ -634,6 +666,7 @@ class Panel(qt.QWidget):
 
     def refresh_3d_controls(self):
         if self.isVisible() and self.enabled and getattr(self.host, "pending", None) is None:
+            self.refresh_rtstruct_task()
             self.update_3d_controls()
 
     def update_3d_controls(self):

@@ -98,6 +98,17 @@ try:
         assert not read("Fat")[8, 8, 8]
         for name, original in before.items():
             np.testing.assert_array_equal(read(name), original)
+        rtstruct = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", "RTSTRUCT: tumor test")
+        rtstruct.SetReferenceImageGeometryParameterFromVolumeNode(ct)
+        tumor = np.zeros_like(shell)
+        tumor[10,10,10] = True
+        put("GTV-T", tumor, rtstruct)
+        with patch.object(p, "tasks", ["gtv", "fat"]):
+            p.run_pipeline()
+        assert not errors, errors
+        np.testing.assert_array_equal(read("GTV"), tumor)
+        assert not read("Fat")[10,10,10]
+        np.testing.assert_array_equal(slicer.util.arrayFromSegmentBinaryLabelmap(rtstruct, "GTV-T", ct), tumor)
         fat_before = read("Fat")
         with patch.object(p, "tasks", ["bone"]), patch.object(p, "run_total_task", side_effect=RuntimeError("synthetic inference failure")):
             p.run_pipeline()

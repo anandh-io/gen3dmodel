@@ -18,6 +18,8 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         raise ValueError("Skin and interior reference grids differ.")
     if len(names) != len(set(names)) or len(priority) != len(set(priority)):
         raise RuntimeError("Class names and priority entries must be unique.")
+    if "GTV" in names and "GTV" not in priority:
+        priority = [priority[0], "GTV"] + list(priority[1:])
     unknown = set(names) - set(priority) - {diagnostic_name}
     if unknown:
         raise RuntimeError("No voxel priority defined for classes: %s" % ", ".join(sorted(unknown)))
@@ -26,8 +28,8 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     if not priority or priority[0] != "Body" or priority[-1] != "Fat":
         raise RuntimeError("Priority must put Body first and residual Fat/fill last.")
     # Internal tissue ordering remains configurable within these fixed stages.
-    priority = (["Body"] + (["Bone"] if "Bone" in priority else [])
-                + [name for name in priority if name not in ("Body", "Bone", "Air", "Fat")]
+    priority = (["Body"] + (["GTV"] if "GTV" in priority else []) + (["Bone"] if "Bone" in priority else [])
+                + [name for name in priority if name not in ("Body", "GTV", "Bone", "Air", "Fat")]
                 + (["Air"] if "Air" in priority else []) + ["Fat"])
     domain = interior | skin
     claimed = skin.copy()
@@ -54,10 +56,10 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         else:
             if np.any(mask & claimed):
                 raise RuntimeError("Protected manual segments overlap at %s. Resolve overlaps in Segment Editor; no protected voxels were changed." % name)
-            if name != "Bone" and np.any(mask & ~interior):
+            if name not in ("Bone", "GTV") and np.any(mask & ~interior):
                 raise RuntimeError("Protected %s extends outside the body interior. Correct its geometry explicitly before continuing." % name)
             claimed |= mask
-            if name == "Bone":
+            if name in ("Bone", "GTV"):
                 domain |= mask
         fingerprints[name] = fingerprint(mask)
         report["classes"][name] = {"voxels": int(np.count_nonzero(mask)), "protected": True}
@@ -70,7 +72,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if update:
             update("Assigning exclusive voxel ownership: %s..." % name)
         mask = load(name)
-        candidate = skin if name == "Body" else mask if name == "Bone" else mask & interior
+        candidate = skin if name == "Body" else mask if name in ("Bone", "GTV") else mask & interior
         for protected in priority[priority.index(name) + 1:]:
             if protected in locked and np.any(candidate & load(protected)):
                 raise RuntimeError("Updating %s conflicts with protected %s. Include %s in the update or resolve the overlap manually." % (name, protected, protected))
@@ -78,7 +80,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if name == "Body":
             # Restore the exact saved shell, even if a previous run damaged it.
             clean = skin.copy()
-        elif name == "Bone":
+        elif name in ("Bone", "GTV"):
             # Retain raw Bone outside the envelope, except protected shell voxels.
             clean = mask & ~claimed
             domain |= clean
@@ -113,6 +115,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         seen |= mask
     report["unassigned_voxels"] = int(np.count_nonzero(domain & ~seen))
     report["protected_segments"] = sorted(locked)
+    report["effective_priority"] = priority
     for name, expected in fingerprints.items():
         if fingerprint(load(name)) != expected:
             raise RuntimeError("Protected segment changed during processing: " + name)
