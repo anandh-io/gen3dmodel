@@ -1,49 +1,56 @@
-"""Exercise the actual optional-stage control flow without running inference."""
-import ast
+"""Selected task planning and actual dispatch without running inference."""
 from pathlib import Path
 from types import SimpleNamespace
+import textwrap
 import unittest
+from solidbody_pipeline.task_selection import plan_tasks
 
 
-class AirFatChoiceTests(unittest.TestCase):
-    def run_choices(self, answers, air_complete=False, fat_complete=False):
-        tree = ast.parse((Path(__file__).resolve().parents[1] / "solidbody_pipeline/pipeline.py").read_text())
-        choice = next(node for node in ast.walk(tree) if isinstance(node, ast.If)
-                      and isinstance(node.test, ast.Name) and node.test.id == "internals_complete")
-        calls, prompts = [], []
-        replies = iter(answers)
-        def confirm(message, title):
-            prompts.append(message)
-            return next(replies)
-        state = {"failed": False, "air_skipped": False, "fat_skipped": False}
-        namespace = dict(internals_complete=True, air_is_present=air_complete, fat_is_present=fat_complete,
-            extraction_state=state, updateProgress=lambda *args, **kwargs: None,
-            cancellation=SimpleNamespace(check=lambda: None),
-            slicer=SimpleNamespace(util=SimpleNamespace(confirmYesNoDisplay=confirm)),
-            create_internal_air=lambda: calls.append("Air"), fill_remaining_as_fat=lambda: calls.append("Fat"))
-        exec(compile(ast.Module(body=[choice], type_ignores=[]), "<actual optional stages>", "exec"), namespace)
-        return calls, prompts, state
+class TaskSelectionTests(unittest.TestCase):
+    def test_fixed_order_and_individual_confirmations(self):
+        asked = []
+        def confirm(task, names):
+            asked.append(task)
+            return task != 'bone'
+        run, skipped = plan_tasks(['fat', 'air', 'tissues', 'bone', 'body'],
+                                 {'Body', 'Bone', 'Brain', 'Air', 'Fat'}, ['Brain'], confirm)
+        self.assertEqual(asked, ['body', 'bone', 'tissues', 'air', 'fat'])
+        self.assertEqual(run, ['body', 'tissues', 'air', 'fat'])
+        self.assertEqual(skipped, ['bone'])
 
-    def test_air_only_does_not_fill_fat(self):
-        calls, prompts, state = self.run_choices([True, False])
-        self.assertEqual(calls, ["Air"])
-        self.assertEqual(len(prompts), 2)
-        self.assertTrue(state["fat_skipped"])
-        self.assertFalse(state["air_skipped"])
+    def test_partial_selection_requires_body(self):
+        with self.assertRaisesRegex(ValueError, 'Body'):
+            plan_tasks(['air'], set(), [], lambda *args: True)
+        self.assertEqual(plan_tasks(['air'], {'Body'}, [], lambda *args: True), (['air'], []))
 
-    def test_both_run_in_order(self):
-        self.assertEqual(self.run_choices([True, True])[0], ["Air", "Fat"])
+    def test_new_outputs_do_not_prompt(self):
+        self.assertEqual(plan_tasks(['body', 'fat'], set(), [], lambda *args: self.fail()), (['body', 'fat'], []))
 
-    def test_skip_air_can_still_choose_fat(self):
-        self.assertEqual(self.run_choices([False, True])[0], ["Fat"])
+    def test_declining_air_does_not_block_fat(self):
+        self.assertEqual(plan_tasks(['air', 'fat'], {'Body', 'Air'}, [], lambda *args: False), (['fat'], ['air']))
 
-    def test_skip_both(self):
-        self.assertEqual(self.run_choices([False, False])[0], [])
+    def test_actual_dispatch_only_changes_requested_groups(self):
+        source = (Path(__file__).resolve().parents[1] / 'solidbody_pipeline/pipeline.py').read_text()
+        block = source.split('        # Execute the confirmed task plan', 1)[1]
+        block = block[block.index('\n'):].split('        # Prepare the finished scene', 1)[0]
+        for selected, expected in ((['air'], ['Air']), (['fat'], ['Fat']), (['bone'], ['Inference']),
+                                   (['tissues'], ['Inference']), (['bone','tissues','air','fat'], ['Inference','Air','Fat'])):
+            with self.subTest(selected=selected):
+                calls, removed = [], []
+                seg = SimpleNamespace(GetSegmentIdBySegmentName=lambda name: name, RemoveSegment=removed.append)
+                namespace = dict(run_tasks=selected, skipped_tasks=[], tissue_names=['Brain','Eyes'], rollback_node=None,
+                    segmentation=SimpleNamespace(GetSegmentation=lambda: seg, SetAttribute=lambda *args: None,
+                                                 CreateClosedSurfaceRepresentation=lambda: None),
+                    extraction_state={'failed':False}, json=__import__('json'),
+                    add_totalsegmentator_labels=lambda: calls.append('Inference'),
+                    create_internal_air=lambda: calls.append('Air'), fill_remaining_as_fat=lambda: calls.append('Fat'),
+                    enforce_voxel_ownership=lambda **kwargs: None)
+                exec(compile(textwrap.dedent(block), '<actual dispatch>', 'exec'), namespace)
+                self.assertEqual(calls, expected)
+                self.assertEqual('Bone' in removed, 'bone' in selected)
+                self.assertEqual('Brain' in removed, 'tissues' in selected)
 
-    def test_resume_air_only_prompts_for_fat(self):
-        calls, prompts, state = self.run_choices([True], air_complete=True)
-        self.assertEqual(calls, ["Fat"])
-        self.assertEqual(len(prompts), 1)
-
-    def test_completed_stages_are_reused(self):
-        self.assertEqual(self.run_choices([], air_complete=True, fat_complete=True)[0], [])
+    def test_invalid_selection(self):
+        for selected in ([], ['unknown']):
+            with self.assertRaises(ValueError):
+                plan_tasks(selected, {'Body'}, [], lambda *args: True)

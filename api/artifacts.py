@@ -10,7 +10,7 @@ from .configuration import configuration_hash, resolve_configuration
 ROOT = Path(__file__).resolve().parents[1]
 PIPELINE_MODULES = (
     "config", "slicer_support", "progress", "air_fat", "partition",
-    "totalsegmentator", "body", "bone", "pipeline",
+    "totalsegmentator", "body", "bone", "task_selection", "pipeline",
 )
 PUBLIC_PARAMETERS = ("outer_body", "target", "speed", "higher_order_resampling")
 CT_MODULES = {"original": ("slicer_support",), "2.5": ("slicer_support",),
@@ -54,7 +54,8 @@ def build_configured_script(configuration, module_order=PIPELINE_MODULES):
     effective = resolve_configuration({"configuration": configuration})
     sources = module_sources(module_order)
     constants = {key: value for key, value in effective.items() if key not in PUBLIC_PARAMETERS}
-    constants["CONFIGURATION_IDENTITY"] = configuration_hash(effective)
+    # Task selection controls execution, not the identity of voxel/model settings.
+    constants["CONFIGURATION_IDENTITY"] = configuration_hash({k: v for k, v in effective.items() if k != "tasks"})
     # Inject settings before dependent modules import config constants.
     sources["config"] += "\nimport json as _configuration_json\nglobals().update(_configuration_json.loads(" + repr(json.dumps(constants, ensure_ascii=True, allow_nan=False)) + "))\n"
     arguments = ", ".join(name + "=" + repr(effective[name]) for name in PUBLIC_PARAMETERS)

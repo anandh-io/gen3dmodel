@@ -30,6 +30,12 @@ try:
         def popup_icon(self):
             return qt.QIcon(str(root / "extension/Gen3DModel/Resources/Icons/Gen3DModel.png"))
     panel = ui_namespace["create_panel"](Host())
+    assert panel.fields["tasks"].checks["all"].checked
+    panel.fields["tasks"].set_tasks(["air"])
+    assert panel.values()["tasks"] == ["air"]
+    assert not panel.fields["tasks"].checks["all"].checked
+    panel.fields["tasks"].checks["all"].setChecked(True)
+    assert panel.values()["tasks"] == ["body", "bone", "tissues", "air", "fat"]
     assert panel.exportDataset.text == "Export Dataset"
     assert not panel.show3D.isHidden()
     assert not panel.show3D.enabled

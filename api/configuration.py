@@ -29,6 +29,7 @@ def _source_defaults():
 _DEFAULTS = _source_defaults()
 # Each entry is (JSON type, group, description, extra verified/proposed choices).
 _DEFINITIONS = {
+    "tasks": ("array", "input", "Selected output stages. Execution order is Body, Bone, Tissues, Air, Fat.", {"items": {"type": "string", "enum": ["body", "bone", "tissues", "air", "fat"]}, "minItems": 1, "uniqueItems": True}),
     "target": ("string", "input", "Original/2.5 retains native CT; 1/0.5 selects an existing validated interpolated CT.", {"enum": ["original", "2.5", "1", "0.5"]}),
     "speed": ("string", "inference", "Total inference quality; specialist tasks stay normal.", {"enum": ["normal", "fast", "fastest"]}),
     "outer_body": ("integer", "body", "0: manual HU threshold; 1: TotalSegmentator body.", {"enum": [0, 1]}),
@@ -144,6 +145,11 @@ def resolve_configuration(body):
         if "minimum" in field and value < field["minimum"]:
             error(path, "Must be at least %s." % field["minimum"])
             continue
+        if name == "tasks":
+            allowed = {"body", "bone", "tissues", "air", "fat"}
+            if not value or any(type(item) is not str or item not in allowed for item in value) or len(value) != len(set(value)):
+                error(path, "Select at least one unique task: body, bone, tissues, air, fat.")
+                continue
         if name == "VOXEL_CLASS_PRIORITY":
             expected = _REGISTRY[name]["default"]
             if (not all(type(item) is str for item in value)

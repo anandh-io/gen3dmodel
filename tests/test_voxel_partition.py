@@ -96,6 +96,48 @@ class VoxelPartitionTests(unittest.TestCase):
             self.partition(lambda name: self.skin, lambda *args: None, ["Body", "Body"], self.priority,
                            self.interior, self.skin)
 
+    def test_manual_bone_and_tissues_are_unchanged_when_filling_fat(self):
+        # Manual corrections already resolved the overlaps.
+        self.masks["Brain"] &= ~self.masks["Bone"]
+        self.masks["OtherOrg"][:] = False
+        locked = ["Body", "Bone", "Brain", "Air", "OtherOrg"]
+        before = {name: self.masks[name].copy() for name in locked}
+        def write(name, mask):
+            self.assertNotIn(name, locked)
+            self.masks[name] = mask.copy()
+        report = self.partition(lambda name: self.masks[name], write, list(self.masks),
+                                self.priority, self.interior, self.skin, locked_names=locked)
+        for name in locked:
+            self.np.testing.assert_array_equal(before[name], self.masks[name])
+        self.assertEqual(report["unassigned_voxels"], 0)
+        self.assertEqual(report["overlap_voxels"], 0)
+
+    def test_selected_tissues_respect_manually_corrected_bone(self):
+        self.masks["OtherOrg"][:] = False
+        before = self.masks["Bone"].copy()
+        self.partition(lambda name: self.masks[name], lambda name, mask: self.masks.__setitem__(name, mask.copy()),
+                       list(self.masks), self.priority, self.interior, self.skin,
+                       fill_gaps=False, locked_names=["Body", "Bone"])
+        self.np.testing.assert_array_equal(before, self.masks["Bone"])
+        self.assertFalse((self.masks["Brain"] & before).any())
+
+    def test_overlapping_manual_edits_are_reported_before_any_writes(self):
+        writes = []
+        with self.assertRaisesRegex(RuntimeError, "Protected manual segments overlap"):
+            self.partition(lambda name: self.masks[name], lambda *args: writes.append(args), list(self.masks),
+                           self.priority, self.interior, self.skin, fill_gaps=False,
+                           locked_names=["Body", "Bone", "Brain"])
+        self.assertEqual(writes, [])
+
+    def test_higher_priority_update_cannot_silently_erase_protected_tissue(self):
+        self.masks["OtherOrg"][:] = False
+        before = self.masks["Brain"].copy()
+        with self.assertRaisesRegex(RuntimeError, "Updating Bone conflicts with protected Brain"):
+            self.partition(lambda name: self.masks[name], lambda name, mask: self.masks.__setitem__(name, mask.copy()),
+                           list(self.masks), self.priority, self.interior, self.skin,
+                           fill_gaps=False, locked_names=["Body", "Brain"])
+        self.np.testing.assert_array_equal(before, self.masks["Brain"])
+
 
 if __name__ == "__main__":
     unittest.main()

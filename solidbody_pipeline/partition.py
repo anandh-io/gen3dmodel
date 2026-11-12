@@ -1,12 +1,13 @@
 """Assign each output voxel to one class, with explicit anatomical priority."""
 
 import numpy as np
+import hashlib
 from .air_fat import remove_small_air_islands
 
 
 def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
                      fill_gaps=True, diagnostic_name="RemovedBed_support", update=None,
-                     air_minimum_size_voxels=0):
+                     air_minimum_size_voxels=0, locked_names=()):
     """Stream one class at a time; higher-priority classes claim voxels first.
 
     The domain is the pre-shell body interior plus outward skin. The existing
@@ -38,12 +39,41 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
             raise RuntimeError("Class %s does not match the reference CT grid." % name)
         return mask
 
+    locked = set(locked_names) & set(names)
+    fingerprints = {}
+    def fingerprint(mask):
+        return hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
+    # Validate all protected edits before writing any output mask.
     for name in priority:
-        if name not in names:
+        if name not in locked:
+            continue
+        mask = load(name)
+        if name == "Body":
+            if not np.array_equal(mask, skin):
+                raise RuntimeError("Protected Body differs from the saved shell. Resolve the shell edit explicitly before continuing.")
+        else:
+            if np.any(mask & claimed):
+                raise RuntimeError("Protected manual segments overlap at %s. Resolve overlaps in Segment Editor; no protected voxels were changed." % name)
+            if name != "Bone" and np.any(mask & ~interior):
+                raise RuntimeError("Protected %s extends outside the body interior. Correct its geometry explicitly before continuing." % name)
+            claimed |= mask
+            if name == "Bone":
+                domain |= mask
+        fingerprints[name] = fingerprint(mask)
+        report["classes"][name] = {"voxels": int(np.count_nonzero(mask)), "protected": True}
+    if diagnostic_name in locked:
+        fingerprints[diagnostic_name] = fingerprint(load(diagnostic_name))
+
+    for name in priority:
+        if name not in names or name in locked:
             continue
         if update:
             update("Assigning exclusive voxel ownership: %s..." % name)
         mask = load(name)
+        candidate = skin if name == "Body" else mask if name == "Bone" else mask & interior
+        for protected in priority[priority.index(name) + 1:]:
+            if protected in locked and np.any(candidate & load(protected)):
+                raise RuntimeError("Updating %s conflicts with protected %s. Include %s in the update or resolve the overlap manually." % (name, protected, protected))
         overlap = int(np.count_nonzero(mask & claimed))
         if name == "Body":
             # Restore the exact saved shell, even if a previous run damaged it.
@@ -70,7 +100,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
                                    "small_air_voxels_removed": removed_air_voxels}
 
     # Keep removed-bed/support as a diagnostic outside the final solid domain.
-    if diagnostic_name in names:
+    if diagnostic_name in names and diagnostic_name not in locked:
         write_mask(diagnostic_name, load(diagnostic_name) & ~domain)
 
     seen = np.zeros(interior.shape, dtype=bool)
@@ -82,6 +112,10 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         report["outside_voxels"] += int(np.count_nonzero(mask & ~domain))
         seen |= mask
     report["unassigned_voxels"] = int(np.count_nonzero(domain & ~seen))
+    report["protected_segments"] = sorted(locked)
+    for name, expected in fingerprints.items():
+        if fingerprint(load(name)) != expected:
+            raise RuntimeError("Protected segment changed during processing: " + name)
     report["shell_changed_voxels"] = int(np.count_nonzero(load("Body") ^ skin))
     if diagnostic_name in names:
         report["overlap_voxels"] += int(np.count_nonzero(load(diagnostic_name) & seen))

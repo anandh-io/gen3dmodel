@@ -72,6 +72,30 @@ Use **Results > Export Dataset** for patient-numbered nnU-Net CT/label pairs and
 original MRB scenes. See [dataset export](docs/DATASET_EXPORT.md) for folder layout,
 manual numbering, validation, and updating existing patients.
 
+The **Tasks** dropdown selects All, Body, Bone, Tissues, Air, and Fat. All checks
+every stage; individual checks keep All synchronized. Tasks execute in fixed order:
+Body/shell → Bone → Tissues → Air → residual Fat. Existing selected outputs prompt
+for update (Yes replaces that task's segments; No reuses/skips it). Unselected
+outputs and manual corrections are protected voxel-for-voxel. Lower-priority new
+outputs exclude those masks. Overlaps between protected masks, or conflicts with
+an update of a higher-priority class, are reported instead of silently clipping
+the protected data. Failed/cancelled updates restore the prior segmentation and
+display settings from an in-memory backup. Body geometry must already
+exist for a partial selection that excludes Body. Task choices do not invalidate
+otherwise matching saved results or model caches. Bone and Tissues share inference
+models; selecting either may run shared models while replacing only selected classes.
+The task dropdown replaces the former opt-in Air/Fat dialogs for new outputs.
+
+Manual correction is optional. For a staged workflow, run Body and Bone, correct
+Bone in Segment Editor, run Tissues with Bone unselected (or decline its update),
+correct tissues, then select Air and/or Fat. The current corrected masks are the
+inputs to later stages. Visibility and colors of protected segments remain intact.
+Selecting All still supports automatic processing in the original anatomical order.
+Choosing Yes to update a task intentionally replaces that task's manual edits;
+choosing No protects them. Residual Fat fills remaining unassigned interior voxels;
+it is not an automatic fat-versus-muscle classifier. Muscle corrections can be
+made on the existing Deep back muscle segment before the residual fill stage.
+
 ## Standalone scripts
 
 Run the files under `tools/` inside Slicer. `SolidBody.py` starts segmentation, `CT_Interpolated_1mm.py` and `CT_Interpolated_0_5mm.py` create interpolated CTs, and `Check_Unused_Voxels.py` audits voxel ownership. Keep the whole project together so the entry scripts can import `solidbody_pipeline`.

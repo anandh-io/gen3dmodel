@@ -1,0 +1,22 @@
+"""Ordered task planning with explicit confirmation before replacing outputs."""
+TASK_ORDER = ("body", "bone", "tissues", "air", "fat")
+
+
+def plan_tasks(selected, existing_names, tissue_names, confirm):
+    selected = set(selected)
+    if not selected or selected - set(TASK_ORDER):
+        raise ValueError("Select at least one valid task.")
+    if "Body" not in existing_names and "body" not in selected:
+        raise ValueError("Body and its saved shell are required. Select Body first, or select All.")
+    outputs = {"body": {"Body"}, "bone": {"Bone"}, "tissues": set(tissue_names),
+               "air": {"Air"}, "fat": {"Fat"}}
+    run, skipped = [], []
+    for task in TASK_ORDER:
+        if task not in selected:
+            continue
+        existing = outputs[task] & set(existing_names)
+        if existing and not confirm(task, sorted(existing)):
+            skipped.append(task)
+        else:
+            run.append(task)
+    return run, skipped

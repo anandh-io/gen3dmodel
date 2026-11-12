@@ -65,7 +65,7 @@ async def http(method, path, body=b"", token="unit-test-token", content_type="ap
 class RegistryTests(unittest.TestCase):
     def test_defaults_are_source_derived_and_metadata_is_a_copy(self):
         defaults = backend_defaults()
-        self.assertEqual(len(defaults), 23)
+        self.assertEqual(len(defaults), 24)
         self.assertEqual(defaults["outer_body"], 0)
         self.assertFalse(defaults["higher_order_resampling"])
         self.assertEqual(defaults["AIR_MIN_ISLAND_VOXELS"], 1000)
@@ -78,7 +78,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_documented_request_examples_are_valid(self):
         for path in (ROOT / "docs/examples").glob("*.json"):
-            self.assertEqual(len(resolve_configuration(json.loads(path.read_text(encoding="utf-8")))), 23)
+            self.assertEqual(len(resolve_configuration(json.loads(path.read_text(encoding="utf-8")))), 24)
 
     def test_false_zero_empty_null_and_priority_replacement(self):
         priority = backend_defaults()["VOXEL_CLASS_PRIORITY"]
@@ -99,6 +99,7 @@ class RegistryTests(unittest.TestCase):
         cases = [None, [], {"settings": {}}, {"schema_version": None}, {"schema_version": "2"},
                  {"configuration": None}, {"configuration": []}]
         invalid = {"SKIN_LAYER_VOXELS": [0, True, 1.0, "1", None],
+                   "tasks": [[], ["invalid"], ["air", "air"], [False], "all"],
                    "AIR_MIN_ISLAND_VOXELS": [-1, 0.5, False], "target": ["2", 1],
                    "speed": ["turbo"], "outer_body": [True, 2, "0"],
                    "higher_order_resampling": ["false", 0, None], "HU_MIN": [-240.5],
@@ -135,7 +136,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_every_override_binds_before_actual_consumer_imports(self):
         defaults = backend_defaults()
-        overrides = {"target": "1", "speed": "fastest", "outer_body": 1,
+        overrides = {"tasks": ["body", "air"], "target": "1", "speed": "fastest", "outer_body": 1,
             "higher_order_resampling": True, "HU_MIN": -300, "POSTERIOR_CUT_DEPTH_MM": 120.5,
             "OPENING_MM": 2.5, "CLOSING_MM": 6.5, "GAUSSIAN_SIGMA_MM": 1.5,
             "SKIN_LAYER_VOXELS": 2, "SKIN_OPENING_CLOSE_RADIUS_MM": 8.5,
@@ -183,7 +184,7 @@ class RegistryTests(unittest.TestCase):
                     self.assertEqual(value, effective[key], key)
                     seen.add(key)
                 elif key == "CONFIGURATION_IDENTITY":
-                    self.assertEqual(value, configuration_hash(effective))
+                    self.assertEqual(value, configuration_hash({k: v for k, v in effective.items() if k != "tasks"}))
         self.assertEqual(seen, set(effective) - {"BONE_SMOOTHING_KERNEL_MM", "BONE_POSTERIOR_CUT_RAS_Y_MM"})
         self.assertFalse(any(k.startswith("solidbody_pipeline_run_") for k in sys.modules))
         self.assertEqual(backend_defaults(), defaults)

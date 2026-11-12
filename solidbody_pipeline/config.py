@@ -66,3 +66,4 @@ INTERNAL_MAPPING_VERSION = "eyes-with-optic-nerves-costal-cartilage-raw-bone-v4"
 # Set by configured API artifacts before dependent modules import constants.
 # None retains legacy local/GET resume and prediction-cache behavior.
 CONFIGURATION_IDENTITY = None
+tasks = ["body", "bone", "tissues", "air", "fat"]

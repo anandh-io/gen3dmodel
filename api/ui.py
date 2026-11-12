@@ -59,6 +59,48 @@ ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madr
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
 
 
+class TaskSelector(qt.QToolButton):
+    def __init__(self, values):
+        super().__init__()
+        self.order = ("body", "bone", "tissues", "air", "fat")
+        self.setPopupMode(qt.QToolButton.InstantPopup)
+        self.setToolButtonStyle(qt.Qt.ToolButtonTextOnly)
+        self.setStyleSheet("QToolButton { border: 1px solid palette(mid); border-radius: 5px; padding: 4px 8px; text-align: left; }")
+        self.taskMenu = qt.QMenu(self)
+        self.checks = {}
+        for name in ("all",) + self.order:
+            check = qt.QCheckBox("All" if name == "all" else name.title(), self.taskMenu)
+            action = qt.QWidgetAction(self.taskMenu)
+            action.setDefaultWidget(check)
+            self.taskMenu.addAction(action)
+            self.checks[name] = check
+            check.connect("toggled(bool)", lambda checked, task=name: self.changed(task, checked))
+        self.setMenu(self.taskMenu)
+        self.set_tasks(values)
+
+    def selected_tasks(self):
+        return [name for name in self.order if self.checks[name].checked]
+
+    def set_tasks(self, values):
+        for name in self.order:
+            check = self.checks[name]
+            blocked = check.blockSignals(True)
+            check.checked = name in values
+            check.blockSignals(blocked)
+        self.changed("refresh", False)
+
+    def changed(self, name, checked):
+        if name == "all":
+            self.set_tasks(list(self.order) if checked else [])
+            return
+        values = self.selected_tasks()
+        blocked = self.checks["all"].blockSignals(True)
+        self.checks["all"].checked = len(values) == len(self.order)
+        self.checks["all"].blockSignals(blocked)
+        self.setText("All tasks" if len(values) == len(self.order) else ", ".join(item.title() for item in values) or "Select tasks…")
+        self.setToolTip("Order: Body → Bone → Tissues → Air → Fat")
+
+
 class Panel(qt.QWidget):
     def __init__(self, host):
         super().__init__()
@@ -114,7 +156,6 @@ class Panel(qt.QWidget):
         self.operation = qt.QComboBox()
         self.operation.addItems(["Segmentation / 3D model", "CT enhancement"])
         operation_form.addRow("Workflow", self.operation)
-        input_form.addRow(self.inputInfo)
 
         self.run = qt.QPushButton("Apply")
         self.run.connect("clicked()", self.run_selected)
@@ -186,7 +227,9 @@ class Panel(qt.QWidget):
         section_forms = {}
         for name, field in METADATA["configuration_schema"]["properties"].items():
             value = field["default"]
-            if "enum" in field:
+            if name == "tasks":
+                control = TaskSelector(value)
+            elif "enum" in field:
                 control = qt.QComboBox()
                 for item in choices.get(name, [str(v) for v in field["enum"]]):
                     control.addItem(item)
@@ -212,7 +255,7 @@ class Panel(qt.QWidget):
                     section_forms[section] = form
                 form = section_forms[section]
             else:
-                form = settings_form
+                form = input_form if name == "tasks" else settings_form
             label = qt.QLabel(labels.get(name, field["title"]))
             label.wordWrap = True
             if name == "higher_order_resampling":
@@ -223,6 +266,7 @@ class Panel(qt.QWidget):
                 form.addRow(label, control)
             if not field["x-ui"]["advanced"]:
                 self.basicRows[name] = (control,) if name == "higher_order_resampling" else (label, control)
+        input_form.addRow(self.inputInfo)
         button_layout = qt.QVBoxLayout(buttons)
         button_layout.setContentsMargins(0, 0, 0, 0)
         for title, callback in [("Reset defaults", self.reset), ("Save…", self.save_configuration),
@@ -488,7 +532,9 @@ class Panel(qt.QWidget):
         for name, field in METADATA["configuration_schema"]["properties"].items():
             value = values[name]
             control = self.fields[name]
-            if "enum" in field:
+            if name == "tasks":
+                control.set_tasks(value)
+            elif "enum" in field:
                 control.currentIndex = field["enum"].index(value)
             elif field["type"] == "boolean":
                 control.checked = value
@@ -649,7 +695,11 @@ class Panel(qt.QWidget):
         values = {}
         for name, field in METADATA["configuration_schema"]["properties"].items():
             control = self.fields[name]
-            if "enum" in field:
+            if name == "tasks" and hasattr(control, "selected_tasks"):
+                value = control.selected_tasks()
+                if not value:
+                    raise ValueError("Select at least one task.")
+            elif "enum" in field:
                 value = field["enum"][control.currentIndex]
             elif field["type"] == "boolean":
                 value = bool(control.checked)
