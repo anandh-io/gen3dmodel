@@ -798,7 +798,7 @@ def run_ct_interpolation(
         0,
         slicer.util.mainWindow(),
     )
-    progress.setWindowTitle("CT Resampling")
+    progress.setWindowTitle("Gen3DModel")
     progress.setCancelButton(None)
     progress.setMinimumDuration(0)
     progress.setAutoClose(False)

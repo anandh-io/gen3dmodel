@@ -92,7 +92,7 @@ try:
     closed = []
     def close_pipeline_popup():
         for window in slicer.app.topLevelWidgets():
-            if isinstance(window, qt.QProgressDialog) and window.windowTitle == "Segmentation Pipeline Running...":
+            if isinstance(window, qt.QProgressDialog) and window.windowTitle == "Gen3DModel":
                 window.close()
                 closed.append(window)
     qt.QTimer.singleShot(0, close_pipeline_popup)

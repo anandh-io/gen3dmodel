@@ -280,9 +280,9 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             title = popup.windowTitle
             if not popup.inherits("QMessageBox") and not any(word in title for word in ("Gen3DModel", "Segmentation", "CT ", "Export", "Slicer error", "Confirm", "Run processing", "Body Complete", "Internal Segmentation")):
                 continue
-            popup.setWindowIcon(self.popup_icon())
-            popup.setWindowTitle("Gen3DModel")
             if not popup.property("Gen3DModelThemed"):
+                popup.setWindowIcon(self.popup_icon())
+                popup.setWindowTitle("Gen3DModel")
                 popup.setStyleSheet(self.parent.styleSheet)
                 popup.setProperty("Gen3DModelThemed", True)
 

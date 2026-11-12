@@ -123,7 +123,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         "Preparing segmentation...",
         "", 0, 9, slicer.util.mainWindow()
     )
-    progressDialog.setWindowTitle("Segmentation Pipeline Running...")
+    progressDialog.setWindowTitle("Gen3DModel")
     progressDialog.setCancelButton(None)
     progressDialog.setMinimumDuration(0)
     progressDialog.setAutoClose(False)
@@ -156,7 +156,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         completed = progress_state["stage"] - 1
         now = time.monotonic()
         progressDialog.setValue(completed)
-        progressDialog.setWindowTitle("Segmentation - %s - stage %d/9" % ("original CT" if original_input else target + " mm", progress_state["stage"]))
         progressLabel.setText(
             "Stage %d of 9: %s\n\n%s\n\n"
             "Elapsed: %s | This stage: %s | Speed: %s\n"
