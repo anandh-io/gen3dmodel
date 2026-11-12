@@ -23,7 +23,8 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     unknown = set(names) - set(priority) - {diagnostic_name}
     if unknown:
         raise RuntimeError("No voxel priority defined for classes: %s" % ", ".join(sorted(unknown)))
-    if "Body" not in names or (fill_gaps and "Fat" not in names):
+    without_body = "Body" not in names
+    if (without_body and (fill_gaps or np.any(skin) or set(names) - {"Bone", "GTV", diagnostic_name})) or (fill_gaps and "Fat" not in names):
         raise RuntimeError("Body and final residual Fat/fill classes are required.")
     if not priority or priority[0] != "Body" or priority[-1] != "Fat":
         raise RuntimeError("Priority must put Body first and residual Fat/fill last.")
@@ -119,7 +120,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     for name, expected in fingerprints.items():
         if fingerprint(load(name)) != expected:
             raise RuntimeError("Protected segment changed during processing: " + name)
-    report["shell_changed_voxels"] = int(np.count_nonzero(load("Body") ^ skin))
+    report["shell_changed_voxels"] = int(np.count_nonzero(load("Body") ^ skin)) if not without_body else 0
     if diagnostic_name in names:
         report["overlap_voxels"] += int(np.count_nonzero(load(diagnostic_name) & seen))
     if report["shell_changed_voxels"]:

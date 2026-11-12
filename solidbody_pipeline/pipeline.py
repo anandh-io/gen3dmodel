@@ -100,8 +100,9 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         and (node.GetAttribute("SolidBody.PipelineSpeed") or "normal") == speed
         and (node.GetAttribute("SolidBody.HigherOrderResampling") or "false") == str(higher_order_resampling).lower()
         and node.GetAttribute("SolidBody.VoxelPriority") in (None, json.dumps(VOXEL_CLASS_PRIORITY))
-        and node.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
-        and node.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
+        and ((node.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
+              and node.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME))
+             or node.GetAttribute("SolidBody.PartialWithoutBody") == "true")
     ]
     if len(matching_segmentations) > 1:
         raise RuntimeError(
@@ -127,7 +128,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         return
     if existing_segmentation is not None and existing_segmentation.GetAttribute(
         "SolidBody.PipelineStage"
-    ) not in ("hollow_complete", "internal_complete", "air_complete", "fat_complete"):
+    ) not in ("hollow_complete", "internal_complete", "air_complete", "fat_complete", "partial_complete"):
         raise RuntimeError(
             "A prior SolidBody result for %s exists but is not at a safe "
             "resume stage. It was left unchanged; inspect or remove it "
@@ -279,13 +280,34 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             slicer.util.arrayFromSegmentBinaryLabelmap(
                 segmentation, body_id, volume
             ).astype(bool)
-            if segmentation
+            if segmentation and body_id
             else None
         )
         inferred_hollow = False
-        resume_body = existing_segmentation is not None and "body" not in run_tasks
+        without_body = "body" not in run_tasks and not body_id
+        resume_body = existing_segmentation is not None and "body" not in run_tasks and not without_body
 
-        if resume_body:
+        if without_body:
+            # Bone and RTSTRUCT GTV can be generated directly on the CT grid.
+            # No thresholded body, skin, or placeholder output segment is created.
+            if segmentation is None:
+                segmentation = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", slicer.mrmlScene.GenerateUniqueName(SEGMENTATION_NAME + "_" + volume.GetName()))
+                segmentation.CreateDefaultDisplayNodes()
+                segmentation.SetReferenceImageGeometryParameterFromVolumeNode(volume)
+            for key, value in {
+                "InputVolumeID": volume.GetID(), "PipelineVersion": pipeline_version,
+                "SkinLayerVoxels": str(SKIN_LAYER_VOXELS), "SkinCloseRadiusMm": str(SKIN_OPENING_CLOSE_RADIUS_MM),
+                "PipelineSpeed": speed, "HigherOrderResampling": str(higher_order_resampling).lower(),
+                "PartialWithoutBody": "true", "PipelineStage": "partial_complete",
+            }.items():
+                segmentation.SetAttribute("SolidBody." + key, value)
+            if CONFIGURATION_IDENTITY is not None:
+                segmentation.SetAttribute("SolidBody.ConfigurationIdentity", CONFIGURATION_IDENTITY)
+            final_body = np.zeros(ct.shape, dtype=bool)
+            solid_body_mask = np.zeros(ct.shape, dtype=bool)
+            removed_mask = np.zeros(ct.shape, dtype=bool)
+            cut_plane_ras_y = float("nan")
+        elif resume_body:
             updateProgress("Restoring the completed Body and skin shell...", stage=2, title="Outer body, smoothing and skin shell")
             print("Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.")
             final_body = unpack_body_envelope(
@@ -371,7 +393,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             segmentation.GetDisplayNode().SetSegmentVisibility(removed_id, False)
             segmentation.CreateClosedSurfaceRepresentation()
 
-        if not resume_body:
+        if not resume_body and not without_body:
             editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
             editor.setSegmentationNode(segmentation)
             editor.setSourceVolumeNode(volume)
@@ -426,6 +448,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             ).astype(bool)
 
             segmentation.SetAttribute("SolidBody.PipelineStage", "hollow_complete")
+            segmentation.SetAttribute("SolidBody.PartialWithoutBody", None)
             segmentation.SetAttribute(
                 "SolidBody.PosteriorCutPlaneRAS_Y", str(cut_plane_ras_y)
             )
@@ -474,7 +497,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             "Outer Body source: %s."
             % ("TotalSegmentator" if outer_body == 1 else "manual HU threshold")
         )
-        print("Completed Opening, Closing, Gaussian, and fixed-voxel external skin generation.")
+        print("Body was not selected: generating only GTV/Bone on the CT grid." if without_body else "Body envelope and external shell are available.")
         print("CT: " + volume.GetName())
         if outer_body == 0:
             print("POSTERIOR_CUT_DEPTH_MM = %.1f mm; RAS Y cut plane = %.2f mm" % (POSTERIOR_CUT_DEPTH_MM, cut_plane_ras_y))
@@ -849,7 +872,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             completion_message = "Completed tasks: %s." % ", ".join(task.title() for task in run_tasks)
             if skipped_tasks:
                 completion_message += "\nExisting tasks skipped: " + ", ".join(task.title() for task in skipped_tasks)
-            completion_message += "\nThe preserved shell and exclusive voxel ownership were verified."
+            completion_message += ("\nExclusive voxel ownership verified; no Body was generated." if without_body
+                                   else "\nThe preserved shell and exclusive voxel ownership were verified.")
             transaction_success = True
             slicer.util.infoDisplay(completion_message, "Segmentation Pipeline Complete")
 

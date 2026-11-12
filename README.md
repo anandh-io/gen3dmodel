@@ -80,8 +80,8 @@ outputs and manual corrections are protected voxel-for-voxel. Lower-priority new
 outputs exclude those masks. Overlaps between protected masks, or conflicts with
 an update of a higher-priority class, are reported instead of silently clipping
 the protected data. Failed/cancelled updates restore the prior segmentation and
-display settings from an in-memory backup. Body geometry must already
-exist for a partial selection that excludes Body. Task choices do not invalidate
+display settings from an in-memory backup. Body geometry is required for Tissues, Air, and Fat if Body is not selected.
+GTV and Bone may run alone or together without creating Body or a placeholder shell. Task choices do not invalidate
 otherwise matching saved results or model caches. Bone and Tissues share inference
 models; selecting either may run shared models while replacing only selected classes.
 The task dropdown replaces the former opt-in Air/Fat dialogs for new outputs.

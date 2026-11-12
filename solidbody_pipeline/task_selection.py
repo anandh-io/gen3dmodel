@@ -6,8 +6,8 @@ def plan_tasks(selected, existing_names, tissue_names, confirm):
     selected = set(selected)
     if not selected or selected - set(TASK_ORDER):
         raise ValueError("Select at least one valid task.")
-    if "Body" not in existing_names and "body" not in selected:
-        raise ValueError("Body and its saved shell are required. Select Body first, or select All.")
+    if "Body" not in existing_names and "body" not in selected and selected - {"gtv", "bone"}:
+        raise ValueError("Tissues, Air and Fat require Body geometry. Include Body, or select only GTV and/or Bone.")
     outputs = {"body": {"Body"}, "gtv": {"GTV"}, "bone": {"Bone"}, "tissues": set(tissue_names),
                "air": {"Air"}, "fat": {"Fat"}}
     run, skipped = [], []

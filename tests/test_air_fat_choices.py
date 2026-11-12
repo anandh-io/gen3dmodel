@@ -22,6 +22,7 @@ class TaskSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Body'):
             plan_tasks(['air'], set(), [], lambda *args: True)
         self.assertEqual(plan_tasks(['air'], {'Body'}, [], lambda *args: True), (['air'], []))
+        self.assertEqual(plan_tasks(['bone', 'gtv'], set(), [], lambda *args: True), (['gtv', 'bone'], []))
 
     def test_new_outputs_do_not_prompt(self):
         self.assertEqual(plan_tasks(['body', 'fat'], set(), [], lambda *args: self.fail()), (['body', 'fat'], []))
