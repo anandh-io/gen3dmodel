@@ -32,10 +32,13 @@ _DEFINITIONS = {
     "tasks": ("array", "input", "Selected output stages. Execution order is Body, optional GTV, Bone, Tissues, Air, Fat.", {"items": {"type": "string", "enum": ["body", "gtv", "bone", "tissues", "air", "fat"]}, "minItems": 1, "uniqueItems": True}),
     "target": ("string", "input", "Original/2.5 retains native CT; 1/0.5 selects an existing validated interpolated CT.", {"enum": ["original", "2.5", "1", "0.5"]}),
     "speed": ("string", "inference", "Total inference quality; specialist tasks stay normal.", {"enum": ["normal", "fast", "fastest"]}),
-    "outer_body": ("integer", "body", "0: manual HU threshold; 1: TotalSegmentator body.", {"enum": [0, 1]}),
+    "outer_body": ("integer", "body", "0: Auto-v1 (legacy manual); 2: Auto-v2 (joint smoothing, outward mm shell); 1: Model-v1 (TotalSegmentator).", {"enum": [0, 2, 1]}),
     "higher_order_resampling": ("boolean", "inference", "Higher-order TotalSegmentator reconstruction; does not change CT interpolation.", {}),
     "HU_MIN": ("integer", "body", "Manual body uses CT values greater than this HU threshold.", {}),
     "POSTERIOR_CUT_DEPTH_MM": ("number", "body", "Posterior cut depth from candidate minimum RAS Y, in mm.", {}),
+    "AUTO_V2_JOINT_SMOOTHING": ("number", "body", "Auto-v2 Joint smoothing factor.", {"minimum": 0, "maximum": 1}),
+    "AUTO_V2_DISPLAY_SMOOTHING": ("number", "skin", "Auto-v2 closed-surface display smoothing factor; does not alter the binary shell.", {"minimum": 0, "maximum": 1}),
+    "HOLLOW_THICKNESS_MM": ("number", "skin", "Auto-v2 outward shell thickness in mm.", {"exclusiveMinimum": 0}),
     "OPENING_MM": ("number", "body", "Body opening kernel diameter in mm; Slicer effect validates applicability.", {}),
     "CLOSING_MM": ("number", "body", "Body closing kernel diameter in mm; Slicer effect validates applicability.", {}),
     "GAUSSIAN_SIGMA_MM": ("number", "body", "Body Gaussian standard deviation in mm.", {}),
@@ -59,7 +62,11 @@ _REGISTRY = {}
 for _order, (_name, (_type, _group, _description, _rules)) in enumerate(_DEFINITIONS.items()):
     _field = {"type": _type, "default": deepcopy(_DEFAULTS[_name]), "title": _name.replace("_", " ").title(), "description": _description, **deepcopy(_rules), "x-ui": {"section": _group, "order": _order, "advanced": _name.isupper()}}
     if _name in ("HU_MIN", "POSTERIOR_CUT_DEPTH_MM"):
-        _field["x-ui"]["enabledWhen"] = {"path": "/outer_body", "operator": "eq", "value": 0}
+        _field["x-ui"]["enabledWhen"] = {"path": "/outer_body", "operator": "in", "value": [0, 2]}
+    if _name in ("AUTO_V2_JOINT_SMOOTHING", "AUTO_V2_DISPLAY_SMOOTHING", "HOLLOW_THICKNESS_MM"):
+        _field["x-ui"]["enabledWhen"] = {"path": "/outer_body", "operator": "eq", "value": 2}
+    if _name in ("CLOSING_MM", "GAUSSIAN_SIGMA_MM", "SKIN_LAYER_VOXELS", "SKIN_OPENING_CLOSE_RADIUS_MM"):
+        _field["x-ui"]["enabledWhen"] = {"path": "/outer_body", "operator": "in", "value": [0, 1]}
     _REGISTRY[_name] = _field
 
 
@@ -144,6 +151,10 @@ def resolve_configuration(body):
             continue
         if "minimum" in field and value < field["minimum"]:
             error(path, "Must be at least %s." % field["minimum"])
+        if "maximum" in field and value > field["maximum"]:
+            error(path, "Must be at most %s." % field["maximum"])
+        if "exclusiveMinimum" in field and value <= field["exclusiveMinimum"]:
+            error(path, "Must be greater than %s." % field["exclusiveMinimum"])
             continue
         if name == "tasks":
             allowed = {"body", "gtv", "bone", "tissues", "air", "fat"}
@@ -168,4 +179,4 @@ def resolve_configuration(body):
 
 def metadata():
     schema = configuration_schema()
-    return {"pipeline_id": "solidbody", "schema_version": SCHEMA_VERSION, "schema_revision": SCHEMA_REVISION, "configuration_schema": schema, "sections": [{"id": group, "title": group.title()} for group in dict.fromkeys(field["x-ui"]["section"] for field in _REGISTRY.values())], "dependencies": {"manual_body": {"fields": ["HU_MIN", "POSTERIOR_CUT_DEPTH_MM"], "enabledWhen": {"path": "/outer_body", "operator": "eq", "value": 0}, "inactive_policy": "retain; only manual body consumes these values"}}, "artifact_trust": {"signed": False, "production_execution": "trusted_https_origin"}}
+    return {"pipeline_id": "solidbody", "schema_version": SCHEMA_VERSION, "schema_revision": SCHEMA_REVISION, "configuration_schema": schema, "sections": [{"id": group, "title": group.title()} for group in dict.fromkeys(field["x-ui"]["section"] for field in _REGISTRY.values())], "dependencies": {"manual_body": {"fields": ["HU_MIN", "POSTERIOR_CUT_DEPTH_MM"], "enabledWhen": {"path": "/outer_body", "operator": "in", "value": [0, 2]}, "inactive_policy": "retain; Auto-v1 and Auto-v2 consume these values"}}, "artifact_trust": {"signed": False, "production_execution": "trusted_https_origin"}}

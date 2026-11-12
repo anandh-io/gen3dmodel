@@ -25,6 +25,9 @@ from .config import (
     AIR_PROFILE_VERSION,
     BODY_NAME,
     CLOSING_MM,
+    HOLLOW_THICKNESS_MM,
+    AUTO_V2_JOINT_SMOOTHING,
+    AUTO_V2_DISPLAY_SMOOTHING,
     FAT_LABEL_NAME,
     GAUSSIAN_SIGMA_MM,
     SKIN_LAYER_VOXELS,
@@ -45,6 +48,9 @@ from .air_fat import create_air_mask, create_fat_mask, trim_lateral_air
 from .bone import create_bone_from_totalsegmentator
 from .body import (
     create_manual_outer_body,
+    create_auto_v2_outer_body,
+    largest_auto_v2_island,
+    fill_auto_v2_body,
     create_totalsegmentator_outer_body,
     create_fixed_voxel_skin_shell,
     build_external_body_envelope,
@@ -67,15 +73,15 @@ from .task_selection import plan_tasks
 from .rtstruct import rtstruct_gtv_mask
 
 def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_resampling=False):
-    if outer_body not in (0, 1):
-        raise ValueError("outer_body must be 0 (manual) or 1 (TotalSegmentator).")
+    if outer_body not in (0, 1, 2):
+        raise ValueError("outer_body must be 0 (Auto-v1), 2 (Auto-v2), or 1 (Model-v1).")
     if speed not in ("normal", "fast", "fastest"):
         raise ValueError("speed must be 'normal', 'fast', or 'fastest'.")
     if not isinstance(higher_order_resampling, bool):
         raise ValueError("higher_order_resampling must be a boolean.")
     total_quality = {"normal": "normal", "fast": "fast", "fastest": "faster"}[speed]
     body_quality = "normal" if speed == "normal" else "fast"
-    outer_body_mode = "totalsegmentator" if outer_body == 1 else "manual"
+    outer_body_mode = {0: "manual", 1: "totalsegmentator", 2: "auto-v2"}[outer_body]
 
     try:
         volume = get_pipeline_ct(slicer, target)
@@ -97,6 +103,11 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         and node.GetAttribute("SolidBody.SkinLayerVoxels") == str(SKIN_LAYER_VOXELS)
         and node.GetAttribute("SolidBody.SkinCloseRadiusMm") == str(SKIN_OPENING_CLOSE_RADIUS_MM)
         and node.GetAttribute("SolidBody.OuterBodyMode") == outer_body_mode
+        and (outer_body != 2 or (
+            node.GetAttribute("SolidBody.SkinThicknessMm") == str(HOLLOW_THICKNESS_MM)
+            and node.GetAttribute("SolidBody.AutoV2JointSmoothing") == str(AUTO_V2_JOINT_SMOOTHING)
+            and node.GetAttribute("SolidBody.AutoV2DisplaySmoothing") == str(AUTO_V2_DISPLAY_SMOOTHING)
+        ))
         and (node.GetAttribute("SolidBody.PipelineSpeed") or "normal") == speed
         and (node.GetAttribute("SolidBody.HigherOrderResampling") or "false") == str(higher_order_resampling).lower()
         and node.GetAttribute("SolidBody.VoxelPriority") in (None, json.dumps(VOXEL_CLASS_PRIORITY))
@@ -343,7 +354,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 cut_plane_ras_y = float("nan")
             else:
                 updateProgress("Finding the posterior bed-cut boundary...")
-                largest_body, removed_mask, cut_plane_ras_y = create_manual_outer_body(
+                builder = create_auto_v2_outer_body if outer_body == 2 else create_manual_outer_body
+                largest_body, removed_mask, cut_plane_ras_y = builder(
                     ct, ijk_to_ras, HU_MIN, POSTERIOR_CUT_DEPTH_MM
                 )
 
@@ -403,34 +415,80 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 "SmoothingMethod": "MORPHOLOGICAL_OPENING",
                 "KernelSizeMm": OPENING_MM,
             })
-            apply_segment_editor_effect(slicer, updateProgress, "Smoothing", {
-                "SmoothingMethod": "MORPHOLOGICAL_CLOSING",
-                "KernelSizeMm": CLOSING_MM,
-            })
-            apply_segment_editor_effect(slicer, updateProgress, "Smoothing", {
-                "SmoothingMethod": "GAUSSIAN",
-                "GaussianStandardDeviationMm": GAUSSIAN_SIGMA_MM,
-            })
+            if outer_body == 2:
+                # Auto-v2 never uses the legacy Closing/Gaussian stages.
+                prepared = fill_auto_v2_body(largest_auto_v2_island(
+                    slicer.util.arrayFromSegmentBinaryLabelmap(
+                        segmentation, body_id, volume
+                    ).astype(bool)
+                ))
+                slicer.util.updateSegmentBinaryLabelmapFromArray(
+                    prepared.astype(np.uint8), segmentation, body_id, volume
+                )
+                apply_segment_editor_effect(slicer, updateProgress, "Smoothing", {
+                    "SmoothingMethod": "JOINT_TAUBIN",
+                    "JointTaubinSmoothingFactor": AUTO_V2_JOINT_SMOOTHING,
+                })
+                solid_body_mask = fill_auto_v2_body(
+                    slicer.util.arrayFromSegmentBinaryLabelmap(
+                        segmentation, body_id, volume
+                    ).astype(bool)
+                )
+            else:
+                apply_segment_editor_effect(slicer, updateProgress, "Smoothing", {
+                    "SmoothingMethod": "MORPHOLOGICAL_CLOSING",
+                    "KernelSizeMm": CLOSING_MM,
+                })
+                apply_segment_editor_effect(slicer, updateProgress, "Smoothing", {
+                    "SmoothingMethod": "GAUSSIAN",
+                    "GaussianStandardDeviationMm": GAUSSIAN_SIGMA_MM,
+                })
 
-            solid_body_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
-                segmentation, body_id, volume
-            ).astype(bool)
-            solid_body_mask, _ = largest_island(solid_body_mask)
-            solid_body_mask = build_external_body_envelope(
-                solid_body_mask, volume.GetSpacing(), SKIN_OPENING_CLOSE_RADIUS_MM,
-                update=updateProgress,
-            )
+                solid_body_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                    segmentation, body_id, volume
+                ).astype(bool)
+                solid_body_mask, _ = largest_island(solid_body_mask)
+                solid_body_mask = build_external_body_envelope(
+                    solid_body_mask, volume.GetSpacing(), SKIN_OPENING_CLOSE_RADIUS_MM,
+                    update=updateProgress,
+                )
 
-            updateProgress("Creating the %d-voxel external skin layer..." % SKIN_LAYER_VOXELS)
+            updateProgress("Creating the %.1f-mm outward skin shell..." % HOLLOW_THICKNESS_MM if outer_body == 2 else "Creating the %d-voxel external skin layer..." % SKIN_LAYER_VOXELS)
             segmentation.SetAttribute("SolidBody.EnvelopeShape", repr(tuple(ct.shape)))
             segmentation.SetAttribute("SolidBody.SolidEnvelope", pack_body_envelope(solid_body_mask))
             segmentation.SetAttribute("SolidBody.SkinDirection", "outward")
             segmentation.SetAttribute("SolidBody.SkinMode", "voxels")
             segmentation.SetAttribute("SolidBody.SkinLayerVoxels", str(SKIN_LAYER_VOXELS))
             segmentation.SetAttribute("SolidBody.SkinCloseRadiusMm", str(SKIN_OPENING_CLOSE_RADIUS_MM))
-            skin_shell = create_fixed_voxel_skin_shell(
-                solid_body_mask, SKIN_LAYER_VOXELS,
-            )
+            if outer_body == 2:
+                slicer.util.updateSegmentBinaryLabelmapFromArray(
+                    solid_body_mask.astype(np.uint8), segmentation, body_id, volume
+                )
+                apply_segment_editor_effect(slicer, updateProgress, "Hollow", {
+                    "ShellMode": "INSIDE_SURFACE",
+                    "ShellThicknessMm": HOLLOW_THICKNESS_MM,
+                    "ApplyToAllVisibleSegments": 0,
+                })
+                skin_shell = largest_auto_v2_island(
+                    slicer.util.arrayFromSegmentBinaryLabelmap(
+                        segmentation, body_id, volume
+                    ).astype(bool)
+                )
+                if np.any(skin_shell & solid_body_mask):
+                    raise RuntimeError("Auto-v2 outward shell overlaps the solid envelope.")
+                if not skin_shell.any():
+                    raise RuntimeError("Auto-v2 outward shell is empty; increase shell thickness.")
+                segmentation.SetAttribute("SolidBody.SkinMode", "millimeters")
+                segmentation.SetAttribute("SolidBody.SkinThicknessMm", str(HOLLOW_THICKNESS_MM))
+                segmentation.SetAttribute("SolidBody.AutoV2JointSmoothing", str(AUTO_V2_JOINT_SMOOTHING))
+                segmentation.SetAttribute("SolidBody.AutoV2DisplaySmoothing", str(AUTO_V2_DISPLAY_SMOOTHING))
+                segmentation.GetSegmentation().SetConversionParameter(
+                    "Smoothing factor", str(AUTO_V2_DISPLAY_SMOOTHING)
+                )
+            else:
+                skin_shell = create_fixed_voxel_skin_shell(
+                    solid_body_mask, SKIN_LAYER_VOXELS,
+                )
             segmentation.SetAttribute("SolidBody.SkinEnvelope", pack_body_envelope(skin_shell))
             if any(np.any(solid_body_mask.take(index, axis=axis))
                    for axis in range(3) for index in (0, -1)):
@@ -495,18 +553,22 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         voxel_ml = abs(spacing[0] * spacing[1] * spacing[2]) / 1000.0
         print(
             "Outer Body source: %s."
-            % ("TotalSegmentator" if outer_body == 1 else "manual HU threshold")
+            % ({0: "Auto-v1", 1: "Model-v1 (TotalSegmentator)", 2: "Auto-v2"}[outer_body])
         )
         print("Body was not selected: generating only GTV/Bone on the CT grid." if without_body else "Body envelope and external shell are available.")
         print("CT: " + volume.GetName())
-        if outer_body == 0:
+        if outer_body in (0, 2):
             print("POSTERIOR_CUT_DEPTH_MM = %.1f mm; RAS Y cut plane = %.2f mm" % (POSTERIOR_CUT_DEPTH_MM, cut_plane_ras_y))
-        print("Opening %.1f mm; Closing %.1f mm; Gaussian sigma %.1f mm; outer skin %d voxel layer(s)" %
-              (OPENING_MM, CLOSING_MM, GAUSSIAN_SIGMA_MM, SKIN_LAYER_VOXELS))
+        if outer_body == 2:
+            print("Auto-v2: Opening %.1f mm; Joint smoothing %.2f; no Closing/Gaussian; outward shell %.1f mm; display smoothing %.2f" %
+                  (OPENING_MM, AUTO_V2_JOINT_SMOOTHING, HOLLOW_THICKNESS_MM, AUTO_V2_DISPLAY_SMOOTHING))
+        else:
+            print("Opening %.1f mm; Closing %.1f mm; Gaussian sigma %.1f mm; outer skin %d voxel layer(s)" %
+                  (OPENING_MM, CLOSING_MM, GAUSSIAN_SIGMA_MM, SKIN_LAYER_VOXELS))
         print("Final Body volume: %.1f mL" % (final_body.sum() * voxel_ml))
         print("RemovedBed_support volume: %.1f mL" % (removed_mask.sum() * voxel_ml))
-        print("Green = %d-voxel closed external Body skin, including the retained body's posterior boundary; enclosed cavity walls are excluded." % SKIN_LAYER_VOXELS)
-        if outer_body == 0:
+        print("Green = outward Body skin; Auto-v2 uses millimeters, legacy methods use voxel layers.")
+        if outer_body in (0, 2):
             print("Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.")
         print("No Segment Editor effect is selected.")
         print("After optional edits, run: keepLargestIsland()")

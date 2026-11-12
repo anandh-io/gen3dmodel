@@ -1,0 +1,15 @@
+qSlicerSequencesModulePrivate::addToolBar: no main window is available, toolbar is not added
+qSlicerMarkupsModulePrivate::addToolBar: no main window is available, toolbar is not added
+qSlicerSceneViewsModulePrivate::addToolBar: no main window is available, toolbar is not added
+CT: HollowSmokeCT
+Solid: Body_Solid_Experiment | Hollow: Body_Hollow_Experiment
+Shell: inward 3.0 mm | Voxels: 3456
+No Closing applied. Original CT and existing segmentations unchanged.
+Open mouth/nose passages can still produce internal walls.
+Posterior cut RAS-Y: 7.5
+CT: HollowSmokeCT
+Solid: Body_Solid_Experiment_1 | Hollow: Body_Hollow_Experiment_1
+Shell: outward 3.0 mm | Voxels: 4216
+No Closing applied. Original CT and existing segmentations unchanged.
+Open mouth/nose passages can still produce internal walls.
+FRESH_HOLLOW_SCRIPT_BOTH_DIRECTIONS_PASSED

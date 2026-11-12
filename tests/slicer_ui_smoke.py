@@ -30,8 +30,13 @@ try:
     assert panel.fields["speed"].isHidden()
     panel.operation.currentIndex = 0
     assert not panel.fields["speed"].isHidden()
-    panel.fields["outer_body"].currentIndex = 1
+    panel.fields["outer_body"].currentIndex = 2
     assert not panel.fields["HU_MIN"].enabled
+    panel.fields["outer_body"].currentIndex = 1
+    assert panel.values()["outer_body"] == 2
+    assert panel.fields["HU_MIN"].enabled
+    assert panel.fields["HOLLOW_THICKNESS_MM"].enabled
+    assert not panel.fields["CLOSING_MM"].enabled
     panel.reset()
     assert panel.fields["HU_MIN"].enabled
     import importlib.util

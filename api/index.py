@@ -95,8 +95,8 @@ def get_solidbody_code(
     outer_body: int = Query(
         default=0,
         ge=0,
-        le=1,
-        description="Outer-body source: 0 uses the manual HU threshold; 1 uses TotalSegmentator.",
+        le=2,
+        description="Outer-body source: 0 Auto-v1 (legacy manual), 2 Auto-v2, 1 Model-v1 (TotalSegmentator).",
     ),
     target: Literal["original", "2.5", "1", "0.5"] = Query(
         default="original",

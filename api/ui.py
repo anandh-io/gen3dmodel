@@ -256,11 +256,15 @@ class Panel(qt.QWidget):
         advanced_form = group("Advanced settings")
         self.groups["Advanced settings"].collapsed = True
         labels = {"target": "Reference CT", "speed": "Processing quality",
+                  "AUTO_V2_JOINT_SMOOTHING": "Joint smoothing",
+                  "AUTO_V2_DISPLAY_SMOOTHING": "3D display smoothing",
+                  "HOLLOW_THICKNESS_MM": "Outward shell thickness (mm)",
                   "outer_body": "Outer body", "higher_order_resampling": "Higher-order resampling"}
         choices = {"target": ["Original CT", "Original CT (2.5 alias)", "1 mm interpolated", "0.5 mm interpolated"],
                    "speed": ["Normal", "Fast", "Fastest"],
-                   "outer_body": ["Manual threshold", "TotalSegmentator"]}
+                   "outer_body": ["Auto-v1", "Auto-v2", "Model-v1"]}
         self.advancedRows = []
+        self.configRows = {}
         section_forms = {}
         for name, field in METADATA["configuration_schema"]["properties"].items():
             value = field["default"]
@@ -284,8 +288,10 @@ class Panel(qt.QWidget):
             self.fields[name] = control
             if field["x-ui"]["advanced"]:
                 section = field["x-ui"]["section"]
+                if section == "skin":
+                    section = "body"
                 if section not in section_forms:
-                    box = qt.QGroupBox(section.replace("_", " ").title())
+                    box = qt.QGroupBox("Body settings" if section == "body" else section.replace("_", " ").title())
                     form = qt.QFormLayout(box)
                     form.setFieldGrowthPolicy(qt.QFormLayout.AllNonFixedFieldsGrow)
                     advanced_form.addRow(box)
@@ -308,6 +314,8 @@ class Panel(qt.QWidget):
                 form.addRow(label, task_field)
             else:
                 form.addRow(label, control)
+            if field["x-ui"]["advanced"]:
+                self.configRows[name] = (label, control)
             if not field["x-ui"]["advanced"]:
                 self.basicRows[name] = ((control,) if name == "higher_order_resampling"
                                         else (label, task_field) if name == "tasks" else (label, control))
@@ -375,6 +383,7 @@ class Panel(qt.QWidget):
         self.operation.connect("currentIndexChanged(int)", self.operation_changed)
         self.fields["outer_body"].connect("currentIndexChanged(int)", self.update_dependencies)
         self.operation_changed()
+        self.update_dependencies()
         if self.input.currentNode() is None and self.input.nodeCount > 0:
             self.input.setCurrentNode(self.input.nodeFromIndex(0))
         self.input_changed()
@@ -581,9 +590,22 @@ class Panel(qt.QWidget):
             self.run.toolTip = "Create interpolated CT" if enhancement else "Run segmentation"
 
     def update_dependencies(self, *args):
-        manual = self.fields["outer_body"].currentIndex == 0
-        for name in ("HU_MIN", "POSTERIOR_CUT_DEPTH_MM"):
-            self.fields[name].enabled = manual
+        mode = METADATA["configuration_schema"]["properties"]["outer_body"]["enum"][self.fields["outer_body"].currentIndex]
+        applicable = {
+            "HU_MIN": mode in (0, 2),
+            "POSTERIOR_CUT_DEPTH_MM": mode in (0, 2),
+            "AUTO_V2_JOINT_SMOOTHING": mode == 2,
+            "AUTO_V2_DISPLAY_SMOOTHING": mode == 2,
+            "HOLLOW_THICKNESS_MM": mode == 2,
+            "CLOSING_MM": mode != 2,
+            "GAUSSIAN_SIGMA_MM": mode != 2,
+            "SKIN_LAYER_VOXELS": mode != 2,
+            "SKIN_OPENING_CLOSE_RADIUS_MM": mode != 2,
+        }
+        for name, active in applicable.items():
+            self.fields[name].enabled = active
+            for widget in self.configRows.get(name, ()):
+                widget.setVisible(active)
 
     def set_values(self, values):
         for name, field in METADATA["configuration_schema"]["properties"].items():

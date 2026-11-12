@@ -55,7 +55,12 @@ def build_configured_script(configuration, module_order=PIPELINE_MODULES):
     sources = module_sources(module_order)
     constants = {key: value for key, value in effective.items() if key not in PUBLIC_PARAMETERS}
     # Task selection controls execution, not the identity of voxel/model settings.
-    constants["CONFIGURATION_IDENTITY"] = configuration_hash({k: v for k, v in effective.items() if k != "tasks"})
+    identity = {k: v for k, v in effective.items() if k != "tasks"}
+    if effective["outer_body"] != 2:
+        # New, inactive settings must not invalidate existing legacy results.
+        for key in ("AUTO_V2_JOINT_SMOOTHING", "AUTO_V2_DISPLAY_SMOOTHING", "HOLLOW_THICKNESS_MM"):
+            identity.pop(key, None)
+    constants["CONFIGURATION_IDENTITY"] = configuration_hash(identity)
     # Inject settings before dependent modules import config constants.
     sources["config"] += "\nimport json as _configuration_json\nglobals().update(_configuration_json.loads(" + repr(json.dumps(constants, ensure_ascii=True, allow_nan=False)) + "))\n"
     arguments = ", ".join(name + "=" + repr(effective[name]) for name in PUBLIC_PARAMETERS)

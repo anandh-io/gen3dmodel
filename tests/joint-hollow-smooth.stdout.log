@@ -1,0 +1,16 @@
+Switch to module:  "Welcome"
+START_PREPARE
+PREPARED []
+EFFECT_START Smoothing {'SmoothingMethod': 'MORPHOLOGICAL_OPENING', 'KernelSizeMm': 3.0, 'ApplyToAllVisibleSegments': 0}
+EFFECT_DONE Smoothing
+EFFECT_START Smoothing {'SmoothingMethod': 'JOINT_TAUBIN', 'JointTaubinSmoothingFactor': 0.5}
+EFFECT_DONE Smoothing
+EFFECT_START Hollow {'ShellMode': 'INSIDE_SURFACE', 'ShellThicknessMm': 3.0, 'ApplyToAllVisibleSegments': 0}
+EFFECT_DONE Hollow
+Done: Body_Outer_Hollow
+Actual Opening 3 mm + Joint smoothing 0.50 + Hollow Inside surface.
+No Closing. Hollow checked against the prepared solid mask.
+Inspect the shell in 2D slices; a closed shell still looks solid from outside.
+JOINT_HOLLOW_SMOOTH_DISPLAY_MASK_UNCHANGED_PASSED
+Switch to module:  ""
+Switch to module:  ""

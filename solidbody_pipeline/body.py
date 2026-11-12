@@ -247,3 +247,31 @@ def fill_axial_holes(mask):
     for slice_index in range(mask.shape[0]):
         filled[slice_index] = ndi.binary_fill_holes(mask[slice_index])
     return filled
+
+
+def fill_auto_v2_body(mask):
+    """Fill enclosed acquired-slice cavities without morphological closing."""
+    filled = largest_auto_v2_island(mask)
+    for k in range(filled.shape[0]):
+        filled[k] = ndi.binary_fill_holes(filled[k])
+    filled = ndi.binary_fill_holes(filled)
+    return largest_auto_v2_island(filled)
+
+
+def largest_auto_v2_island(mask):
+    """Retain diagonal connections in thin Auto-v2 shell masks."""
+    labels, count = ndi.label(mask, structure=np.ones((3, 3, 3), dtype=np.uint8))
+    if not count:
+        raise RuntimeError("Auto-v2 produced an empty body or shell.")
+    sizes = np.bincount(labels.ravel())
+    sizes[0] = 0
+    return labels == int(sizes.argmax())
+
+
+def create_auto_v2_outer_body(ct, ijk_to_ras, hu_min, cut_depth_mm):
+    """Keep the original posterior reference before filtering threshold islands."""
+    candidate = ct > hu_min
+    cut_mask, cut_plane = posterior_cut_body(candidate, ijk_to_ras, cut_depth_mm)
+    body = largest_auto_v2_island(candidate) & cut_mask
+    body = largest_auto_v2_island(body)
+    return body, candidate & ~body, cut_plane
