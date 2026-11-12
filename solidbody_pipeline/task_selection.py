@@ -15,6 +15,11 @@ def plan_tasks(selected, existing_names, tissue_names, confirm):
         if task not in selected:
             continue
         existing = outputs[task] & set(existing_names)
+        if task == "fat" and existing and any(name != "fat" for name in run):
+            # Selected residual Fat depends on every preceding selected task.
+            # It cannot be reused after those outputs change.
+            run.append(task)
+            continue
         if existing and not confirm(task, sorted(existing)):
             skipped.append(task)
         else:

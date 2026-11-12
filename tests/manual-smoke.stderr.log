@@ -8,6 +8,13 @@ vtkMRMLSubjectHierarchyNode::GetSubjectHierarchyNode: Invalid scene given
 
 
 void __cdecl qSlicerSubjectHierarchyPluginLogic::onNodeAboutToBeRemoved(class vtkObject *,class vtkObject *) : Failed to access subject hierarchy node
+Generic Warning: In vtkMRMLSubjectHierarchyNode.cxx, line 3745
+vtkMRMLSubjectHierarchyNode::GetSubjectHierarchyNode: Invalid scene given
+
+
+void __cdecl qSlicerSubjectHierarchyPluginLogic::onNodeAboutToBeRemoved(class vtkObject *,class vtkObject *) : Failed to access subject hierarchy node
+void __cdecl qMRMLSegmentsModel::updateItemDataFromSegment(class QStandardItem *,class QString,int) : Invalid segmentation display node
+void __cdecl qMRMLSegmentsModel::updateItemDataFromSegment(class QStandardItem *,class QString,int) : Invalid segmentation display node
 void __cdecl qMRMLSegmentsModel::updateItemDataFromSegment(class QStandardItem *,class QString,int) : Invalid segmentation display node
 void __cdecl qMRMLSegmentsModel::updateItemDataFromSegment(class QStandardItem *,class QString,int) : Invalid segmentation display node
 void __cdecl qMRMLSegmentsModel::updateItemDataFromSegment(class QStandardItem *,class QString,int) : Invalid segmentation display node

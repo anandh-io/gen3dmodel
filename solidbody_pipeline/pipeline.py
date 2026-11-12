@@ -256,6 +256,12 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 )
             )
         segmentation = existing_segmentation
+        if (segmentation is not None and "fat" in run_tasks
+                and any(task != "fat" for task in run_tasks)):
+            previous_fat = segmentation.GetSegmentation().GetSegmentIdBySegmentName(FAT_LABEL_NAME)
+            if previous_fat:
+                segmentation.GetSegmentation().RemoveSegment(previous_fat)
+                print("Selected earlier tasks are pending: existing residual Fat released and scheduled for refill last.")
         segmentation_object = None
         body_id = (
             segmentation.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)

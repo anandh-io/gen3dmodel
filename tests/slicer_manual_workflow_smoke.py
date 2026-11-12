@@ -81,6 +81,23 @@ try:
         for name, original in before.items():
             np.testing.assert_array_equal(read(name), original)
         assert not node.GetDisplayNode().GetSegmentVisibility(node.GetSegmentation().GetSegmentIdBySegmentName("Brain"))
+        # Existing Body/Fat, pending Air: skip Body and refill selected Fat last.
+        air = np.zeros_like(shell)
+        air[8, 8, 8] = True
+        def new_air(**kwargs):
+            assert not node.GetSegmentation().GetSegmentIdBySegmentName("Fat")
+            return air.copy(), 1
+        with patch.object(p, "tasks", ["body", "air", "fat"]), \
+             patch.object(slicer.util, "confirmYesNoDisplay", return_value=False), \
+             patch.object(p, "create_air_mask", side_effect=new_air), \
+             patch.object(p, "trim_lateral_air", side_effect=lambda mask, *args: mask), \
+             patch.object(p, "AIR_MIN_ISLAND_VOXELS", 0):
+            p.run_pipeline()
+        assert not errors, errors
+        assert read("Air")[8, 8, 8]
+        assert not read("Fat")[8, 8, 8]
+        for name, original in before.items():
+            np.testing.assert_array_equal(read(name), original)
         fat_before = read("Fat")
         with patch.object(p, "tasks", ["bone"]), patch.object(p, "run_total_task", side_effect=RuntimeError("synthetic inference failure")):
             p.run_pipeline()

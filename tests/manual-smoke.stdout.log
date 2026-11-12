@@ -43,6 +43,28 @@ Air-only island cleanup: minimum=1000 voxels; removed 0 islands (0 voxels).
 Voxel ownership audit: overlap=0; unassigned=0; outside=0; final=True.
 Pipeline target=original; speed=normal; total quality=normal; body quality=normal; specialist head/neck tasks=normal.
 Resuming existing SolidBody segmentation ManualWorkflow (vtkMRMLSegmentationNode1) from validated input ManualWorkflowCT.
+Selected earlier tasks are pending: existing residual Fat released and scheduled for refill last.
+Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.
+Outer Body source: manual HU threshold.
+Completed Opening, Closing, Gaussian, and fixed-voxel external skin generation.
+CT: ManualWorkflowCT
+POSTERIOR_CUT_DEPTH_MM = 145.0 mm; RAS Y cut plane = nan mm
+Opening 3.0 mm; Closing 5.0 mm; Gaussian sigma 3.0 mm; outer skin 1 voxel layer(s)
+Final Body volume: 0.7 mL
+RemovedBed_support volume: 0.0 mL
+Green = 1-voxel closed external Body skin, including the retained body's posterior boundary; enclosed cavity walls are excluded.
+Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.
+No Segment Editor effect is selected.
+After optional edits, run: keepLargestIsland()
+Air combines all CT cavity components (<= -150.0 HU) and TotalSegmentator trachea; opening close 15.0 mm; contour clearance 2.5 mm; superior-to-cutoff extent 300.0 mm; left/right clearance 5.0 mm; found 1 candidate components (1 voxels retained).
+Voxel ownership audit: overlap=0; unassigned=985; outside=0; final=False.
+Air-only island cleanup: minimum=0 voxels; removed 0 islands (0 voxels).
+Voxel ownership audit: overlap=0; unassigned=0; outside=0; final=True.
+Fat assigned all previously unassigned voxels inside the solid body envelope.
+Air-only island cleanup: minimum=0 voxels; removed 0 islands (0 voxels).
+Voxel ownership audit: overlap=0; unassigned=0; outside=0; final=True.
+Pipeline target=original; speed=normal; total quality=normal; body quality=normal; specialist head/neck tasks=normal.
+Resuming existing SolidBody segmentation ManualWorkflow (vtkMRMLSegmentationNode1) from validated input ManualWorkflowCT.
 Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.
 Outer Body source: manual HU threshold.
 Completed Opening, Closing, Gaussian, and fixed-voxel external skin generation.

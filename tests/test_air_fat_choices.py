@@ -14,7 +14,7 @@ class TaskSelectionTests(unittest.TestCase):
             return task != 'bone'
         run, skipped = plan_tasks(['fat', 'air', 'tissues', 'bone', 'body'],
                                  {'Body', 'Bone', 'Brain', 'Air', 'Fat'}, ['Brain'], confirm)
-        self.assertEqual(asked, ['body', 'bone', 'tissues', 'air', 'fat'])
+        self.assertEqual(asked, ['body', 'bone', 'tissues', 'air'])
         self.assertEqual(run, ['body', 'tissues', 'air', 'fat'])
         self.assertEqual(skipped, ['bone'])
 
@@ -28,6 +28,22 @@ class TaskSelectionTests(unittest.TestCase):
 
     def test_declining_air_does_not_block_fat(self):
         self.assertEqual(plan_tasks(['air', 'fat'], {'Body', 'Air'}, [], lambda *args: False), (['fat'], ['air']))
+
+    def test_pending_air_automatically_refills_selected_existing_fat(self):
+        asked = []
+        def confirm(task, names):
+            asked.append(task)
+            return False
+        run, skipped = plan_tasks(['body', 'fat', 'air'], {'Body', 'Fat'}, [], confirm)
+        self.assertEqual(run, ['air', 'fat'])
+        self.assertEqual(skipped, ['body'])
+        self.assertEqual(asked, ['body'])
+
+    def test_unselected_fat_is_not_scheduled_for_refill(self):
+        self.assertEqual(plan_tasks(['air'], {'Body', 'Fat'}, [], lambda *args: True), (['air'], []))
+
+    def test_no_pending_earlier_stage_keeps_existing_fat_update_choice(self):
+        self.assertEqual(plan_tasks(['body','fat'], {'Body','Fat'}, [], lambda *args: False), ([], ['body','fat']))
 
     def test_actual_dispatch_only_changes_requested_groups(self):
         source = (Path(__file__).resolve().parents[1] / 'solidbody_pipeline/pipeline.py').read_text()

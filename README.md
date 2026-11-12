@@ -85,6 +85,12 @@ exist for a partial selection that excludes Body. Task choices do not invalidate
 otherwise matching saved results or model caches. Bone and Tissues share inference
 models; selecting either may run shared models while replacing only selected classes.
 The task dropdown replaces the former opt-in Air/Fat dialogs for new outputs.
+When Fat is selected and an earlier selected task will run, existing residual Fat
+is released before processing and regenerated last. It is not treated as a locked
+completed result in that case. For example, selected Body/Air/Fat with Body skipped
+and Air missing runs Air then Fat. If no earlier task runs, Fat retains its normal
+Yes/No update prompt. Unselected Fat remains protected. A failed run restores the
+previous Fat along with the other existing results.
 
 Manual correction is optional. For a staged workflow, run Body and Bone, correct
 Bone in Segment Editor, run Tissues with Bone unselected (or decline its update),

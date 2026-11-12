@@ -63,10 +63,27 @@ class TaskSelector(qt.QToolButton):
     def __init__(self, values):
         super().__init__()
         self.order = ("body", "bone", "tissues", "air", "fat")
-        self.setPopupMode(qt.QToolButton.InstantPopup)
+        self.setPopupMode(qt.QToolButton.MenuButtonPopup)
         self.setToolButtonStyle(qt.Qt.ToolButtonTextOnly)
-        self.setStyleSheet("QToolButton { border: 1px solid palette(mid); border-radius: 5px; padding: 4px 8px; text-align: left; }")
+        self.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
+        self.setMinimumWidth(0)
+        self.setStyleSheet("""
+            QToolButton { min-height: 22px; padding: 1px 26px 1px 6px;
+                border: 1px solid palette(mid); border-radius: 5px;
+                background: palette(base); color: palette(text); text-align: left; }
+            QToolButton:hover, QToolButton:focus { border-color: #1976D2; }
+            QToolButton::menu-button { subcontrol-origin: padding; subcontrol-position: top right;
+                width: 23px; border: none; border-left: 1px solid palette(midlight);
+                background: palette(alternate-base); border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
+            QToolButton::menu-arrow { image: url("GEN3D_ARROW_PATH"); width: 12px; height: 8px; border: none; }
+        """.replace("GEN3D_ARROW_PATH", _arrow_file.as_posix()))
+        self.connect("clicked()", self.showMenu)
         self.taskMenu = qt.QMenu(self)
+        self.taskMenu.setStyleSheet("""
+            QMenu { background: palette(base); border: 1px solid palette(mid); padding: 2px; }
+            QCheckBox { min-height: 22px; padding: 1px 6px; font-size: 12px; }
+            QCheckBox:hover { background: #1976D2; color: white; }
+        """)
         self.checks = {}
         for name in ("all",) + self.order:
             check = qt.QCheckBox("All" if name == "all" else name.title(), self.taskMenu)
