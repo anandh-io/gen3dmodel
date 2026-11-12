@@ -57,9 +57,11 @@ class SpecialistTaskOrderTests(unittest.TestCase):
                 return np.zeros(shape, dtype=np.uint8)
             return np.ones(shape, dtype=np.uint8)
 
+        removed = []
+        total_source = segment_node(["costal_cartilages"] if costal_cartilage else [])
         slicer = SimpleNamespace(
             app=SimpleNamespace(processEvents=lambda: None),
-            mrmlScene=SimpleNamespace(RemoveNode=lambda node: None),
+            mrmlScene=SimpleNamespace(RemoveNode=removed.append),
             util=SimpleNamespace(arrayFromSegmentBinaryLabelmap=read_mask))
         mapping = SimpleNamespace(class_map={task: {} for task in (
             "craniofacial_structures", "headneck_bones_vessels", "head_glands_cavities")})
@@ -68,10 +70,11 @@ class SpecialistTaskOrderTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             try:
                 result = bone.create_bone_from_totalsegmentator(
-                    slicer, SimpleNamespace(), np.zeros(shape, dtype=np.int32), segment_node(["costal_cartilages"] if costal_cartilage else []),
+                    slicer, SimpleNamespace(), np.zeros(shape, dtype=np.int32), total_source,
                     lambda *args: None, None, add_segment, higher_order_resampling=True)
             finally:
                 self.assertEqual(calls, ["craniofacial_structures", "headneck_bones_vessels", "head_glands_cavities"])
+                self.assertFalse(any(node is total_source for node in removed), "Bone must not delete the general predictions needed by Tissues")
         return result, outputs
 
     def test_existing_total_costal_cartilage_is_merged_into_bone(self):

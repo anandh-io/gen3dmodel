@@ -565,6 +565,9 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 )
                 try:
                     total_seg = total_segmentation.GetSegmentation()
+                    general_label_count = total_seg.GetNumberOfSegments()
+                    if general_label_count == 0:
+                        raise RuntimeError("General TotalSegmentator predictions are empty; no tissue outputs were committed.")
                     colors = {
                         "Brain": (0.72, 0.45, 0.82),
                         "Spinal cord": (0.68, 0.48, 0.30),
@@ -586,6 +589,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                         _add_final_segment,
                         higher_order_resampling=higher_order_resampling,
                     )
+                    if total_seg.GetNumberOfSegments() != general_label_count:
+                        raise RuntimeError("General prediction labels changed during Bone extraction. Tissue assembly stopped to prevent empty results.")
                     # Merge one final class at a time to limit temporary memory use.
                     # All non-bone labels not assigned to a named class go to OtherOrg.
                     for group_name in TS_GROUP_NAMES:

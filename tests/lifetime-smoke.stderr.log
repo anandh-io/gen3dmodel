@@ -1,4 +1,0 @@
-Generic Warning: In vtkSlicerSegmentationsModuleLogic.cxx, line 1175
-vtkSlicerSegmentationsModuleLogic::ExportSegmentsToLabelmapNode: Invalid MRML scene of segmentation or labelmap node
-
-

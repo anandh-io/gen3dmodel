@@ -81,7 +81,8 @@ def create_bone_from_totalsegmentator(
         bone_mask |= source_mask
         labels_used.add(label_name)
 
-    slicer.mrmlScene.RemoveNode(total_segmentation)
+    # The caller still needs the general predictions for tissue assembly.
+    # It owns this node and removes it only after all consumers have finished.
     gc.collect()
 
     eyes_mask = np.zeros(ct.shape, dtype=bool)
