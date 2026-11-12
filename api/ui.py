@@ -279,10 +279,18 @@ class Panel(qt.QWidget):
                 control.setText("Higher-order resampling")
                 form.addRow(control)
                 label.deleteLater()
+            elif name == "tasks":
+                task_field = qt.QWidget()
+                task_field.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
+                task_layout = qt.QHBoxLayout(task_field)
+                task_layout.setContentsMargins(0, 0, 0, 0)
+                task_layout.addWidget(control, 1)
+                form.addRow(label, task_field)
             else:
                 form.addRow(label, control)
             if not field["x-ui"]["advanced"]:
-                self.basicRows[name] = (control,) if name == "higher_order_resampling" else (label, control)
+                self.basicRows[name] = ((control,) if name == "higher_order_resampling"
+                                        else (label, task_field) if name == "tasks" else (label, control))
         input_form.addRow(self.inputInfo)
         button_layout = qt.QVBoxLayout(buttons)
         button_layout.setContentsMargins(0, 0, 0, 0)
