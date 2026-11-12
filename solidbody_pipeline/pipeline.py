@@ -111,7 +111,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
     )
     if existing_segmentation is not None and existing_segmentation.GetAttribute(
         "SolidBody.PipelineStage"
-    ) not in ("hollow_complete", "internal_complete", "fat_complete"):
+    ) not in ("hollow_complete", "internal_complete", "air_complete", "fat_complete"):
         raise RuntimeError(
             "A prior SolidBody result for %s exists but is not at a safe "
             "resume stage. It was left unchanged; inspect or remove it "
@@ -462,10 +462,11 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             "failed": False,
             "internal_skipped": False,
             "fat_skipped": False,
+            "air_skipped": False,
         }
         partition_verified = False
 
-        def enforce_voxel_ownership(fill_gaps):
+        def enforce_voxel_ownership(fill_gaps, air_cleanup=False):
             nonlocal partition_verified
             seg = segmentation.GetSegmentation()
             names = [seg.GetNthSegment(i).GetName() for i in range(seg.GetNumberOfSegments())]
@@ -481,7 +482,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             report = partition_voxels(
                 read_mask, write_mask, names, VOXEL_CLASS_PRIORITY, solid_body_mask, final_body,
                 fill_gaps=fill_gaps, diagnostic_name=REMOVED_NAME, update=updateProgress,
-                air_minimum_size_voxels=AIR_MIN_ISLAND_VOXELS if fill_gaps else 0,
+                air_minimum_size_voxels=AIR_MIN_ISLAND_VOXELS if fill_gaps or air_cleanup else 0,
             )
             segmentation.SetAttribute("SolidBody.VoxelPartitionAudit", json.dumps(report, sort_keys=True))
             segmentation.SetAttribute("SolidBody.VoxelPriority", json.dumps(VOXEL_CLASS_PRIORITY))
@@ -571,10 +572,10 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 extraction_state["failed"] = True
                 slicer.util.errorDisplay(message)
 
-        def fill_remaining_as_fat():
-            """Label internal cavity air, then fill remaining body voxels as Fat."""
+        def create_internal_air():
+            """Create and verify cavity Air independently of residual Fat."""
             try:
-                updateProgress("Creating the internal Air cavity before filling Fat...", stage=7, title="Internal air cavities")
+                updateProgress("Creating the internal Air cavity...", stage=7, title="Internal air cavities")
                 segmentation_object = segmentation.GetSegmentation()
                 # Preserve the TotalSegmentator trachea mask already grouped as Air.
                 # The new CT-derived cavity mask is combined with it below.
@@ -585,10 +586,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                         segmentation, previous_air_id, volume
                     ).astype(bool)
                     segmentation_object.RemoveSegment(previous_air_id)
-                previous_fat_id = segmentation_object.GetSegmentIdBySegmentName("Fat")
-                if previous_fat_id:
-                    segmentation_object.RemoveSegment(previous_fat_id)
-
                 occupied_before_air = np.zeros(ct.shape, dtype=bool)
                 for segment_index in range(segmentation_object.GetNumberOfSegments()):
                     source_id = segmentation_object.GetNthSegmentID(segment_index)
@@ -647,6 +644,22 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                        AIR_LENGTH_FROM_TOP_MM, AIR_LATERAL_MARGIN_MM, air_island_count, int(air_mask.sum()))
                 )
 
+                enforce_voxel_ownership(fill_gaps=False, air_cleanup=True)
+                segmentation.CreateClosedSurfaceRepresentation()
+                segmentation.SetAttribute("SolidBody.PipelineStage", "air_complete")
+                segmentation.SetAttribute("SolidBody.AirProfile", AIR_PROFILE_VERSION)
+                segmentation.SetAttribute("SolidBody.AirMinIslandVoxels", str(AIR_MIN_ISLAND_VOXELS))
+            except Exception as air_error:
+                extraction_state["failed"] = True
+                slicer.util.errorDisplay("Air creation did not finish: %s" % air_error)
+
+        def fill_remaining_as_fat():
+            """Fill remaining space without rerunning or requiring Air creation."""
+            try:
+                segmentation_object = segmentation.GetSegmentation()
+                previous_fat_id = segmentation_object.GetSegmentIdBySegmentName(FAT_LABEL_NAME)
+                if previous_fat_id:
+                    segmentation_object.RemoveSegment(previous_fat_id)
                 updateProgress("Filling the remaining Body space as Fat...", stage=8, title="Fat filling")
                 occupied = np.zeros(ct.shape, dtype=bool)
                 for segment_index in range(segmentation_object.GetNumberOfSegments()):
@@ -669,7 +682,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 editor.setSourceVolumeNode(volume)
                 editor.setActiveEffectByName(None)
                 segmentation.SetAttribute("SolidBody.PipelineStage", "fat_complete")
-                segmentation.SetAttribute("SolidBody.AirProfile", AIR_PROFILE_VERSION)
                 print(
                     "Fat assigned all previously unassigned voxels inside "
                     "the solid body envelope."
@@ -725,29 +737,39 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             internals_complete = all(name in names_after_internal for name in INTERNAL_LABEL_NAMES)
             fat_id = segmentation_object.GetSegmentIdBySegmentName(FAT_LABEL_NAME)
             air_id = segmentation_object.GetSegmentIdBySegmentName(AIR_LABEL_NAME)
-            fat_is_present = bool(
-                fat_id
-                and air_id
-                and segmentation.GetAttribute("SolidBody.PipelineStage") != "internal_complete"
+            air_is_present = bool(
+                air_id
                 and segmentation.GetAttribute("SolidBody.AirProfile") == AIR_PROFILE_VERSION
                 and segmentation.GetAttribute("SolidBody.AirMinIslandVoxels") == str(AIR_MIN_ISLAND_VOXELS)
+                and segmentation.GetAttribute("SolidBody.PipelineStage") in ("air_complete", "fat_complete")
             )
-            if internals_complete and not fat_is_present:
-                updateProgress("Internal tissues and Bone are complete. Waiting for your choice to create Air and Fat...", stage=7, title="Internal air cavities")
-                slicer.app.processEvents()
-                cancellation.check()
-                proceed_with_fat = slicer.util.confirmYesNoDisplay(
-                    "Internal tissues and Bone are complete.\n\n"
-                    "Continue by filling the remaining unassigned space inside the Body as Fat?\n\n"
-                    "Please do not use any Slicer options while Fat is being created. Wait for the final completion message.",
-                    "Internal Segmentation Complete — Continue to Fat"
-                )
-                if proceed_with_fat:
-                    fill_remaining_as_fat()
-                else:
-                    extraction_state["fat_skipped"] = True
-            elif internals_complete and fat_is_present:
-                print("Verified Body, internal classes, Bone, and Fat; no processing stages need to be repeated.")
+            fat_is_present = bool(fat_id and segmentation.GetAttribute("SolidBody.PipelineStage") == "fat_complete")
+            if internals_complete:
+                if not air_is_present:
+                    updateProgress("Waiting for your choice to create Air...", stage=7, title="Internal air cavities")
+                    cancellation.check()
+                    proceed_with_air = slicer.util.confirmYesNoDisplay(
+                        "Internal tissues and Bone are complete.\n\nCreate internal Air cavities now?\n\n"
+                        "Fat filling is a separate choice in the next popup.",
+                        "Gen3DModel")
+                    cancellation.check()
+                    if proceed_with_air:
+                        create_internal_air()
+                    else:
+                        extraction_state["air_skipped"] = True
+                if not extraction_state["failed"] and not fat_is_present:
+                    updateProgress("Waiting for your choice to fill Fat...", stage=8, title="Fat filling")
+                    cancellation.check()
+                    proceed_with_fat = slicer.util.confirmYesNoDisplay(
+                        "Fill the remaining unassigned Body space as Fat?\n\n"
+                        "Choose No to keep the current segments without residual Fat filling.\n"
+                        "Any completed Air segment will be preserved.",
+                        "Gen3DModel")
+                    cancellation.check()
+                    if proceed_with_fat:
+                        fill_remaining_as_fat()
+                    else:
+                        extraction_state["fat_skipped"] = True
             elif not extraction_state["failed"]:
                 extraction_state["failed"] = True
                 slicer.util.errorDisplay(
@@ -794,7 +816,11 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             if extraction_state["internal_skipped"]:
                 completion_message = "The outer Body and Hollow are complete. The remaining steps were skipped. Processing has stopped; you may now use Slicer. Thank you."
             elif extraction_state["fat_skipped"]:
-                completion_message = "Internal tissues and Bone are complete. Fat filling was skipped. Processing has stopped; you may now use Slicer. Thank you."
+                completion_message = ("Internal tissues and Bone are complete. "
+                                      + ("Air creation was skipped. " if extraction_state["air_skipped"] else "Air is complete and preserved. ")
+                                      + "Fat filling was skipped. You may now use Slicer.")
+            elif extraction_state["air_skipped"]:
+                completion_message = "Internal tissues, Bone and Fat are complete. Additional Air cavity creation was skipped. You may now use Slicer."
             else:
                 completion_message = "The full segmentation pipeline is complete: Body, internal tissues, Bone, Air, and Fat. Processing has finished; you may now use Slicer. Thank you."
             slicer.util.infoDisplay(completion_message, "Segmentation Pipeline Complete")
