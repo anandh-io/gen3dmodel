@@ -48,6 +48,10 @@ try:
     support_reference = np.zeros_like(solid)
     support_reference[0:2, 0:2, 0:2] = True
     slicer.util.updateSegmentBinaryLabelmapFromArray(support_reference.astype(np.uint8), node, support_id, ct)
+    node.CreateClosedSurfaceRepresentation()
+    old_support_surface = node.GetSegmentation().GetSegment(support_id).GetRepresentation("Closed surface")
+    old_support_surface.Initialize()
+    node.GetDisplayNode().SetSegmentVisibility3D(support_id, False)
     # Inject raw predictions and specialist outputs at disjoint interior points.
     coords = [tuple(x) for x in np.argwhere(solid)[::max(1, int(solid.sum()) // 30)][:20]]
     source_names = ("brain", "spinal_cord", "liver", "heart", "kidney_left", "autochthon_left", "thyroid_gland", "lung_upper_lobe_left")
@@ -87,10 +91,17 @@ try:
     assert not names & {"Fat", "OtherOrg", "Spinal cord", "Deep back muscle", "Thyroid gland", "Internal jugular vein", "Liver", "Heart", "RemovedBed_support"}, names
     support_id = seg.GetSegmentIdBySegmentName("Support")
     assert support_id
-    assert not node.GetDisplayNode().GetSegmentVisibility3D(support_id)
+    assert node.GetDisplayNode().GetSegmentVisibility3D(support_id)
     support_surface = seg.GetSegment(support_id).GetRepresentation("Closed surface")
-    assert support_surface is None or support_surface.GetNumberOfPoints() == 0
+    assert support_surface is not None and support_surface.GetNumberOfPoints() > 0
+    node.GetDisplayNode().SetSegmentVisibility(support_id, True)
+    assert node.GetDisplayNode().GetSegmentVisibility(support_id)
+    assert node.GetDisplayNode().GetSegmentVisibility3D(support_id)
     np.testing.assert_array_equal(read("Support"), support_reference)
+    from solidbody_pipeline.config import SEGMENT_COLORS
+    for index in range(seg.GetNumberOfSegments()):
+        segment = seg.GetNthSegment(index)
+        np.testing.assert_allclose(segment.GetColor(), SEGMENT_COLORS[segment.GetName()])
     np.testing.assert_array_equal(read("Body"), shell)
     print("GROUPED_CLASSES_BRAIN_CS_SUPPORT_AND_RESIDUAL_PASSED", flush=True)
     slicer.app.exit(0)

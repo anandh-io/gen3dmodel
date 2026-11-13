@@ -924,7 +924,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         for segment_index in range(segmentation.GetSegmentation().GetNumberOfSegments()):
             segment_id = segmentation.GetSegmentation().GetNthSegmentID(segment_index)
             segment = segmentation.GetSegmentation().GetSegment(segment_id)
-            if segment.GetName() in SEGMENT_COLORS and segment.GetName() not in protected_names:
+            if segment.GetName() in SEGMENT_COLORS:
                 segment.SetColor(*SEGMENT_COLORS[segment.GetName()])
             if segment.GetName() not in protected_names:
                 display_node.SetSegmentVisibility(segment_id, segment_id != removed_id)
@@ -934,12 +934,18 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             display_node.SetOpacity2DOutline(0.30)
         support_id = segmentation.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
         if support_id:
-            display_node.SetSegmentVisibility3D(support_id, False)
-            # Slicer maintains common representation types across segments.
-            # Keep an empty mesh for Support rather than a generated support model.
-            support_surface = segmentation.GetSegmentation().GetSegment(support_id).GetRepresentation("Closed surface")
-            if support_surface is not None:
-                support_surface.Initialize()
+            # Reference-only means excluded from training, not impossible to view.
+            # The general visibility eye still defaults off for Support.
+            display_node.SetSegmentVisibility3D(support_id, True)
+            support_segment = segmentation.GetSegmentation().GetSegment(support_id)
+            surface = support_segment.GetRepresentation("Closed surface")
+            support_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                segmentation, support_id, volume
+            ).astype(bool)
+            if support_mask.any() and (surface is None or surface.GetNumberOfPoints() == 0):
+                # Recover surfaces emptied by the previous reference-only policy.
+                segmentation.RemoveClosedSurfaceRepresentation()
+                segmentation.CreateClosedSurfaceRepresentation()
         slicer.app.processEvents()
         cancellation.check()
 

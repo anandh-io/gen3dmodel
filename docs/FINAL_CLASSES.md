@@ -17,7 +17,7 @@ Training labels for new datasets use the following fixed names and default IDs:
 | 10 | GTV | Optional source RTSTRUCT tumor; class stays in dataset.json even when absent |
 | 11 | Parotid | Left and right parotids |
 
-Support is the twelfth scene class: removed bed/support reference only. It has no training class ID, is excluded from label export, hidden in 3D, and its pipeline-generated closed-surface mesh is emptied while its reference labelmap remains intact. Its labelmap remains in the complete scene bundle. Manually asking Slicer to rebuild/export all segments can recreate its surface; exclude Support in such manual exports.
+Support is the twelfth scene class: removed bed/support reference only. It has no training class ID, is excluded from label export, hidden by default but viewable in 3D using its visibility eye. Its closed-surface representation and reference labelmap remain intact. Its labelmap remains in the complete scene bundle. Exclude Support when manually exporting models; its 3D reference mesh is intended for inspection only. Dataset label export excludes it regardless of visibility.
 
 Deep back muscle (autochthon) predictions are discarded, rather than merged into CS or Brain. Those voxels can be assigned by remaining classes, including residual Other, so complete body coverage is maintained. Brain/Spinal cord and all CS sources are merged by voxel union. The original RTSTRUCT nodes are unchanged.
 
