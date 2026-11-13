@@ -1,4 +1,5 @@
 """Local-only dataset writer, embedded in /ui. No patient data is uploaded."""
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -15,13 +16,65 @@ DATASET_CLASSES = (
 )
 
 
+PATIENT_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}"
+
+
 def normalize_patient_id(patient):
     patient = str(patient).strip()
-    if re.fullmatch(r"[0-9]+", patient):
-        patient = "HN_" + patient.zfill(3)
-    if not re.fullmatch(r"HN_[0-9]{3,}", patient):
-        raise ValueError("Enter a patient number such as 1, or an ID such as HN_001.")
+    # Retain compatibility with existing numbered datasets.
+    suffix = patient[3:] if patient.upper().startswith("HN_") else patient
+    if re.fullmatch(r"[0-9]+", suffix):
+        suffix = suffix.zfill(3)
+    if not suffix:
+        raise ValueError("Enter the patient ID after HN_.")
+    patient = "HN_" + suffix
+    if (not re.fullmatch(PATIENT_PATTERN, patient)
+            or patient.endswith(".")
+            or patient.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL", *{"COM%d" % n for n in range(1, 10)}, *{"LPT%d" % n for n in range(1, 10)}}):
+        raise ValueError("Use a patient ID of 1–100 letters, digits, underscores, hyphens or dots; start with a letter/digit. No paths, spaces or reserved filenames.")
     return patient
+
+
+def source_patient_identity(volume):
+    """Read available DICOM identifiers locally; never infer identity from a node name."""
+    identity = {}
+    if volume is None:
+        return identity
+    getter = getattr(volume, "GetAttribute", lambda name: None)
+    for field, attributes in {
+        "sourcePatientId": ("DICOM.PatientID", "PatientID"),
+        "studyInstanceUID": ("DICOM.StudyInstanceUID",),
+    }.items():
+        for attribute in attributes:
+            value = getter(attribute)
+            if value and str(value).strip():
+                identity[field] = str(value).strip()
+                break
+    try:
+        import slicer
+        hierarchy = slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene)
+        item = hierarchy.GetItemByDataNode(volume)
+        while item:
+            for field, attribute in (("sourcePatientId", "DICOM.PatientID"), ("studyInstanceUID", "DICOM.StudyInstanceUID")):
+                value = hierarchy.GetItemAttribute(item, attribute)
+                if value and field not in identity:
+                    identity[field] = str(value).strip()
+            item = hierarchy.GetItemParent(item)
+    except (AttributeError, RuntimeError):
+        pass
+    try:
+        import slicer
+        uids = str(getter("DICOM.instanceUIDs") or "").split()
+        if uids and slicer.dicomDatabase is not None:
+            filename = slicer.dicomDatabase.fileForInstance(uids[0])
+            if filename:
+                for field, tag in (("sourcePatientId", "0010,0020"), ("studyInstanceUID", "0020,000D")):
+                    value = slicer.dicomDatabase.fileValue(filename, tag)
+                    if value and field not in identity:
+                        identity[field] = str(value).strip()
+    except (AttributeError, RuntimeError):
+        pass
+    return identity
 
 
 def suggest_patient_number(root):
@@ -109,8 +162,8 @@ def inspect_dataset(root, patient):
     metadata_path = dataset / "dataset.json"
     original = root / "Scenes"
     images, label_files = {}, {}
-    for directory, pattern, target in ((dataset / "cts", r"(HN_[0-9]{3,})_0000\.nii\.gz", images),
-                                        (dataset / "labels", r"(HN_[0-9]{3,})\.nii\.gz", label_files)):
+    for directory, pattern, target in ((dataset / "cts", "(" + PATIENT_PATTERN + r")_0000\.nii\.gz", images),
+                                        (dataset / "labels", "(" + PATIENT_PATTERN + r")\.nii\.gz", label_files)):
         if directory.exists():
             for path in directory.iterdir():
                 match = re.fullmatch(pattern, path.name)
@@ -127,6 +180,19 @@ def inspect_dataset(root, patient):
         metadata = {"channel_names": {"0": "CT"}, "labels": {"background": 0, **{name: i + 1 for i, name in enumerate(DATASET_CLASSES)}, "GTV": len(DATASET_CLASSES) + 1},
                     "numTraining": 0, "file_ending": ".nii.gz"}
     labels = validate_mapping(metadata)
+    extension_metadata = metadata.get("gen3dmodel", {"schema_version": 1, "patients": {}})
+    if not isinstance(extension_metadata, dict) or not isinstance(extension_metadata.get("patients"), dict):
+        raise ValueError("Invalid gen3dmodel patient metadata; no files changed.")
+    records = extension_metadata["patients"]
+    existing_ids = set(images) | set(label_files) | set(records)
+    if original.exists():
+        existing_ids.update(scene.name[:-4] for scene in original.glob("*.mrb"))
+    for case in existing_ids:
+        if case.casefold() == patient.casefold() and case != patient:
+            raise ValueError("Patient ID matches existing entry %s ignoring case. Use that exact ID to update." % case)
+    for case, record in records.items():
+        if not isinstance(record, dict) or record.get("patientId") != case:
+            raise ValueError("Invalid patient metadata for " + str(case))
     problems = []
     for case in sorted(set(images) | set(label_files)):
         if case not in images or case not in label_files:
@@ -148,7 +214,8 @@ def inspect_dataset(root, patient):
     if other_problems:
         raise ValueError("Dataset validation failed; no files changed:\n" + "\n".join(other_problems))
     return {"root": root, "dataset": dataset, "paths": paths, "metadata": metadata,
-            "patients": set(images) & set(label_files), "exists": any(p.exists() for p in paths),
+            "patients": set(images) & set(label_files), "exists": any(p.exists() for p in paths) or patient in records,
+            "patient_records": records,
             "warnings": problems}
 
 
@@ -197,6 +264,15 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             raise ValueError("Patient already exists. Choose Update existing patient and confirm replacement.")
         if update and not state["exists"]:
             raise ValueError("Patient does not exist. Choose Create new patient.")
+        source_identity = source_patient_identity(volume)
+        source_id = source_identity.get("sourcePatientId")
+        for case, record in state["patient_records"].items():
+            if source_id and record.get("sourcePatientId") == source_id and case != patient:
+                raise ValueError("This DICOM PatientID was already exported as %s. Use that patient ID and Update existing patient." % case)
+        existing_record = state["patient_records"].get(patient, {})
+        if (update and source_id and existing_record.get("sourcePatientId")
+                and source_id != existing_record["sourcePatientId"]):
+            raise ValueError("Selected CT has a different DICOM PatientID from this existing entry. No files were changed.")
         # Initialize the exact folder structure before writing any patient files.
         for directory in (root / "Scenes", dataset / "cts", dataset / "labels"):
             directory.mkdir(parents=True, exist_ok=True)
@@ -256,6 +332,18 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         verify_pair(staged[0], staged[1], labels)
         metadata = state["metadata"]
         metadata["numTraining"] = len(state["patients"] | {patient})
+        tracking = metadata.setdefault("gen3dmodel", {"schema_version": 1, "patients": {}})
+        timestamp = datetime.now(timezone.utc).isoformat()
+        tracking["patients"][patient] = {
+            **existing_record, **source_identity,
+            "patientId": patient,
+            "createdAt": existing_record.get("createdAt", timestamp),
+            "updatedAt": timestamp,
+            "files": {"ct": paths[0].relative_to(root).as_posix(),
+                      "labels": paths[1].relative_to(root).as_posix(),
+                      "scene": paths[2].relative_to(root).as_posix()},
+            "includedSegments": included,
+        }
         metadata_file = staging / "dataset.json"
         metadata_file.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         progress("Committing verified patient files…")

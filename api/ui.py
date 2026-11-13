@@ -433,7 +433,8 @@ class Panel(qt.QWidget):
         form.addRow("Dataset folder", folder_row)
         patient = qt.QLineEdit()
         patient.setObjectName("DatasetPatientNumber")
-        patient.setValidator(qt.QRegExpValidator(qt.QRegExp("[0-9]{1,9}"), patient))
+        patient.setPlaceholderText("001, PATIENT_A12 or CASE-2026-07")
+        patient.setMaxLength(97)
         patient_box = qt.QFrame()
         patient_box.setObjectName("PatientIdBox")
         patient_box.setStyleSheet("QFrame#PatientIdBox { border: 1px solid palette(mid); border-radius: 5px; background: palette(base); }")
@@ -453,7 +454,8 @@ class Panel(qt.QWidget):
         def suggest_number(*args):
             if mode.currentIndex == 0:
                 try:
-                    patient.text = str(DATASET_NEXT_NUMBER(folder.text.strip())).zfill(3) if folder.text.strip() else "001"
+                    if not patient.isModified():
+                        patient.setText(str(DATASET_NEXT_NUMBER(folder.text.strip())).zfill(3) if folder.text.strip() else "001")
                 except OSError:
                     pass  # Export validation reports inaccessible folders.
         folder.connect("editingFinished()", suggest_number)

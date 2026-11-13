@@ -7,14 +7,14 @@ main dataset folder (it may have any name, such as `HeadNeck_Research` or
 **Create new patient** or **Update existing patient**. Required folders are
 created before patient files are written on the first export.
 Review the reference CT and segmentation selectors, then click **Export**.
-The folder is remembered after a successful export; the patient field has a fixed HN_ prefix with only digits editable. The first
+The folder is remembered after a successful export; the patient field has a fixed HN_ prefix with an editable patient suffix (letters, digits, underscores, hyphens or dots). The first
 unused positive number is suggested from all three storage locations (including
 incomplete entries), or 1 for an empty dataset. You may override the suggestion;
 existing patients are never renumbered. After a successful create, the next unused
 number is suggested. Update mode leaves the number under manual control.
 
 Updates require confirmation and replace only the named patient's three files,
-plus the shared metadata's `numTraining` count. Other patient files are untouched.
+plus that patient's tracking record and the shared metadata's `numTraining` count. Other patient files are untouched.
 
 ```text
 DATASET_R/
@@ -76,3 +76,13 @@ labelsTr under a DatasetXXX_Name directory, so organize a training copy in that
 standard layout when preparing training. Existing exports in Original_Data and
 nnUNet_Dataset are never renamed automatically; export stops with migration
 instructions to avoid creating a second, disconnected patient collection.
+
+## Patient identity and duplicate protection
+
+The fixed `HN_` prefix remains visible in the export field. Enter `PATIENT_A12` to create `HN_PATIENT_A12_0000.nii.gz`, `HN_PATIENT_A12.nii.gz`, and `HN_PATIENT_A12.mrb`. Numeric suffixes retain the old zero-padding (`1` becomes `HN_001`). IDs are restricted to filename-safe ASCII characters; case-only duplicates are rejected. Filenames remain flat inside `cts` and `labels`.
+
+`dataset/dataset.json` retains all standard training fields and class IDs. A custom `gen3dmodel.patients` object stores each exported `patientId`, relative CT/label/scene paths, included classes, UTC creation/update timestamps, and available source DICOM PatientID/StudyInstanceUID. This metadata remains local. No extra files or patient subfolders are added to the training directories.
+
+Create rejects an existing filename or registered ID. Update rejects a missing entry and requires confirmation in the UI. When available, source DICOM PatientID blocks exporting the same patient under a different ID or updating an entry using another patient's CT. Legacy exports without recorded source identifiers remain usable and gain a tracking record when explicitly updated. Source-identity duplicate detection cannot retroactively identify unrecorded legacy cases, nor CTs without a reliable DICOM PatientID. Without that source identifier, duplicate checking uses the chosen filename ID.
+
+All metadata and patient files participate in the same staged verification/rollback transaction. Other patient entries and the class-to-ID mapping remain unchanged. The custom `Scenes`, `dataset/cts`, and `dataset/labels` folder layout is preserved; nnU-Net's conventional `imagesTr`/`labelsTr` layout still requires a separate training import/mapping step.

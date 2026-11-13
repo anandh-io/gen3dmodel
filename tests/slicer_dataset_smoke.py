@@ -49,6 +49,9 @@ try:
                 assert any(button.text == "Export" for button in widget.findChildren("QPushButton"))
                 number = next(field for field in widget.findChildren("QLineEdit") if field.objectName == "DatasetPatientNumber")
                 assert number.text.isdigit()
+                assert number.validator() is None
+                number.setText("PATIENT_A12")
+                assert ui_namespace["DATASET_PATIENT_ID"](number.text) == "HN_PATIENT_A12"
                 assert any(label.text == "HN_" for label in number.parentWidget().findChildren("QLabel"))
                 checked_dialog.append(True)
                 widget.reject()

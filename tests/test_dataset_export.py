@@ -72,6 +72,37 @@ class DatasetExportTests(unittest.TestCase):
         self.assertEqual(labels.flat[0], metadata["labels"][a])
         self.assertEqual(sorted(p.name for p in (dataset / "cts").iterdir()), ["HN_001_0000.nii.gz", "HN_002_0000.nii.gz"])
 
+    def test_custom_suffix_metadata_and_updates(self):
+        self.export("PATIENT_A12")
+        _, dataset, paths = dataset_paths(self.root, "HN_PATIENT_A12")
+        self.assertTrue(all(path.exists() for path in paths))
+        record = json.loads((dataset / "dataset.json").read_text())["gen3dmodel"]["patients"]["HN_PATIENT_A12"]
+        self.assertEqual(record["patientId"], "HN_PATIENT_A12")
+        self.assertEqual(record["files"]["ct"], "dataset/cts/HN_PATIENT_A12_0000.nii.gz")
+        self.export("PATIENT_A12", update=True)
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.export("HN_PATIENT_A12")
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            self.export("MISSING", update=True)
+        self.assertEqual(json.loads((dataset / "dataset.json").read_text())["numTraining"], 1)
+        with self.assertRaisesRegex(ValueError, "ignoring case"):
+            self.export("patient_a12")
+
+    def test_source_patient_id_prevents_renamed_duplicate_or_wrong_update(self):
+        source = {"patient": "DICOM123"}
+        self.volume.GetAttribute = lambda key: source["patient"] if key == "DICOM.PatientID" else None
+        self.export("FIRST")
+        with self.assertRaisesRegex(ValueError, "already exported as HN_FIRST"):
+            self.export("SECOND")
+        source["patient"] = "DIFFERENT"
+        with self.assertRaisesRegex(ValueError, "different DICOM PatientID"):
+            self.export("FIRST", update=True)
+        source["patient"] = "DICOM123"
+        self.export("FIRST", update=True)
+        _, dataset, _ = dataset_paths(self.root, "FIRST")
+        record = json.loads((dataset / "dataset.json").read_text())["gen3dmodel"]["patients"]["HN_FIRST"]
+        self.assertEqual(record["sourcePatientId"], "DICOM123")
+
     def test_existing_requires_explicit_update(self):
         self.export()
         with self.assertRaisesRegex(ValueError, "already exists"):
