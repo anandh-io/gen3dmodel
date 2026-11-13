@@ -13,7 +13,7 @@ import json
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
 try:
-    from api.dataset_export import DATASET_CLASSES, export_dataset, dataset_paths
+    from api.dataset_export import DATASET_CLASSES, TRAINING_CLASS_ORDER, export_dataset, dataset_paths
     from api.configuration import metadata
     # Exercise the actual /ui response builder without needing FastAPI in Slicer.
     source = ast.parse((root / "api/index.py").read_text(encoding="utf-8"))
@@ -95,7 +95,7 @@ try:
         np.testing.assert_array_equal(nib.load(str(paths[0])).get_fdata().transpose(2, 1, 0), values)
         labels = nib.load(str(paths[1])).get_fdata().transpose(2, 1, 0)
         for index, name in enumerate(DATASET_CLASSES):
-            assert labels.flat[index] == index + 1
+            assert labels.flat[index] == TRAINING_CLASS_ORDER.index(name) + 1
         assert export_dataset(destination, "HN_001", ct, segmentation, update=True)["numTraining"] == 1
         assert not list(destination.glob(".dataset-export*"))
     print("DATASET_EXPORT_SLICER_SMOKE_PASSED", flush=True)

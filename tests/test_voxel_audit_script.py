@@ -25,7 +25,7 @@ class VoxelAuditScriptTests(unittest.TestCase):
         b[0, 0, 1:] = True
         c[0, 0, 1] = True  # Triple overlap counts as one affected voxel.
         a[1, 0, 0] = True  # Outside the target.
-        unused, overlap, report = self.script.audit_masks(domain, iter([("Bone", a), ("Brain", b), ("OtherOrg", c)]))
+        unused, overlap, report = self.script.audit_masks(domain, iter([("Bone", a), ("Brain", b), ("CS", c)]))
         self.assertEqual(report["target_voxels"], 6)
         self.assertEqual(report["unused_voxels"], 3)
         self.assertEqual(report["overlapping_voxels"], 1)
@@ -35,7 +35,7 @@ class VoxelAuditScriptTests(unittest.TestCase):
 
     def test_exact_coverage_has_no_errors(self):
         domain = self.np.ones((2, 2, 2), dtype=bool)
-        _, _, report = self.script.audit_masks(domain, [("Fat", domain)])
+        _, _, report = self.script.audit_masks(domain, [("Other", domain)])
         for key in ("unused_voxels", "overlapping_voxels", "assigned_outside_voxels"):
             self.assertEqual(report[key], 0)
 

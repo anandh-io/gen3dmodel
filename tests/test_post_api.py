@@ -74,7 +74,7 @@ class RegistryTests(unittest.TestCase):
         schema = metadata()["configuration_schema"]
         self.assertEqual({k: v["default"] for k, v in schema["properties"].items()}, defaults)
         schema["properties"]["VOXEL_CLASS_PRIORITY"]["default"].clear()
-        self.assertEqual(len(backend_defaults()["VOXEL_CLASS_PRIORITY"]), 15)
+        self.assertEqual(len(backend_defaults()["VOXEL_CLASS_PRIORITY"]), 10)
 
     def test_documented_request_examples_are_valid(self):
         for path in (ROOT / "docs/examples").glob("*.json"):
@@ -147,7 +147,7 @@ class RegistryTests(unittest.TestCase):
             "AIR_OPENING_CLOSE_MM": 9.5, "AIR_MIN_ISLAND_VOXELS": 200,
             "TS_CPU_ONLY": True, "SEGMENTATION_NAME": "Custom_'\nUnicode_眼",
             "VOXEL_CLASS_PRIORITY": defaults["VOXEL_CLASS_PRIORITY"][:1]
-                + list(reversed(defaults["VOXEL_CLASS_PRIORITY"][1:-1])) + ["Fat"]}
+                + list(reversed(defaults["VOXEL_CLASS_PRIORITY"][1:-1])) + ["Other"]}
         self.assertEqual(set(overrides), set(defaults))
         effective = resolve_configuration({"configuration": overrides})
         script = build_configured_script(effective, ORDER)
@@ -222,7 +222,7 @@ class RegistryTests(unittest.TestCase):
         nodes = [Node(first_hash), Node(changed_hash), Node(None)]
         for identity, expected in ((first_hash, nodes[0]), (changed_hash, nodes[1]), (None, nodes[2])):
             ns = {**defaults, "CONFIGURATION_IDENTITY": identity, "BODY_NAME": "Body",
-                  "REMOVED_NAME": "RemovedBed_support", "volume": SimpleNamespace(GetID=lambda: "ct"),
+                  "REMOVED_NAME": "Support", "volume": SimpleNamespace(GetID=lambda: "ct"),
                   "pipeline_version": "v", "outer_body_mode": "manual", "json": json,
                   "slicer": SimpleNamespace(util=SimpleNamespace(getNodesByClass=lambda kind: nodes))}
             exec(code, ns)

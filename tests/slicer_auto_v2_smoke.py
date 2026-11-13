@@ -56,7 +56,7 @@ try:
     assert not errors, errors
     np.testing.assert_array_equal(slicer.util.arrayFromSegmentBinaryLabelmap(node, body_id, ct).astype(bool), shell)
     np.testing.assert_array_equal(slicer.util.arrayFromVolume(ct), values)
-    assert node.GetSegmentation().GetSegmentIdBySegmentName("Fat")
+    assert node.GetSegmentation().GetSegmentIdBySegmentName("Other")
     actual_bone = slicer.util.arrayFromSegmentBinaryLabelmap(node, bone_id, ct).astype(bool)
     np.testing.assert_array_equal(actual_bone, bone & solid)
     assert actual_bone[inside_index] and not actual_bone[0, 0, 0]

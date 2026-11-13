@@ -656,23 +656,23 @@ def group_total_label(segment_id):
     if name == "trachea":
         return "Air"
     if name == "spinalcord":
-        return "Spinal cord"
+        return "Brain"
     if name == "brain":
         return "Brain"
     if name.startswith("lung"):
         return "Lungs"
     if name == "thyroidgland":
-        return "Thyroid gland"
+        return "Thyroid"
     if name.startswith("autochthon"):
-        return "Deep back muscle"
+        return "Discard"
     if name == "liver":
-        return "Liver"
+        return "CS"
     if name == "heart":
-        return "Heart"
+        return "CS"
     bone_exact = {"skull", "sacrum", "sternum", "costalcartilages"}
     bone_prefixes = (
         "vertebrae", "rib", "hip", "humerus", "scapula", "clavicula", "femur"
     )
     if name in bone_exact or name.startswith(bone_prefixes):
         return "Discard"
-    return "OtherOrg"
+    return "CS"

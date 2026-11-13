@@ -86,7 +86,7 @@ class SpecialistTaskOrderTests(unittest.TestCase):
     def test_all_specialists_run_before_combined_validation(self):
         result, outputs = self.exercise()
         self.assertEqual(result, "Bone")
-        self.assertEqual(set(outputs), {"Bone", "Eyes", "Parotid", "Internal jugular vein"})
+        self.assertEqual(set(outputs), {"Bone", "Eyes", "Parotid", "CS"})
         self.assertTrue(all(mask.any() for mask in outputs.values()))
 
     def test_missing_required_labels_still_fail_after_tasks_run(self):

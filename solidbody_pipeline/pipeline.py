@@ -2,7 +2,7 @@
 
 The pipeline creates the outer body, extracts internal tissues, creates a Bone
 segment from selected TotalSegmentator labels, and fills the
-remaining solid body envelope with a Fat segment.
+remaining solid body envelope with an Other segment.
 """
 
 import slicer
@@ -92,7 +92,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         slicer.util.errorDisplay(str(exc))
         raise
 
-    pipeline_version = "validated-original-external-envelope-v5" if original_input else "validated-interpolated-external-envelope-v6"
+    pipeline_version = "grouped11-original-external-envelope-v1" if original_input else "grouped11-interpolated-external-envelope-v1"
     matching_segmentations = [
         node
         for node in slicer.util.getNodesByClass("vtkMRMLSegmentationNode")
@@ -275,7 +275,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             previous_fat = segmentation.GetSegmentation().GetSegmentIdBySegmentName(FAT_LABEL_NAME)
             if previous_fat:
                 segmentation.GetSegmentation().RemoveSegment(previous_fat)
-                print("Selected earlier tasks are pending: existing residual Fat released and scheduled for refill last.")
+                print("Selected earlier tasks are pending: existing residual Other released and scheduled for refill last.")
         segmentation_object = None
         body_id = (
             segmentation.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
@@ -571,7 +571,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             print("Opening %.1f mm; Closing %.1f mm; Gaussian sigma %.1f mm; outer skin %d voxel layer(s)" %
                   (OPENING_MM, CLOSING_MM, GAUSSIAN_SIGMA_MM, SKIN_LAYER_VOXELS))
         print("Final Body volume: %.1f mL" % (final_body.sum() * voxel_ml))
-        print("RemovedBed_support volume: %.1f mL" % (removed_mask.sum() * voxel_ml))
+        print("Support reference volume: %.1f mL" % (removed_mask.sum() * voxel_ml))
         print("Green = outward Body skin; Auto-v2 uses millimeters, legacy methods use voxel layers.")
         if outer_body in (0, 2):
             print("Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.")
@@ -596,9 +596,21 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             # Every internal class must stay inside the saved body envelope.
             if not without_body:
                 mask = mask.astype(bool, copy=False) & solid_body_mask
-            segment_id = segmentation.GetSegmentation().AddEmptySegment(
-                segment_name, segment_name, SEGMENT_COLORS.get(segment_name, color)
-            )
+            segments = segmentation.GetSegmentation()
+            existing_id = segments.GetSegmentIdBySegmentName(segment_name)
+            if existing_id:
+                # CS comes from both specialist jugular veins and general organs.
+                if segment_name != "CS":
+                    raise RuntimeError("Duplicate final output class: " + segment_name)
+                existing_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                    segmentation, existing_id, volume
+                ).astype(bool)
+                mask = mask.astype(bool) | existing_mask
+                segment_id = existing_id
+            else:
+                segment_id = segments.AddEmptySegment(
+                    segment_name, segment_name, SEGMENT_COLORS.get(segment_name, color)
+                )
             slicer.util.updateSegmentBinaryLabelmapFromArray(
                 mask.astype(np.uint8), segmentation, segment_id, volume
             )
@@ -661,17 +673,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     general_label_count = total_seg.GetNumberOfSegments()
                     if general_label_count == 0:
                         raise RuntimeError("General TotalSegmentator predictions are empty; no tissue outputs were committed.")
-                    colors = {
-                        "Brain": (0.72, 0.45, 0.82),
-                        "Spinal cord": (0.68, 0.48, 0.30),
-                        "Lungs": (0.35, 0.67, 0.90),
-                        "Thyroid gland": (0.90, 0.32, 0.72),
-                        "Deep back muscle": (0.84, 0.72, 0.28),
-                        "Liver": (0.70, 0.38, 0.22),
-                        "Heart": (0.90, 0.18, 0.20),
-                        "Air": (0.20, 0.72, 0.92),
-                        "OtherOrg": (0.78, 0.52, 0.34),
-                    }
+                    colors = SEGMENT_COLORS
                     bone_id = create_bone_from_totalsegmentator(
                         slicer,
                         volume,
@@ -685,7 +687,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     if total_seg.GetNumberOfSegments() != general_label_count:
                         raise RuntimeError("General prediction labels changed during Bone extraction. Tissue assembly stopped to prevent empty results.")
                     # Merge one final class at a time to limit temporary memory use.
-                    # All non-bone labels not assigned to a named class go to OtherOrg.
+                    # All non-bone labels not assigned to a named class go to CS.
                     for group_name in TS_GROUP_NAMES:
                         if group_name != AIR_LABEL_NAME and "tissues" not in run_tasks:
                             continue
@@ -725,9 +727,9 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 segmentation.SetAttribute("SolidBody.PipelineStage", "internal_complete")
 
                 print("Selected inference outputs complete: %s." % ", ".join(task for task in ("bone", "tissues") if task in run_tasks))
-                print("Unassigned non-bone labels were grouped into OtherOrg.")
+                print("Unassigned non-bone labels were grouped into CS.")
                 print("Bone uses selected TotalSegmentator labels and retains separate bone components.")
-                print("The left/right autochthon labels were combined into Deep back muscle.")
+                print("Deep back muscle predictions are discarded; Spinal cord is merged into Brain.")
             except Exception as extraction_error:
                 message = "The outer body is complete, but internal-tissue and Bone extraction did not finish: %s" % extraction_error
                 print(message)
@@ -735,7 +737,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 slicer.util.errorDisplay(message)
 
         def create_internal_air():
-            """Create and verify cavity Air independently of residual Fat."""
+            """Create and verify cavity Air independently of residual Other."""
             try:
                 updateProgress("Creating the internal Air cavity...", stage=7, title="Internal air cavities")
                 segmentation_object = segmentation.GetSegmentation()
@@ -756,7 +758,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                         continue
                     # Reassign low-HU airway voxels out of the catch-all group
                     # into the dedicated Air segment below.
-                    if source_name == "OtherOrg" and source_name not in protected_names:
+                    if source_name == "CS" and source_name not in protected_names:
                         continue
                     occupied_before_air |= slicer.util.arrayFromSegmentBinaryLabelmap(
                         segmentation, source_id, volume
@@ -781,8 +783,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 air_mask = trim_lateral_air(
                     air_mask, solid_body_mask, ijk_to_ras, AIR_LATERAL_MARGIN_MM
                 )
-                other_org_id = segmentation_object.GetSegmentIdBySegmentName("OtherOrg")
-                if other_org_id and "OtherOrg" not in protected_names and np.any(air_mask):
+                other_org_id = segmentation_object.GetSegmentIdBySegmentName("CS")
+                if other_org_id and "CS" not in protected_names and np.any(air_mask):
                     other_org_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                         segmentation, other_org_id, volume
                     ).astype(bool)
@@ -791,8 +793,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                         other_org_mask.astype(np.uint8), segmentation, other_org_id, volume
                     )
 
-                # Clear OtherOrg using the original candidates above so
-                # trimmed Air stays available for the Fat fill.
+                # Clear CS using the original candidates above so
+                # trimmed Air stays available for the Other fill.
                 air_id = segmentation_object.AddEmptySegment(
                     AIR_LABEL_NAME, AIR_LABEL_NAME, SEGMENT_COLORS[AIR_LABEL_NAME]
                 )
@@ -822,7 +824,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 previous_fat_id = segmentation_object.GetSegmentIdBySegmentName(FAT_LABEL_NAME)
                 if previous_fat_id:
                     segmentation_object.RemoveSegment(previous_fat_id)
-                updateProgress("Filling the remaining Body space as Fat...", stage=8, title="Fat filling")
+                updateProgress("Filling the remaining Body space as Other...", stage=8, title="Other filling")
                 occupied = np.zeros(ct.shape, dtype=bool)
                 for segment_index in range(segmentation_object.GetNumberOfSegments()):
                     source_id = segmentation_object.GetNthSegmentID(segment_index)
@@ -831,7 +833,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     ).astype(bool)
                 fat_mask = create_fat_mask(solid_body_mask, occupied)
                 fat_id = segmentation_object.AddEmptySegment(
-                    "Fat", "Fat", SEGMENT_COLORS[FAT_LABEL_NAME]
+                    FAT_LABEL_NAME, FAT_LABEL_NAME, SEGMENT_COLORS[FAT_LABEL_NAME]
                 )
                 slicer.util.updateSegmentBinaryLabelmapFromArray(
                     fat_mask.astype(np.uint8), segmentation, fat_id, volume
@@ -845,11 +847,11 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 editor.setActiveEffectByName(None)
                 segmentation.SetAttribute("SolidBody.PipelineStage", "fat_complete")
                 print(
-                    "Fat assigned all previously unassigned voxels inside "
+                    "Other assigned all previously unassigned voxels inside "
                     "the solid body envelope."
                 )
             except Exception as fat_error:
-                message = "Internal tissues and Bone are complete, but Fat filling did not finish: %s" % fat_error
+                message = "Internal tissues and Bone are complete, but Other filling did not finish: %s" % fat_error
                 print(message)
                 extraction_state["failed"] = True
                 slicer.util.errorDisplay(message)
@@ -930,6 +932,14 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             display_node.SetOpacity3D(1.0 if outer_body == 2 else 0.30)
             display_node.SetOpacity2DFill(0.35 if outer_body == 2 else 0.30)
             display_node.SetOpacity2DOutline(0.30)
+        support_id = segmentation.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
+        if support_id:
+            display_node.SetSegmentVisibility3D(support_id, False)
+            # Slicer maintains common representation types across segments.
+            # Keep an empty mesh for Support rather than a generated support model.
+            support_surface = segmentation.GetSegmentation().GetSegment(support_id).GetRepresentation("Closed surface")
+            if support_surface is not None:
+                support_surface.Initialize()
         slicer.app.processEvents()
         cancellation.check()
 

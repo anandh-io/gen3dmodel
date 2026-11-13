@@ -15,14 +15,14 @@ class VoxelPartitionTests(unittest.TestCase):
         self.interior[1:4, 1:4, 1:4] = True
         self.skin = np.zeros_like(self.interior)
         self.skin[0, 1:4, 1:4] = True
-        self.priority = ["Body", "Bone", "Brain", "Air", "OtherOrg", "Fat"]
+        self.priority = ["Body", "Bone", "Brain", "Air", "CS", "Other"]
         self.masks = {name: np.zeros_like(self.interior) for name in self.priority}
         self.masks["Body"] = self.skin.copy()
         self.masks["Bone"][2, 2, 2] = True
         self.masks["Brain"][2, 2, 2:4] = True
         self.masks["Air"][1, 1, 1] = True
-        self.masks["OtherOrg"][2, 2, 2:4] = True
-        self.masks["RemovedBed_support"] = self.np.ones_like(self.interior)
+        self.masks["CS"][2, 2, 2:4] = True
+        self.masks["Support"] = self.np.ones_like(self.interior)
 
     def run_partition(self, fill=True, writer=None):
         def store(name, mask):
@@ -36,13 +36,13 @@ class VoxelPartitionTests(unittest.TestCase):
         self.assertTrue(self.masks["Bone"][2, 2, 2])
         self.assertFalse(self.masks["Brain"][2, 2, 2])
         self.assertTrue(self.masks["Brain"][2, 2, 3])
-        self.assertFalse(self.masks["OtherOrg"][2, 2, 3])
+        self.assertFalse(self.masks["CS"][2, 2, 3])
         counts = self.np.sum([self.masks[name] for name in self.priority], axis=0)
         self.np.testing.assert_array_equal(counts, (self.interior | self.skin).astype(int))
         self.assertEqual(report["overlap_voxels"], 0)
         self.assertEqual(report["unassigned_voxels"], 0)
-        self.assertGreater(report["classes"]["Fat"]["residual_fill_added"], 0)
-        self.assertFalse((self.masks["RemovedBed_support"] & (self.interior | self.skin)).any())
+        self.assertGreater(report["classes"]["Other"]["residual_fill_added"], 0)
+        self.assertFalse((self.masks["Support"] & (self.interior | self.skin)).any())
 
     def test_shell_wins_and_bone_outside_body_is_removed(self):
         self.masks["Bone"][0, 2, 2] = True
@@ -57,11 +57,11 @@ class VoxelPartitionTests(unittest.TestCase):
 
     def test_damaged_shell_is_restored_and_excluded_from_every_other_class(self):
         self.masks["Body"][:] = False
-        for name in ("Bone", "Brain", "Air", "OtherOrg", "Fat"):
+        for name in ("Bone", "Brain", "Air", "CS", "Other"):
             self.masks[name] |= self.skin
         self.run_partition()
         self.np.testing.assert_array_equal(self.masks["Body"], self.skin)
-        for name in ("Bone", "Brain", "Air", "OtherOrg", "Fat"):
+        for name in ("Bone", "Brain", "Air", "CS", "Other"):
             self.assertFalse((self.masks[name] & self.skin).any())
 
     def test_rerun_is_idempotent(self):
@@ -75,7 +75,7 @@ class VoxelPartitionTests(unittest.TestCase):
         report = self.run_partition(fill=False)
         self.assertEqual(report["overlap_voxels"], 0)
         self.assertGreater(report["unassigned_voxels"], 0)
-        self.assertFalse(self.masks["Fat"].any())
+        self.assertFalse(self.masks["Other"].any())
 
     def test_masks_are_clipped_to_their_own_domains(self):
         self.masks["Brain"][:] = True
@@ -114,8 +114,8 @@ class VoxelPartitionTests(unittest.TestCase):
     def test_manual_bone_and_tissues_are_unchanged_when_filling_fat(self):
         # Manual corrections already resolved the overlaps.
         self.masks["Brain"] &= ~self.masks["Bone"]
-        self.masks["OtherOrg"][:] = False
-        locked = ["Body", "Bone", "Brain", "Air", "OtherOrg"]
+        self.masks["CS"][:] = False
+        locked = ["Body", "Bone", "Brain", "Air", "CS"]
         before = {name: self.masks[name].copy() for name in locked}
         def write(name, mask):
             self.assertNotIn(name, locked)
@@ -129,7 +129,7 @@ class VoxelPartitionTests(unittest.TestCase):
 
     def test_protected_outside_artifact_removed_but_inside_edits_preserved(self):
         self.masks["Brain"] &= ~self.masks["Bone"]
-        self.masks["OtherOrg"][:] = False
+        self.masks["CS"][:] = False
         self.masks["Bone"][4, 4, 4] = True
         expected = self.masks["Bone"] & self.interior
         report = self.partition(lambda name: self.masks[name],
@@ -141,7 +141,7 @@ class VoxelPartitionTests(unittest.TestCase):
         self.assertEqual(report["classes"]["Bone"]["outside_candidates_removed"], 1)
 
     def test_selected_tissues_respect_manually_corrected_bone(self):
-        self.masks["OtherOrg"][:] = False
+        self.masks["CS"][:] = False
         before = self.masks["Bone"].copy()
         self.partition(lambda name: self.masks[name], lambda name, mask: self.masks.__setitem__(name, mask.copy()),
                        list(self.masks), self.priority, self.interior, self.skin,
@@ -158,7 +158,7 @@ class VoxelPartitionTests(unittest.TestCase):
         self.assertEqual(writes, [])
 
     def test_higher_priority_update_cannot_silently_erase_protected_tissue(self):
-        self.masks["OtherOrg"][:] = False
+        self.masks["CS"][:] = False
         before = self.masks["Brain"].copy()
         with self.assertRaisesRegex(RuntimeError, "Updating Bone conflicts with protected Brain"):
             self.partition(lambda name: self.masks[name], lambda name, mask: self.masks.__setitem__(name, mask.copy()),

@@ -123,3 +123,7 @@ python -m unittest discover -s tests -v
 ```
 
 Repeat with Slicer's PythonSlicer for NumPy/SciPy/VTK tests. Backend Python covers HTTP tests; Slicer Python covers numerical helpers. Each skips dependencies provided by the other. `tests/slicer_ui_smoke.py` runs inside Slicer for widget and popup-close checks. These tests do not run full model inference.
+
+### Current final class scheme
+
+See [the fixed final classes](docs/FINAL_CLASSES.md). New results use Air, Body, Bone, Brain (including Spinal cord), Eyes, Lungs, Thyroid, CS, Other, optional GTV, Parotid, and reference-only Support. This supersedes older class descriptions above. Old datasets remain unchanged and require a separate new dataset folder for the new scheme.

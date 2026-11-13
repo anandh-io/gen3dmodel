@@ -29,7 +29,7 @@ class AirIslandCleanupTests(unittest.TestCase):
     def test_filter_runs_after_priority_and_refills_removed_air_without_gaps(self):
         interior = self.np.ones((1, 1, 605), dtype=bool)
         skin = self.np.zeros_like(interior)
-        masks = {name: skin.copy() for name in ("Body", "Bone", "Brain", "Air", "Fat")}
+        masks = {name: skin.copy() for name in ("Body", "Bone", "Brain", "Air", "Other")}
         masks["Air"][0, 0, :400] = True
         masks["Air"][0, 0, 401:601] = True
         masks["Bone"][0, 0, 199:201] = True  # Splits 400 Air voxels into two 199-voxel pieces.
@@ -43,7 +43,7 @@ class AirIslandCleanupTests(unittest.TestCase):
         self.assertEqual(int(masks["Brain"].sum()), 1)
         self.assertEqual(report["classes"]["Air"]["small_air_islands_removed"], 2)
         self.assertEqual(report["classes"]["Air"]["small_air_voxels_removed"], 398)
-        self.assertTrue(masks["Fat"][0, 0, :199].all())
+        self.assertTrue(masks["Other"][0, 0, :199].all())
         counts = self.np.sum(list(masks.values()), axis=0)
         self.np.testing.assert_array_equal(counts, interior.astype(int))
         self.assertEqual(report["overlap_voxels"], 0)

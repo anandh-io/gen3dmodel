@@ -10,10 +10,10 @@ import zipfile
 
 
 DATASET_CLASSES = (
-    "Body", "Bone", "Eyes", "Brain", "Spinal cord", "Internal jugular vein",
-    "Parotid", "Thyroid gland", "Heart", "Lungs", "Liver", "Deep back muscle",
-    "Air", "OtherOrg", "Fat",
+    "Air", "Body", "Bone", "Brain", "Eyes", "Lungs", "Thyroid", "CS", "Other", "Parotid",
 )
+TRAINING_CLASS_ORDER = ("Air", "Body", "Bone", "Brain", "Eyes", "Lungs", "Thyroid", "CS", "Other", "GTV", "Parotid")
+
 
 
 PATIENT_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}"
@@ -116,6 +116,8 @@ def validate_mapping(metadata):
         raise ValueError("Existing class IDs must be unique and consecutive from 0; no IDs were changed.")
     if max(labels.values()) > 65535:
         raise ValueError("Class IDs exceed the supported uint16 range.")
+    if set(labels) != {"background", *TRAINING_CLASS_ORDER}:
+        raise ValueError("This dataset uses a different class schema. Select a new dataset folder for the fixed 11 training classes; existing class IDs were not changed.")
     missing = set(DATASET_CLASSES) - set(labels)
     if missing:
         raise ValueError("Existing mapping is missing classes: " + ", ".join(sorted(missing)))
@@ -177,7 +179,7 @@ def inspect_dataset(root, patient):
             raise ValueError("Linked dataset.json is unsupported.")
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     else:
-        metadata = {"channel_names": {"0": "CT"}, "labels": {"background": 0, **{name: i + 1 for i, name in enumerate(DATASET_CLASSES)}, "GTV": len(DATASET_CLASSES) + 1},
+        metadata = {"channel_names": {"0": "CT"}, "labels": {"background": 0, **{name: i + 1 for i, name in enumerate(TRAINING_CLASS_ORDER)}},
                     "numTraining": 0, "file_ending": ".nii.gz"}
     labels = validate_mapping(metadata)
     extension_metadata = metadata.get("gen3dmodel", {"schema_version": 1, "patients": {}})
@@ -291,7 +293,7 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         names = [seg.GetNthSegment(i).GetName() for i in range(seg.GetNumberOfSegments())]
         if len(names) != len(set(names)):
             raise ValueError("Duplicate segment names; class mapping would be ambiguous.")
-        unknown = set(names) - set(labels) - {"RemovedBed_support"}
+        unknown = set(names) - set(labels) - {"Support"}
         missing = set(DATASET_CLASSES) - set(names)
         if unknown or missing or "background" in names:
             raise ValueError("Segment mapping mismatch. Missing: %s; unknown: %s" % (sorted(missing), sorted(unknown)))
@@ -308,7 +310,7 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             segment_id = seg.GetSegmentIdBySegmentName(name)
             if not value or not segment_id:
                 continue
-            if name == "RemovedBed_support" or not display.GetSegmentVisibility(segment_id):
+            if name == "Support" or not display.GetSegmentVisibility(segment_id):
                 continue
             progress("Exporting class: " + name)
             mask = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, segment_id, volume).astype(bool)

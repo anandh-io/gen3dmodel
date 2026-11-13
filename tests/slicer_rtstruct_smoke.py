@@ -59,9 +59,9 @@ try:
     skin[0] = True
     interior[0] = False
     outputs = {"Body": skin.copy(), "GTV": tumor.copy(), "Bone": tumor.copy(),
-               "Brain": tumor.copy(), "Fat": np.zeros_like(tumor)}
+               "Brain": tumor.copy(), "Other": np.zeros_like(tumor)}
     partition_voxels(lambda name: outputs[name], lambda name, mask: outputs.__setitem__(name, mask.copy()),
-                     list(outputs), ["Body", "Bone", "Brain", "Fat"], interior, skin)
+                     list(outputs), ["Body", "Bone", "Brain", "Other"], interior, skin)
     np.testing.assert_array_equal(outputs["GTV"], tumor)
     assert not outputs["Bone"].any() and not outputs["Brain"].any()
     print("RTSTRUCT_GTV_PRIORITY_AND_UI_SMOKE_PASSED", flush=True)

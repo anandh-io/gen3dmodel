@@ -264,7 +264,7 @@ def create_bone_from_totalsegmentator(
     add_final_segment("Eyes", eyes_mask, (0.35, 0.82, 0.92))
     add_final_segment("Parotid", parotid_mask, (0.72, 0.46, 0.75))
     add_final_segment(
-        "Internal jugular vein", jugular_veins_mask, (0.85, 0.25, 0.35)
+        "CS", jugular_veins_mask, (0.85, 0.25, 0.35)
     )
     print(
         "Bone created from selected TotalSegmentator labels: %s"

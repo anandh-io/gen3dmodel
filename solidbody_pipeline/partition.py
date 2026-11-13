@@ -2,11 +2,12 @@
 
 import numpy as np
 import hashlib
+from .config import FAT_LABEL_NAME, REMOVED_NAME
 from .air_fat import remove_small_air_islands
 
 
 def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
-                     fill_gaps=True, diagnostic_name="RemovedBed_support", update=None,
+                     fill_gaps=True, diagnostic_name=REMOVED_NAME, update=None,
                      air_minimum_size_voxels=0, locked_names=()):
     """Stream one class at a time; higher-priority classes claim voxels first.
 
@@ -24,14 +25,14 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     if unknown:
         raise RuntimeError("No voxel priority defined for classes: %s" % ", ".join(sorted(unknown)))
     without_body = "Body" not in names
-    if (without_body and (fill_gaps or np.any(skin) or set(names) - {"Bone", "GTV", diagnostic_name})) or (fill_gaps and "Fat" not in names):
-        raise RuntimeError("Body and final residual Fat/fill classes are required.")
-    if not priority or priority[0] != "Body" or priority[-1] != "Fat":
-        raise RuntimeError("Priority must put Body first and residual Fat/fill last.")
+    if (without_body and (fill_gaps or np.any(skin) or set(names) - {"Bone", "GTV", diagnostic_name})) or (fill_gaps and FAT_LABEL_NAME not in names):
+        raise RuntimeError("Body and final residual Other/fill classes are required.")
+    if not priority or priority[0] != "Body" or priority[-1] != FAT_LABEL_NAME:
+        raise RuntimeError("Priority must put Body first and residual Other/fill last.")
     # Internal tissue ordering remains configurable within these fixed stages.
     priority = (["Body"] + (["GTV"] if "GTV" in priority else []) + (["Bone"] if "Bone" in priority else [])
-                + [name for name in priority if name not in ("Body", "GTV", "Bone", "Air", "Fat")]
-                + (["Air"] if "Air" in priority else []) + ["Fat"])
+                + [name for name in priority if name not in ("Body", "GTV", "Bone", "Air", FAT_LABEL_NAME)]
+                + (["Air"] if "Air" in priority else []) + [FAT_LABEL_NAME])
     domain = interior | skin
     claimed = skin.copy()
     report = {"classes": {}, "overlap_voxels": 0, "unassigned_voxels": 0, "outside_voxels": 0}
@@ -103,7 +104,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if name == "Air":
             clean, removed_islands, removed_air_voxels = remove_small_air_islands(clean, air_minimum_size_voxels)
         filled = 0
-        if name == "Fat" and fill_gaps:
+        if name == FAT_LABEL_NAME and fill_gaps:
             gaps = interior & ~claimed & ~clean
             filled = int(np.count_nonzero(gaps))
             clean |= gaps

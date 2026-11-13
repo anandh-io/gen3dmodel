@@ -30,7 +30,7 @@ DATASET_R/
 
 The MRB contains the complete current Slicer scene. CT and labels use the selected
 CT's exact voxel grid. Segment names map to class IDs, not display colors or segment
-order. The removed-bed/support diagnostic is excluded from training labels.
+order. The Support diagnostic is excluded from training labels.
 Only segments with their per-segment visibility enabled are written to the
 training labelmap. Hidden segment voxels remain background (0). Class IDs in
 dataset.json are retained, even for hidden classes; they are never renumbered.
@@ -42,10 +42,14 @@ The exporter rejects overlapping masks, unknown segment names, missing required
 classes, transformed inputs, and a CT that differs from the segmentation's recorded
 reference. Harden transforms and finish segmentation before exporting.
 
-For a new dataset, labels are `background=0`, then Body, Bone, Eyes, Brain,
-Spinal cord, Internal jugular vein, Parotid, Thyroid gland, Heart, Lungs, Liver,
-Deep back muscle, Air, OtherOrg, Fat as IDs 1–15, and optional GTV as ID 16.
-Cases without GTV retain that class in metadata but have no GTV voxels.
+For a new dataset, IDs are background=0, Air=1, Body=2, Bone=3, Brain=4,
+Eyes=5, Lungs=6, Thyroid=7, CS=8, Other=9, GTV=10, Parotid=11.
+Brain includes Spinal cord. CS merges jugular veins, Liver, Heart and OtherOrg.
+Deep back muscle predictions are discarded. Support is reference-only and never
+appears in training labels. GTV remains in metadata even when absent in a case.
+See [Final classes](FINAL_CLASSES.md) for the complete mapping.
+Old dataset class schemes are rejected; use a new dataset folder rather than
+changing an existing dataset's IDs.
 For an existing dataset, its
 integer class mapping is reused unchanged, even if its class order differs.
 All required class names must exist. Only single-channel CT `.nii.gz` datasets

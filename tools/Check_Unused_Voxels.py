@@ -12,7 +12,7 @@ import numpy as np
 SEGMENTATION_NAME = None  # Set an exact node name if several results are loaded.
 SHOW_PROBLEM_OVERLAY = True  # Separate diagnostic segmentation, only if needed.
 SKIN_THICKNESS_MM = 3.0  # Explicit fallback for older scenes; match the run's skin thickness.
-EXCLUDED_SEGMENTS = {"RemovedBed_support", "Unused voxels", "Overlapping voxels"}
+EXCLUDED_SEGMENTS = {"Support", "RemovedBed_support", "Unused voxels", "Overlapping voxels"}
 
 
 def audit_masks(domain, labelled_masks):

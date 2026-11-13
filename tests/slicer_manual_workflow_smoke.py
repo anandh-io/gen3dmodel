@@ -29,11 +29,11 @@ try:
         slicer.util.updateSegmentBinaryLabelmapFromArray(mask.astype(np.uint8), target, ident, ct)
         return ident
     put("Body", shell)
-    put("RemovedBed_support", np.zeros_like(shell))
+    put("Support", np.zeros_like(shell))
     bone = np.zeros_like(shell)
     bone[3, 3, 3] = bone[3, 3, 4] = True  # Includes a synthetic manual correction.
     put("Bone", bone)
-    attrs = {"InputVolumeID": ct.GetID(), "PipelineVersion": "validated-original-external-envelope-v5",
+    attrs = {"InputVolumeID": ct.GetID(), "PipelineVersion": "grouped11-original-external-envelope-v1",
              "PipelineStage": "internal_complete", "SkinLayerVoxels": str(SKIN_LAYER_VOXELS),
              "SkinCloseRadiusMm": str(SKIN_OPENING_CLOSE_RADIUS_MM), "OuterBodyMode": "manual",
              "PipelineSpeed": "normal", "HigherOrderResampling": "false", "EnvelopeShape": repr(values.shape),
@@ -52,7 +52,7 @@ try:
     def specialists(slicer_arg, volume, ct_array, total, update, label, add, **kwargs):
         # The Bone callback must preserve the existing Bone during Tissues-only.
         add("Bone", np.ones_like(shell), (1, 1, 1))
-        for index, name in enumerate(("Eyes", "Parotid", "Internal jugular vein")):
+        for index, name in enumerate(("Eyes", "Parotid", "CS")):
             mask = np.zeros_like(shell)
             mask[7, 7, index + 3] = True
             add(name, mask, (1, 1, 1))
@@ -85,7 +85,7 @@ try:
         air = np.zeros_like(shell)
         air[8, 8, 8] = True
         def new_air(**kwargs):
-            assert not node.GetSegmentation().GetSegmentIdBySegmentName("Fat")
+            assert not node.GetSegmentation().GetSegmentIdBySegmentName("Other")
             return air.copy(), 1
         with patch.object(p, "tasks", ["body", "air", "fat"]), \
              patch.object(slicer.util, "confirmYesNoDisplay", return_value=False), \
@@ -95,7 +95,7 @@ try:
             p.run_pipeline()
         assert not errors, errors
         assert read("Air")[8, 8, 8]
-        assert not read("Fat")[8, 8, 8]
+        assert not read("Other")[8, 8, 8]
         for name, original in before.items():
             np.testing.assert_array_equal(read(name), original)
         rtstruct = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", "RTSTRUCT: tumor test")
@@ -107,15 +107,15 @@ try:
             p.run_pipeline()
         assert not errors, errors
         np.testing.assert_array_equal(read("GTV"), tumor)
-        assert not read("Fat")[10,10,10]
+        assert not read("Other")[10,10,10]
         np.testing.assert_array_equal(slicer.util.arrayFromSegmentBinaryLabelmap(rtstruct, "GTV-T", ct), tumor)
-        fat_before = read("Fat")
+        fat_before = read("Other")
         with patch.object(p, "tasks", ["bone"]), patch.object(p, "run_total_task", side_effect=RuntimeError("synthetic inference failure")):
             p.run_pipeline()
         assert errors and "synthetic inference failure" in errors[-1]
         np.testing.assert_array_equal(read("Bone"), bone)
         np.testing.assert_array_equal(read("Brain"), brain)
-        np.testing.assert_array_equal(read("Fat"), fat_before)
+        np.testing.assert_array_equal(read("Other"), fat_before)
         assert not node.GetDisplayNode().GetSegmentVisibility(node.GetSegmentation().GetSegmentIdBySegmentName("Brain"))
     print("MANUAL_WORKFLOW_AND_ROLLBACK_SMOKE_PASSED", flush=True)
     slicer.app.exit(0)

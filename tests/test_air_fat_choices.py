@@ -13,7 +13,7 @@ class TaskSelectionTests(unittest.TestCase):
             asked.append(task)
             return task != 'bone'
         run, skipped = plan_tasks(['fat', 'air', 'tissues', 'bone', 'body'],
-                                 {'Body', 'Bone', 'Brain', 'Air', 'Fat'}, ['Brain'], confirm)
+                                 {'Body', 'Bone', 'Brain', 'Air', 'Other'}, ['Brain'], confirm)
         self.assertEqual(asked, ['body', 'bone', 'tissues', 'air'])
         self.assertEqual(run, ['body', 'tissues', 'air', 'fat'])
         self.assertEqual(skipped, ['bone'])
@@ -35,23 +35,23 @@ class TaskSelectionTests(unittest.TestCase):
         def confirm(task, names):
             asked.append(task)
             return False
-        run, skipped = plan_tasks(['body', 'fat', 'air'], {'Body', 'Fat'}, [], confirm)
+        run, skipped = plan_tasks(['body', 'fat', 'air'], {'Body', 'Other'}, [], confirm)
         self.assertEqual(run, ['air', 'fat'])
         self.assertEqual(skipped, ['body'])
         self.assertEqual(asked, ['body'])
 
     def test_unselected_fat_is_not_scheduled_for_refill(self):
-        self.assertEqual(plan_tasks(['air'], {'Body', 'Fat'}, [], lambda *args: True), (['air'], []))
+        self.assertEqual(plan_tasks(['air'], {'Body', 'Other'}, [], lambda *args: True), (['air'], []))
 
     def test_no_pending_earlier_stage_keeps_existing_fat_update_choice(self):
-        self.assertEqual(plan_tasks(['body','fat'], {'Body','Fat'}, [], lambda *args: False), ([], ['body','fat']))
+        self.assertEqual(plan_tasks(['body','fat'], {'Body','Other'}, [], lambda *args: False), ([], ['body','fat']))
 
     def test_actual_dispatch_only_changes_requested_groups(self):
         source = (Path(__file__).resolve().parents[1] / 'solidbody_pipeline/pipeline.py').read_text()
         block = source.split('        # Execute the confirmed task plan', 1)[1]
         block = block[block.index('\n'):].split('        # Prepare the finished scene', 1)[0]
-        for selected, expected in ((['air'], ['Air']), (['fat'], ['Fat']), (['bone'], ['Inference']),
-                                   (['tissues'], ['Inference']), (['bone','tissues','air','fat'], ['Inference','Air','Fat'])):
+        for selected, expected in ((['air'], ['Air']), (['fat'], ['Other']), (['bone'], ['Inference']),
+                                   (['tissues'], ['Inference']), (['bone','tissues','air','fat'], ['Inference','Air','Other'])):
             with self.subTest(selected=selected):
                 calls, removed = [], []
                 seg = SimpleNamespace(GetSegmentIdBySegmentName=lambda name: name, RemoveSegment=removed.append)
@@ -60,7 +60,7 @@ class TaskSelectionTests(unittest.TestCase):
                                                  CreateClosedSurfaceRepresentation=lambda: None),
                     extraction_state={'failed':False}, json=__import__('json'),
                     add_totalsegmentator_labels=lambda: calls.append('Inference'),
-                    create_internal_air=lambda: calls.append('Air'), fill_remaining_as_fat=lambda: calls.append('Fat'),
+                    create_internal_air=lambda: calls.append('Air'), fill_remaining_as_fat=lambda: calls.append('Other'),
                     enforce_voxel_ownership=lambda **kwargs: None)
                 exec(compile(textwrap.dedent(block), '<actual dispatch>', 'exec'), namespace)
                 self.assertEqual(calls, expected)

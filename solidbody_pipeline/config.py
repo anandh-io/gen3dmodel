@@ -23,48 +23,25 @@ AIR_LATERAL_MARGIN_MM = 5.0    # Clearance from the outer body along patient lef
 AIR_PROFILE_VERSION = "internal-cavity-v10-lateral-margin"
 TS_QUALITY = "normal"
 TS_CPU_ONLY = False
-TS_GROUP_NAMES = [
-    "Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle",
-    "Liver", "Heart", "Air", "OtherOrg",
-]
+TS_GROUP_NAMES = ["Brain", "Lungs", "Thyroid", "Air", "CS"]
 # ---------------------------------------------------------------------------
-
 SEGMENTATION_NAME = "SolidBody"
 BODY_NAME = "Body"
-REMOVED_NAME = "RemovedBed_support"
-INTERNAL_LABEL_NAMES = [
-    "Brain", "Spinal cord", "Lungs", "Thyroid gland", "Deep back muscle",
-    "Liver", "Heart", "OtherOrg", "Bone", "Eyes", "Parotid", "Internal jugular vein",
-]
-VOXEL_CLASS_PRIORITY = [
-    "Body", "Bone", "Eyes", "Brain", "Spinal cord", "Internal jugular vein",
-    "Parotid", "Thyroid gland", "Heart", "Lungs", "Liver", "Deep back muscle",
-    "Air", "OtherOrg", "Fat",
-]
-FAT_LABEL_NAME = "Fat"
+REMOVED_NAME = "Support"
+INTERNAL_LABEL_NAMES = ["Brain", "Lungs", "Thyroid", "CS", "Bone", "Eyes", "Parotid"]
+VOXEL_CLASS_PRIORITY = ["Body", "Bone", "Eyes", "Brain", "Parotid", "Thyroid", "Lungs", "CS", "Air", "Other"]
+FAT_LABEL_NAME = "Other"
 AIR_LABEL_NAME = "Air"
-# Stable, distinct light colors for every final class and the diagnostic mask.
 SEGMENT_COLORS = {
-    "Body": (0.60, 0.84, 0.65),
-    "Bone": (0.75, 0.75, 0.75),
-    "GTV": (0.96, 0.49, 0.54),
-    "Eyes": (0.55, 0.84, 0.87),
-    "Brain": (0.77, 0.67, 0.90),
-    "Spinal cord": (0.65, 0.73, 0.94),
-    "Internal jugular vein": (0.53, 0.68, 0.83),
-    "Parotid": (0.91, 0.65, 0.82),
-    "Thyroid gland": (0.94, 0.73, 0.58),
-    "Heart": (0.93, 0.58, 0.62),
-    "Lungs": (0.61, 0.83, 0.96),
-    "Liver": (0.77, 0.65, 0.55),
-    "Deep back muscle": (0.80, 0.84, 0.53),
-    "OtherOrg": (0.88, 0.76, 0.93),
-    "Air": (0.60, 0.91, 0.80),
-    "Fat": (0.98, 0.86, 0.53),
-    "RemovedBed_support": (0.87, 0.68, 0.94),
+    "Body": (0.60, 0.84, 0.65), "Bone": (0.75, 0.75, 0.75),
+    "GTV": (0.96, 0.49, 0.54), "Eyes": (0.55, 0.84, 0.87),
+    "Brain": (0.77, 0.67, 0.90), "Parotid": (0.91, 0.65, 0.82),
+    "Thyroid": (0.94, 0.73, 0.58), "Lungs": (0.61, 0.83, 0.96),
+    "CS": (0.88, 0.76, 0.93), "Air": (0.60, 0.91, 0.80),
+    "Other": (0.98, 0.86, 0.53), "Support": (0.87, 0.68, 0.94),
 }
 EYE_SOURCE_LABELS = {"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}
-INTERNAL_MAPPING_VERSION = "eyes-with-optic-nerves-costal-cartilage-raw-bone-v4"
+INTERNAL_MAPPING_VERSION = "fixed-11-classes-brain-cord-cs-no-autochthon-v1"
 
 # Set by configured API artifacts before dependent modules import constants.
 # None retains legacy local/GET resume and prediction-cache behavior.

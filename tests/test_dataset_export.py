@@ -103,6 +103,16 @@ class DatasetExportTests(unittest.TestCase):
         record = json.loads((dataset / "dataset.json").read_text())["gen3dmodel"]["patients"]["HN_FIRST"]
         self.assertEqual(record["sourcePatientId"], "DICOM123")
 
+    def test_support_is_reference_only_even_if_visible(self):
+        self.names.append("Support")
+        result = self.export()
+        self.assertNotIn("Support", result["included_segments"])
+        self.assertIn("Support", result["excluded_segments"])
+        _, dataset, paths = dataset_paths(self.root, "HN_001")
+        labels = self.nib.load(str(paths[1])).get_fdata().transpose(2, 1, 0)
+        self.assertEqual(labels.flat[len(DATASET_CLASSES)], 0)
+        self.assertNotIn("Support", json.loads((dataset / "dataset.json").read_text())["labels"])
+
     def test_existing_requires_explicit_update(self):
         self.export()
         with self.assertRaisesRegex(ValueError, "already exists"):
@@ -127,7 +137,7 @@ class DatasetExportTests(unittest.TestCase):
         metadata = json.loads((dataset / "dataset.json").read_text())
         for index, name in enumerate(DATASET_CLASSES):
             self.assertEqual(image.flat[index], 0 if name in self.hidden else metadata["labels"][name])
-        self.assertEqual(metadata["labels"]["Bone"], 2)
+        self.assertEqual(metadata["labels"]["Bone"], 3)
 
     def test_first_export_creates_folders_at_custom_root_and_formats_number(self):
         self.root = Path(self.temp.name) / "DATASET_R"
