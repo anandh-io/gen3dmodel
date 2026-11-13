@@ -410,6 +410,11 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             editor.setSegmentationNode(segmentation)
             editor.setSourceVolumeNode(volume)
             editor.setCurrentSegmentID(body_id)
+            if outer_body == 2:
+                parameters = editor.mrmlSegmentEditorNode()
+                parameters.SetOverwriteMode(slicer.vtkMRMLSegmentEditorNode.OverwriteNone)
+                parameters.SetMaskMode(slicer.vtkMRMLSegmentationNode.EditAllowedEverywhere)
+                parameters.SetMasterVolumeIntensityMask(False)
 
             apply_segment_editor_effect(slicer, updateProgress, "Smoothing", {
                 "SmoothingMethod": "MORPHOLOGICAL_OPENING",
@@ -917,8 +922,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             if segment.GetName() not in protected_names:
                 display_node.SetSegmentVisibility(segment_id, segment_id != removed_id)
         if existing_segmentation is None:
-            display_node.SetOpacity3D(0.30)
-            display_node.SetOpacity2DFill(0.30)
+            display_node.SetOpacity3D(1.0 if outer_body == 2 else 0.30)
+            display_node.SetOpacity2DFill(0.35 if outer_body == 2 else 0.30)
             display_node.SetOpacity2DOutline(0.30)
         slicer.app.processEvents()
         cancellation.check()

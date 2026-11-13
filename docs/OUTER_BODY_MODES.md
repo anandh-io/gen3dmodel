@@ -17,3 +17,5 @@ Auto-v2 writes the exact solid envelope and outward shell into existing scene at
 Example API configuration: `{"configuration":{"outer_body":2,"HU_MIN":-500,"POSTERIOR_CUT_DEPTH_MM":145,"OPENING_MM":3,"AUTO_V2_JOINT_SMOOTHING":0.5,"HOLLOW_THICKNESS_MM":3,"AUTO_V2_DISPLAY_SMOOTHING":0.6}}`.
 
 Deploy the API source and pipeline files together, then use Reload in Gen3DModel. The extension loader is unchanged. This does not deploy the API automatically.
+
+Auto-v2 selection starts with working-script defaults: HU -500, posterior depth 145 mm, Opening 3 mm, Joint 0.50, outward thickness 3 mm, display smoothing 0.60. UI edits are retained separately for each method during the session. Explicit saved/API overrides remain honored. Auto-v2 resets editing masks/overwrite before body effects, and new results use opacity 1.0 (2D fill 0.35); legacy defaults and opacity remain unchanged.

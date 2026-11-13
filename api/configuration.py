@@ -122,6 +122,8 @@ def resolve_configuration(body):
         error("/configuration", "Must be an object.")
         raise ConfigurationInvalid(errors)
     result = backend_defaults()
+    if type(supplied.get("outer_body")) is int and supplied["outer_body"] == 2:
+        result.update(AUTO_V2_SCRIPT_DEFAULTS)
     for name, value in supplied.items():
         path = "/configuration/" + _pointer(name)
         if name not in _REGISTRY:
@@ -177,6 +179,16 @@ def resolve_configuration(body):
     return result
 
 
+AUTO_V2_SCRIPT_DEFAULTS = {
+    "HU_MIN": -500,
+    "POSTERIOR_CUT_DEPTH_MM": 145.0,
+    "OPENING_MM": 3.0,
+    "AUTO_V2_JOINT_SMOOTHING": 0.50,
+    "HOLLOW_THICKNESS_MM": 3.0,
+    "AUTO_V2_DISPLAY_SMOOTHING": 0.60,
+}
+
+
 def metadata():
     schema = configuration_schema()
-    return {"pipeline_id": "solidbody", "schema_version": SCHEMA_VERSION, "schema_revision": SCHEMA_REVISION, "configuration_schema": schema, "sections": [{"id": group, "title": group.title()} for group in dict.fromkeys(field["x-ui"]["section"] for field in _REGISTRY.values())], "dependencies": {"manual_body": {"fields": ["HU_MIN", "POSTERIOR_CUT_DEPTH_MM"], "enabledWhen": {"path": "/outer_body", "operator": "in", "value": [0, 2]}, "inactive_policy": "retain; Auto-v1 and Auto-v2 consume these values"}}, "artifact_trust": {"signed": False, "production_execution": "trusted_https_origin"}}
+    return {"outer_body_defaults": {"2": deepcopy(AUTO_V2_SCRIPT_DEFAULTS)}, "pipeline_id": "solidbody", "schema_version": SCHEMA_VERSION, "schema_revision": SCHEMA_REVISION, "configuration_schema": schema, "sections": [{"id": group, "title": group.title()} for group in dict.fromkeys(field["x-ui"]["section"] for field in _REGISTRY.values())], "dependencies": {"manual_body": {"fields": ["HU_MIN", "POSTERIOR_CUT_DEPTH_MM"], "enabledWhen": {"path": "/outer_body", "operator": "in", "value": [0, 2]}, "inactive_policy": "retain; Auto-v1 and Auto-v2 consume these values"}}, "artifact_trust": {"signed": False, "production_execution": "trusted_https_origin"}}

@@ -71,7 +71,10 @@ def build_pipeline_script(outer_body=0, target="original", speed="normal", highe
     values = resolve_configuration({"configuration": dict(outer_body=outer_body, target=target,
         speed=speed, higher_order_resampling=higher_order_resampling)})
     arguments = ", ".join(name + "=" + repr(values[name]) for name in PUBLIC_PARAMETERS)
-    return bundle(module_sources(PIPELINE_MODULES), "_package.pipeline.run_pipeline(" + arguments + ")")
+    sources = module_sources(PIPELINE_MODULES)
+    if outer_body == 2:
+        sources["config"] += "\nHU_MIN = " + repr(values["HU_MIN"]) + "\n"
+    return bundle(sources, "_package.pipeline.run_pipeline(" + arguments + ")")
 
 
 def build_ct_enhancement_script(target="original"):

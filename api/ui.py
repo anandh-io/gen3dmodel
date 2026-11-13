@@ -591,6 +591,24 @@ class Panel(qt.QWidget):
 
     def update_dependencies(self, *args):
         mode = METADATA["configuration_schema"]["properties"]["outer_body"]["enum"][self.fields["outer_body"].currentIndex]
+        if getattr(self, "_loading_body_values", False):
+            return
+        keys = tuple(METADATA.get("outer_body_defaults", {}).get("2", {
+            "HU_MIN": -500, "POSTERIOR_CUT_DEPTH_MM": 145.0, "OPENING_MM": 3.0,
+            "AUTO_V2_JOINT_SMOOTHING": 0.5, "HOLLOW_THICKNESS_MM": 3.0,
+            "AUTO_V2_DISPLAY_SMOOTHING": 0.6,
+        }))
+        if not hasattr(self, "_body_profiles"):
+            defaults = {k: METADATA["configuration_schema"]["properties"][k]["default"] for k in keys}
+            self._body_profiles = {0: dict(defaults), 1: dict(defaults), 2: {
+                **defaults, **METADATA.get("outer_body_defaults", {}).get("2", {"HU_MIN": -500})
+            }}
+        previous = getattr(self, "_body_mode", None)
+        if previous is not None and previous != mode:
+            self._body_profiles[previous] = {k: self.fields[k].text for k in keys}
+            for key, value in self._body_profiles[mode].items():
+                self.fields[key].text = value if isinstance(value, str) else json.dumps(value)
+        self._body_mode = mode
         applicable = {
             "HU_MIN": mode in (0, 2),
             "POSTERIOR_CUT_DEPTH_MM": mode in (0, 2),
@@ -608,6 +626,7 @@ class Panel(qt.QWidget):
                 widget.setVisible(active)
 
     def set_values(self, values):
+        self._loading_body_values = True
         for name, field in METADATA["configuration_schema"]["properties"].items():
             value = values[name]
             control = self.fields[name]
@@ -619,9 +638,13 @@ class Panel(qt.QWidget):
                 control.checked = value
             else:
                 control.text = value if field["type"] == "string" else json.dumps(value)
+        self._loading_body_values = False
+        self._body_mode = None
         self.update_dependencies()
 
     def reset(self):
+        if hasattr(self, "_body_profiles"):
+            del self._body_profiles
         self.set_values({k: v["default"] for k, v in METADATA["configuration_schema"]["properties"].items()})
         self.status.text = "Backend defaults restored."
 

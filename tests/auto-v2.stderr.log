@@ -1,3 +1,7 @@
+Warning: In vtkMRMLSegmentEditorNode.h, line 173
+vtkMRMLSegmentEditorNode (0000021EB9B16580): vtkMRMLSegmentEditorNode::SetMasterVolumeIntensityMaskRange() method is deprecated, use SetSourceVolumeIntensityMaskRange method instead
+
+
 Generic Warning: In vtkMRMLSubjectHierarchyNode.cxx, line 3745
 vtkMRMLSubjectHierarchyNode::GetSubjectHierarchyNode: Invalid scene given
 

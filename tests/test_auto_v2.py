@@ -4,6 +4,13 @@ from api.configuration import backend_defaults, resolve_configuration, Configura
 from api.artifacts import build_configured_script
 
 class AutoV2Tests(unittest.TestCase):
+    def test_mode_specific_script_defaults(self):
+        self.assertEqual(backend_defaults()["HU_MIN"], -240)
+        for mode in (0, 1):
+            self.assertEqual(resolve_configuration({"configuration": {"outer_body": mode}})["HU_MIN"], -240)
+        self.assertEqual(resolve_configuration({"configuration": {"outer_body": 2}})["HU_MIN"], -500)
+        self.assertEqual(resolve_configuration({"configuration": {"outer_body": 2, "HU_MIN": -450}})["HU_MIN"], -450)
+
     def test_modes_and_limits(self):
         for mode in (0, 2, 1):
             self.assertEqual(resolve_configuration({"configuration": {"outer_body": mode}})["outer_body"], mode)

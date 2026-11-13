@@ -16,6 +16,10 @@ try:
     values[:, 15:23, 15:23] = -1000  # Open-ended internal cavity.
     slicer.util.updateVolumeFromArray(ct, values)
     ct.SetSpacing(1.1, 1.1, 2.5)
+    editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
+    parameters = editor.mrmlSegmentEditorNode()
+    parameters.SetMasterVolumeIntensityMask(True)
+    parameters.SetMasterVolumeIntensityMaskRange(1000, 2000)
     errors = []
     effects = []
     actual_effect = p.apply_segment_editor_effect
@@ -32,6 +36,9 @@ try:
     shell = slicer.util.arrayFromSegmentBinaryLabelmap(node, body_id, ct).astype(bool)
     solid = unpack_body_envelope(node.GetAttribute("SolidBody.SolidEnvelope"), values.shape)
     assert shell.any() and not np.any(shell & solid)
+    assert node.GetDisplayNode().GetOpacity3D() == 1.0
+    assert abs(node.GetDisplayNode().GetOpacity2DFill() - 0.35) < 1e-6
+    assert not parameters.GetMasterVolumeIntensityMask()
     assert solid[15, 18, 18], "Internal slice cavity was not filled"
     assert [e[1].get("SmoothingMethod", e[0]) for e in effects] == ["MORPHOLOGICAL_OPENING", "JOINT_TAUBIN", "Hollow"], effects
     assert effects[-1][1]["ShellMode"] == "INSIDE_SURFACE"

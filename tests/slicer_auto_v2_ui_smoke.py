@@ -21,7 +21,17 @@ try:
         assert panel.fields["HOLLOW_THICKNESS_MM"].isHidden() == (mode != 2)
         assert panel.fields["CLOSING_MM"].isHidden() == (mode == 2)
         assert panel.fields["POSTERIOR_CUT_DEPTH_MM"].isHidden() == (mode == 1)
+    combo.currentIndex = 0
+    panel.fields["HU_MIN"].text = "-260"
     combo.currentIndex = 1
+    assert panel.values()["HU_MIN"] == -500
+    panel.fields["HU_MIN"].text = "-480"
+    combo.currentIndex = 0
+    assert panel.values()["HU_MIN"] == -260
+    combo.currentIndex = 2
+    assert panel.values()["HU_MIN"] == -240
+    combo.currentIndex = 1
+    assert panel.values()["HU_MIN"] == -480
     panel.fields["HOLLOW_THICKNESS_MM"].text = "4.5"
     panel.fields["AUTO_V2_JOINT_SMOOTHING"].text = "0.35"
     combo.currentIndex = 2
