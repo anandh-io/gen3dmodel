@@ -44,12 +44,12 @@ class VoxelPartitionTests(unittest.TestCase):
         self.assertGreater(report["classes"]["Fat"]["residual_fill_added"], 0)
         self.assertFalse((self.masks["RemovedBed_support"] & (self.interior | self.skin)).any())
 
-    def test_shell_wins_over_bone_and_bone_outside_body_is_retained(self):
+    def test_shell_wins_and_bone_outside_body_is_removed(self):
         self.masks["Bone"][0, 2, 2] = True
         self.masks["Bone"][4, 4, 4] = True
         original = self.masks["Bone"].copy()
         report = self.run_partition()
-        self.np.testing.assert_array_equal(self.masks["Bone"], original & ~self.skin)
+        self.np.testing.assert_array_equal(self.masks["Bone"], original & self.interior & ~self.skin)
         self.np.testing.assert_array_equal(self.masks["Body"], self.skin)
         self.assertEqual(report["shell_changed_voxels"], 0)
         self.assertEqual(report["outside_voxels"], 0)
@@ -100,12 +100,12 @@ class VoxelPartitionTests(unittest.TestCase):
         self.masks["GTV"] = self.np.zeros_like(self.skin)
         self.masks["GTV"][0, 2, 2] = True  # Shell must win here.
         self.masks["GTV"][2, 2, 2] = True  # GTV must win over Bone and Brain.
-        self.masks["GTV"][4, 4, 4] = True  # Do not silently clip the clinical contour to a threshold envelope.
+        self.masks["GTV"][4, 4, 4] = True  # Body-bound output must be clipped; source RTSTRUCT is unchanged.
         report = self.run_partition()
         self.assertFalse(self.masks["GTV"][0, 2, 2])
         self.assertTrue(self.masks["Body"][0, 2, 2])
         self.assertTrue(self.masks["GTV"][2, 2, 2])
-        self.assertTrue(self.masks["GTV"][4, 4, 4])
+        self.assertFalse(self.masks["GTV"][4, 4, 4])
         self.assertFalse(self.masks["Bone"][2, 2, 2])
         self.assertFalse(self.masks["Brain"][2, 2, 2])
         self.assertEqual(report["effective_priority"][:3], ["Body", "GTV", "Bone"])
@@ -126,6 +126,19 @@ class VoxelPartitionTests(unittest.TestCase):
             self.np.testing.assert_array_equal(before[name], self.masks[name])
         self.assertEqual(report["unassigned_voxels"], 0)
         self.assertEqual(report["overlap_voxels"], 0)
+
+    def test_protected_outside_artifact_removed_but_inside_edits_preserved(self):
+        self.masks["Brain"] &= ~self.masks["Bone"]
+        self.masks["OtherOrg"][:] = False
+        self.masks["Bone"][4, 4, 4] = True
+        expected = self.masks["Bone"] & self.interior
+        report = self.partition(lambda name: self.masks[name],
+            lambda name, mask: self.masks.__setitem__(name, mask.copy()),
+            list(self.masks), self.priority, self.interior, self.skin,
+            fill_gaps=False, locked_names=["Body", "Bone"])
+        self.np.testing.assert_array_equal(self.masks["Bone"], expected)
+        self.assertEqual(report["outside_voxels"], 0)
+        self.assertEqual(report["classes"]["Bone"]["outside_candidates_removed"], 1)
 
     def test_selected_tissues_respect_manually_corrected_bone(self):
         self.masks["OtherOrg"][:] = False

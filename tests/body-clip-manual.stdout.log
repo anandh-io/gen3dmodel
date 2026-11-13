@@ -1,0 +1,103 @@
+qSlicerSequencesModulePrivate::addToolBar: no main window is available, toolbar is not added
+qSlicerMarkupsModulePrivate::addToolBar: no main window is available, toolbar is not added
+qSlicerSceneViewsModulePrivate::addToolBar: no main window is available, toolbar is not added
+Pipeline target=original; speed=normal; total quality=normal; body quality=normal; specialist head/neck tasks=normal.
+Resuming existing SolidBody segmentation ManualWorkflow (vtkMRMLSegmentationNode1) from validated input ManualWorkflowCT.
+Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.
+Outer Body source: Auto-v1.
+Body envelope and external shell are available.
+CT: ManualWorkflowCT
+POSTERIOR_CUT_DEPTH_MM = 145.0 mm; RAS Y cut plane = nan mm
+Opening 3.0 mm; Closing 5.0 mm; Gaussian sigma 3.0 mm; outer skin 1 voxel layer(s)
+Final Body volume: 0.7 mL
+RemovedBed_support volume: 0.0 mL
+Green = outward Body skin; Auto-v2 uses millimeters, legacy methods use voxel layers.
+Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.
+No Segment Editor effect is selected.
+After optional edits, run: keepLargestIsland()
+Starting internal-tissue extraction after body Hollow and largest-island steps...
+Voxel ownership audit: overlap=0; unassigned=987; outside=0; final=False.
+Selected inference outputs complete: tissues.
+Unassigned non-bone labels were grouped into OtherOrg.
+Bone uses selected TotalSegmentator labels and retains separate bone components.
+The left/right autochthon labels were combined into Deep back muscle.
+Voxel ownership audit: overlap=0; unassigned=987; outside=0; final=False.
+Pipeline target=original; speed=normal; total quality=normal; body quality=normal; specialist head/neck tasks=normal.
+Resuming existing SolidBody segmentation ManualWorkflow (vtkMRMLSegmentationNode1) from validated input ManualWorkflowCT.
+Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.
+Outer Body source: Auto-v1.
+Body envelope and external shell are available.
+CT: ManualWorkflowCT
+POSTERIOR_CUT_DEPTH_MM = 145.0 mm; RAS Y cut plane = nan mm
+Opening 3.0 mm; Closing 5.0 mm; Gaussian sigma 3.0 mm; outer skin 1 voxel layer(s)
+Final Body volume: 0.7 mL
+RemovedBed_support volume: 0.0 mL
+Green = outward Body skin; Auto-v2 uses millimeters, legacy methods use voxel layers.
+Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.
+No Segment Editor effect is selected.
+After optional edits, run: keepLargestIsland()
+Air-only island cleanup: minimum=1000 voxels; removed 0 islands (0 voxels).
+Voxel ownership audit: overlap=0; unassigned=0; outside=0; final=True.
+Fat assigned all previously unassigned voxels inside the solid body envelope.
+Air-only island cleanup: minimum=1000 voxels; removed 0 islands (0 voxels).
+Voxel ownership audit: overlap=0; unassigned=0; outside=0; final=True.
+Pipeline target=original; speed=normal; total quality=normal; body quality=normal; specialist head/neck tasks=normal.
+Resuming existing SolidBody segmentation ManualWorkflow (vtkMRMLSegmentationNode1) from validated input ManualWorkflowCT.
+Selected earlier tasks are pending: existing residual Fat released and scheduled for refill last.
+Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.
+Outer Body source: Auto-v1.
+Body envelope and external shell are available.
+CT: ManualWorkflowCT
+POSTERIOR_CUT_DEPTH_MM = 145.0 mm; RAS Y cut plane = nan mm
+Opening 3.0 mm; Closing 5.0 mm; Gaussian sigma 3.0 mm; outer skin 1 voxel layer(s)
+Final Body volume: 0.7 mL
+RemovedBed_support volume: 0.0 mL
+Green = outward Body skin; Auto-v2 uses millimeters, legacy methods use voxel layers.
+Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.
+No Segment Editor effect is selected.
+After optional edits, run: keepLargestIsland()
+Air combines all CT cavity components (<= -150.0 HU) and TotalSegmentator trachea; opening close 15.0 mm; contour clearance 2.5 mm; superior-to-cutoff extent 300.0 mm; left/right clearance 5.0 mm; found 1 candidate components (1 voxels retained).
+Voxel ownership audit: overlap=0; unassigned=985; outside=0; final=False.
+Air-only island cleanup: minimum=0 voxels; removed 0 islands (0 voxels).
+Voxel ownership audit: overlap=0; unassigned=0; outside=0; final=True.
+Fat assigned all previously unassigned voxels inside the solid body envelope.
+Air-only island cleanup: minimum=0 voxels; removed 0 islands (0 voxels).
+Voxel ownership audit: overlap=0; unassigned=0; outside=0; final=True.
+Pipeline target=original; speed=normal; total quality=normal; body quality=normal; specialist head/neck tasks=normal.
+Resuming existing SolidBody segmentation ManualWorkflow (vtkMRMLSegmentationNode1) from validated input ManualWorkflowCT.
+Selected earlier tasks are pending: existing residual Fat released and scheduled for refill last.
+Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.
+Outer Body source: Auto-v1.
+Body envelope and external shell are available.
+CT: ManualWorkflowCT
+POSTERIOR_CUT_DEPTH_MM = 145.0 mm; RAS Y cut plane = nan mm
+Opening 3.0 mm; Closing 5.0 mm; Gaussian sigma 3.0 mm; outer skin 1 voxel layer(s)
+Final Body volume: 0.7 mL
+RemovedBed_support volume: 0.0 mL
+Green = outward Body skin; Auto-v2 uses millimeters, legacy methods use voxel layers.
+Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.
+No Segment Editor effect is selected.
+After optional edits, run: keepLargestIsland()
+Air-only island cleanup: minimum=1000 voxels; removed 0 islands (0 voxels).
+Voxel ownership audit: overlap=0; unassigned=0; outside=0; final=True.
+Fat assigned all previously unassigned voxels inside the solid body envelope.
+Air-only island cleanup: minimum=1000 voxels; removed 0 islands (0 voxels).
+Voxel ownership audit: overlap=0; unassigned=0; outside=0; final=True.
+Pipeline target=original; speed=normal; total quality=normal; body quality=normal; specialist head/neck tasks=normal.
+Resuming existing SolidBody segmentation ManualWorkflow (vtkMRMLSegmentationNode1) from validated input ManualWorkflowCT.
+Found an existing Body and removed-bed result; resuming after Hollow instead of rebuilding it.
+Outer Body source: Auto-v1.
+Body envelope and external shell are available.
+CT: ManualWorkflowCT
+POSTERIOR_CUT_DEPTH_MM = 145.0 mm; RAS Y cut plane = nan mm
+Opening 3.0 mm; Closing 5.0 mm; Gaussian sigma 3.0 mm; outer skin 1 voxel layer(s)
+Final Body volume: 0.7 mL
+RemovedBed_support volume: 0.0 mL
+Green = outward Body skin; Auto-v2 uses millimeters, legacy methods use voxel layers.
+Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.
+No Segment Editor effect is selected.
+After optional edits, run: keepLargestIsland()
+Starting internal-tissue extraction after body Hollow and largest-island steps...
+The outer body is complete, but internal-tissue and Bone extraction did not finish: synthetic inference failure
+Task update failed or was cancelled: previous segmentation and display settings restored.
+MANUAL_WORKFLOW_AND_ROLLBACK_SMOKE_PASSED

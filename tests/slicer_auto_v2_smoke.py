@@ -44,12 +44,22 @@ try:
     assert effects[-1][1]["ShellMode"] == "INSIDE_SURFACE"
     assert node.GetAttribute("SolidBody.SkinMode") == "millimeters"
     assert node.GetSegmentation().GetConversionParameter("Smoothing factor") == "0.6"
+    # Simulate an old Bone result with an exterior artifact and an interior correction.
+    bone = np.zeros_like(solid)
+    inside_index = tuple(np.argwhere(solid)[len(np.argwhere(solid)) // 2])
+    bone[inside_index] = True
+    bone[0, 0, 0] = True
+    bone_id = node.GetSegmentation().AddEmptySegment("Bone", "Bone")
+    slicer.util.updateSegmentBinaryLabelmapFromArray(bone.astype(np.uint8), node, bone_id, ct)
     with patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), patch.object(p, "POSTERIOR_CUT_DEPTH_MM", 0), patch.object(p, "tasks", ["fat"]), patch.object(slicer.util, "errorDisplay", side_effect=lambda message,*a,**kw: errors.append(message)), patch.object(slicer.util, "infoDisplay"):
         p.run_pipeline(outer_body=2)
     assert not errors, errors
     np.testing.assert_array_equal(slicer.util.arrayFromSegmentBinaryLabelmap(node, body_id, ct).astype(bool), shell)
     np.testing.assert_array_equal(slicer.util.arrayFromVolume(ct), values)
     assert node.GetSegmentation().GetSegmentIdBySegmentName("Fat")
+    actual_bone = slicer.util.arrayFromSegmentBinaryLabelmap(node, bone_id, ct).astype(bool)
+    np.testing.assert_array_equal(actual_bone, bone & solid)
+    assert actual_bone[inside_index] and not actual_bone[0, 0, 0]
     print("AUTO_V2_NATIVE_EFFECTS_AND_FAT_RESUMPTION_PASSED", flush=True)
     slicer.app.exit(0)
 except BaseException:

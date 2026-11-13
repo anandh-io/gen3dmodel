@@ -593,8 +593,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 raise RuntimeError(
                     "Mask for '%s' does not match the selected CT geometry." % segment_name
                 )
-            # Preserve the selected task voxels in Bone, including outside the envelope.
-            if segment_name != "Bone":
+            # Every internal class must stay inside the saved body envelope.
+            if not without_body:
                 mask = mask.astype(bool, copy=False) & solid_body_mask
             segment_id = segmentation.GetSegmentation().AddEmptySegment(
                 segment_name, segment_name, SEGMENT_COLORS.get(segment_name, color)
@@ -887,8 +887,13 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 for name in protected_names:
                     original_id = rollback_node.GetSegmentation().GetSegmentIdBySegmentName(name)
                     current_id = segmentation.GetSegmentation().GetSegmentIdBySegmentName(name)
+                    expected = slicer.util.arrayFromSegmentBinaryLabelmap(
+                        rollback_node, original_id, volume
+                    ).astype(bool)
+                    if not without_body and name not in (BODY_NAME, REMOVED_NAME):
+                        expected &= solid_body_mask | final_body
                     if not current_id or not np.array_equal(
-                        slicer.util.arrayFromSegmentBinaryLabelmap(rollback_node, original_id, volume),
+                        expected,
                         slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, current_id, volume)):
                         raise RuntimeError("Protected manual segment changed: %s. Previous results will be restored." % name)
             segmentation.CreateClosedSurfaceRepresentation()

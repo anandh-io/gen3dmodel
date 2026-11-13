@@ -44,6 +44,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
 
     locked = set(locked_names) & set(names)
     fingerprints = {}
+    clipped_locked = set()
     def fingerprint(mask):
         return hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
     # Validate all protected edits before writing any output mask.
@@ -55,17 +56,28 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
             if not np.array_equal(mask, skin):
                 raise RuntimeError("Protected Body differs from the saved shell. Resolve the shell edit explicitly before continuing.")
         else:
+            if not without_body:
+                outside = int(np.count_nonzero(mask & ~domain))
+                if outside:
+                    clipped_locked.add(name)
+                # Only outside-domain artifacts may be removed from protected edits.
+                mask = mask & domain
+                report["classes"][name] = {"outside_candidates_removed": outside}
             if np.any(mask & claimed):
                 raise RuntimeError("Protected manual segments overlap at %s. Resolve overlaps in Segment Editor; no protected voxels were changed." % name)
-            if name not in ("Bone", "GTV") and np.any(mask & ~interior):
+            if not without_body and np.any(mask & ~interior):
                 raise RuntimeError("Protected %s extends outside the body interior. Correct its geometry explicitly before continuing." % name)
             claimed |= mask
-            if name in ("Bone", "GTV"):
+            if without_body:
                 domain |= mask
         fingerprints[name] = fingerprint(mask)
-        report["classes"][name] = {"voxels": int(np.count_nonzero(mask)), "protected": True}
+        report["classes"].setdefault(name, {}).update({"voxels": int(np.count_nonzero(mask)), "protected": True})
     if diagnostic_name in locked:
         fingerprints[diagnostic_name] = fingerprint(load(diagnostic_name))
+
+    # Write only after all protected edits passed preflight validation.
+    for name in clipped_locked:
+        write_mask(name, load(name) & domain)
 
     for name in priority:
         if name not in names or name in locked:
@@ -73,7 +85,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if update:
             update("Assigning exclusive voxel ownership: %s..." % name)
         mask = load(name)
-        candidate = skin if name == "Body" else mask if name in ("Bone", "GTV") else mask & interior
+        candidate = skin if name == "Body" else mask if without_body else mask & interior
         for protected in priority[priority.index(name) + 1:]:
             if protected in locked and np.any(candidate & load(protected)):
                 raise RuntimeError("Updating %s conflicts with protected %s. Include %s in the update or resolve the overlap manually." % (name, protected, protected))
@@ -81,8 +93,8 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if name == "Body":
             # Restore the exact saved shell, even if a previous run damaged it.
             clean = skin.copy()
-        elif name in ("Bone", "GTV"):
-            # Retain raw Bone outside the envelope, except protected shell voxels.
+        elif without_body:
+            # Explicit Bone/GTV-only runs have no body boundary to clip against.
             clean = mask & ~claimed
             domain |= clean
         else:
@@ -99,6 +111,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         write_mask(name, clean)
         report["classes"][name] = {"voxels": int(np.count_nonzero(clean)),
                                    "overlapping_candidates": overlap, "residual_fill_added": filled,
+                                   "outside_candidates_removed": int(np.count_nonzero(mask & ~domain)) if not without_body else 0,
                                    "small_air_islands_removed": removed_islands,
                                    "small_air_voxels_removed": removed_air_voxels}
 
