@@ -72,6 +72,23 @@ from .config import tasks
 from .task_selection import plan_tasks
 from .rtstruct import rtstruct_gtv_mask
 
+
+def confirm_continue_stop(message):
+    popup = qt.QMessageBox(slicer.util.mainWindow())
+    popup.setWindowTitle("Gen3DModel")
+    popup.setIcon(qt.QMessageBox.Question)
+    popup.setText(message)
+    popup.setWindowModality(qt.Qt.ApplicationModal)
+    continue_button = popup.addButton("Continue", qt.QMessageBox.AcceptRole)
+    popup.addButton("Stop", qt.QMessageBox.RejectRole)
+    popup.setDefaultButton(continue_button)
+    try:
+        popup.exec_()
+        return popup.clickedButton() == continue_button
+    finally:
+        popup.deleteLater()
+
+
 def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_resampling=False):
     if outer_body not in (0, 1, 2):
         raise ValueError("outer_body must be 0 (Auto-v1), 2 (Auto-v2), or 1 (Model-v1).")
@@ -152,6 +169,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     "tissues": set(tissue_names), "air": {AIR_LABEL_NAME}, "fat": {FAT_LABEL_NAME}}
     editable_names = set().union(*(task_outputs[name] for name in run_tasks))
     protected_names = existing_names_for_plan - editable_names
+    planned_run_tasks = list(run_tasks)
+    stopped_before = None
     rollback_node = None
     rollback_display = None
     rollback_display_id = None
@@ -220,6 +239,64 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         slicer.app.processEvents()
         cancellation.check()
 
+    def confirm_checkpoint(task, message):
+        progressTimer.stop()
+        progressDialog.hide()
+        slicer.app.processEvents()
+        try:
+            return confirm_continue_stop(message)
+        finally:
+            progressDialog.show()
+            progressTimer.start()
+            updateProgress("Checkpoint: %s" % task.title())
+
+    def stop_remaining_tasks(task, include_task=False):
+        nonlocal run_tasks, protected_names, stopped_before
+        index = run_tasks.index(task)
+        remaining = run_tasks[index + (1 if include_task else 0):]
+        restore_deferred_outputs(remaining)
+        run_tasks = run_tasks[:index + (1 if include_task else 0)]
+        if remaining:
+            stopped_before = remaining[0]
+        editable = set().union(*(task_outputs[name] for name in run_tasks)) if run_tasks else set()
+        protected_names = existing_names_for_plan - editable
+        print("Stopped before %s; remaining selected tasks were not run: %s."
+              % (stopped_before.title() if stopped_before else task.title(),
+                 ", ".join(name.title() for name in remaining) if remaining else "none"))
+
+    def restore_deferred_outputs(remaining):
+        if not remaining:
+            return
+        names = set().union(*(task_outputs[name] for name in remaining))
+        current_segments = segmentation.GetSegmentation()
+        original_segments = rollback_node.GetSegmentation() if rollback_node is not None else None
+        for name in names:
+            current_id = current_segments.GetSegmentIdBySegmentName(name)
+            original_id = (
+                original_segments.GetSegmentIdBySegmentName(name)
+                if original_segments is not None else None
+            )
+            if current_id:
+                current_segments.RemoveSegment(current_id)
+            if not original_id:
+                continue
+            original_segment = original_segments.GetSegment(original_id)
+            restored_id = current_segments.AddEmptySegment(
+                name, original_segment.GetName(), original_segment.GetColor()
+            )
+            original_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                rollback_node, original_id, volume
+            )
+            slicer.util.updateSegmentBinaryLabelmapFromArray(
+                original_mask.astype(np.uint8), segmentation, restored_id, volume
+            )
+            display = segmentation.GetDisplayNode()
+            original_display = rollback_node.GetDisplayNode()
+            if display is not None and original_display is not None:
+                display.SetSegmentVisibility(
+                    restored_id, original_display.GetSegmentVisibility(original_id)
+                )
+
     def start_task_progress(task_name):
         task_stages = {
             "total": (3, "General organs and tissues"),
@@ -270,12 +347,6 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                 )
             )
         segmentation = existing_segmentation
-        if (segmentation is not None and "fat" in run_tasks
-                and any(task != "fat" for task in run_tasks)):
-            previous_fat = segmentation.GetSegmentation().GetSegmentIdBySegmentName(FAT_LABEL_NAME)
-            if previous_fat:
-                segmentation.GetSegmentation().RemoveSegment(previous_fat)
-                print("Selected earlier tasks are pending: existing residual Other released and scheduled for refill last.")
         segmentation_object = None
         body_id = (
             segmentation.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
@@ -578,6 +649,10 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         print("No Segment Editor effect is selected.")
         print("After optional edits, run: keepLargestIsland()")
 
+        if "body" in run_tasks and not confirm_checkpoint(
+                "body",
+                "Body is ready for review.\n\nContinue to the remaining selected tasks, or Stop and keep this Body result?"):
+            stop_remaining_tasks("body", include_task=True)
 
         # Run internal-tissue extraction after Hollow and group the requested classes.
         # Pass speed explicitly to the extension; its visible radio-button state
@@ -625,6 +700,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             "air_skipped": False,
         }
         partition_verified = False
+        pending_trachea_mask = None
 
         def enforce_voxel_ownership(fill_gaps, air_cleanup=False):
             nonlocal partition_verified
@@ -660,6 +736,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                   % (report["overlap_voxels"], report["unassigned_voxels"], report["outside_voxels"], fill_gaps))
 
         def add_totalsegmentator_labels():
+            nonlocal pending_trachea_mask
             try:
                 updateProgress()
                 print("Starting internal-tissue extraction after body Hollow and largest-island steps...")
@@ -689,12 +766,10 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     # Merge one final class at a time to limit temporary memory use.
                     # All non-bone labels not assigned to a named class go to CS.
                     for group_name in TS_GROUP_NAMES:
+                        if group_name == AIR_LABEL_NAME and "air" not in run_tasks:
+                            continue
                         if group_name != AIR_LABEL_NAME and "tissues" not in run_tasks:
                             continue
-                        if group_name == AIR_LABEL_NAME:
-                            # Trachea is a temporary input to the independent Air stage.
-                            if "air" not in run_tasks:
-                                continue
                         updateProgress("Combining general tissue labels: %s..." % group_name)
                         group_mask = np.zeros(ct.shape, dtype=bool)
                         for segment_index in range(total_seg.GetNumberOfSegments()):
@@ -706,9 +781,11 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                             ).astype(bool)
                             group_mask |= source_mask
                             del source_mask
-                        _add_final_segment(
-                            group_name, group_mask, colors[group_name], visible=True
-                        )
+                        if group_name == AIR_LABEL_NAME:
+                            # Trachea is held separately until the Air checkpoint is accepted.
+                            pending_trachea_mask = group_mask.copy()
+                        else:
+                            _add_final_segment(group_name, group_mask, colors[group_name], visible=True)
                         del group_mask
                 finally:
                     if slicer.mrmlScene.GetNodeByID(total_segmentation.GetID()):
@@ -741,14 +818,13 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             try:
                 updateProgress("Creating the internal Air cavity...", stage=7, title="Internal air cavities")
                 segmentation_object = segmentation.GetSegmentation()
-                # Preserve the TotalSegmentator trachea mask already grouped as Air.
-                # The new CT-derived cavity mask is combined with it below.
+                # Replace the previous Air output only after its checkpoint.
                 previous_air_id = segmentation_object.GetSegmentIdBySegmentName(AIR_LABEL_NAME)
-                trachea_air_mask = np.zeros(ct.shape, dtype=bool)
+                trachea_air_mask = (
+                    pending_trachea_mask if pending_trachea_mask is not None
+                    else np.zeros(ct.shape, dtype=bool)
+                )
                 if previous_air_id:
-                    trachea_air_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
-                        segmentation, previous_air_id, volume
-                    ).astype(bool)
                     segmentation_object.RemoveSegment(previous_air_id)
                 occupied_before_air = np.zeros(ct.shape, dtype=bool)
                 for segment_index in range(segmentation_object.GetNumberOfSegments()):
@@ -880,9 +956,19 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
                     seg.RemoveSegment(old_id)
             add_totalsegmentator_labels()
         if not extraction_state["failed"] and "air" in run_tasks:
-            create_internal_air()
+            if confirm_checkpoint(
+                    "air",
+                    "The selected TotalSegmentator tasks are complete.\n\nContinue with internal Air creation, or Stop and keep the completed results?"):
+                create_internal_air()
+            else:
+                stop_remaining_tasks("air")
         if not extraction_state["failed"] and "fat" in run_tasks:
-            fill_remaining_as_fat()
+            if confirm_checkpoint(
+                    "fat",
+                    "Continue with residual Other filling, or Stop and keep the completed results without filling the remaining space?"):
+                fill_remaining_as_fat()
+            else:
+                stop_remaining_tasks("fat")
         if not extraction_state["failed"]:
             enforce_voxel_ownership(fill_gaps="fat" in run_tasks, air_cleanup="air" in run_tasks)
             if rollback_node is not None:
@@ -901,15 +987,17 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             segmentation.CreateClosedSurfaceRepresentation()
         extraction_state["air_skipped"] = "air" not in run_tasks
         extraction_state["fat_skipped"] = "fat" not in run_tasks
+        not_run_tasks = [task for task in planned_run_tasks if task not in run_tasks]
         segmentation.SetAttribute("SolidBody.LastRunTasks", json.dumps(run_tasks))
-        segmentation.SetAttribute("SolidBody.LastSkippedTasks", json.dumps(skipped_tasks))
+        segmentation.SetAttribute("SolidBody.LastSkippedTasks", json.dumps(skipped_tasks + not_run_tasks))
+        segmentation.SetAttribute("SolidBody.LastStoppedBefore", stopped_before or "")
 
         # Prepare the finished scene for review: show all segments except the
         # removed bed/support mask, and make the 3D surface translucent.
         all_stages_finished = not any(extraction_state.values())
         if all_stages_finished and not partition_verified:
             try:
-                enforce_voxel_ownership(fill_gaps=True)
+                enforce_voxel_ownership(fill_gaps="fat" in run_tasks, air_cleanup="air" in run_tasks)
                 segmentation.CreateClosedSurfaceRepresentation()
             except Exception as partition_error:
                 extraction_state["failed"] = True
@@ -960,6 +1048,8 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             completion_message = "Completed tasks: %s." % ", ".join(task.title() for task in run_tasks)
             if skipped_tasks:
                 completion_message += "\nExisting tasks skipped: " + ", ".join(task.title() for task in skipped_tasks)
+            if stopped_before:
+                completion_message += "\nStopped before %s; remaining selected tasks were not run." % stopped_before.title()
             completion_message += ("\nExclusive voxel ownership verified; no Body was generated." if without_body
                                    else "\nThe preserved shell and exclusive voxel ownership were verified.")
             transaction_success = True

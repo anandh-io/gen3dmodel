@@ -53,19 +53,53 @@ class TaskSelectionTests(unittest.TestCase):
         for selected, expected in ((['air'], ['Air']), (['fat'], ['Other']), (['bone'], ['Inference']),
                                    (['tissues'], ['Inference']), (['bone','tissues','air','fat'], ['Inference','Air','Other'])):
             with self.subTest(selected=selected):
-                calls, removed = [], []
+                calls, removed, asked = [], [], []
                 seg = SimpleNamespace(GetSegmentIdBySegmentName=lambda name: name, RemoveSegment=removed.append)
-                namespace = dict(run_tasks=selected, skipped_tasks=[], tissue_names=['Brain','Eyes'], rollback_node=None,
+                namespace = dict(run_tasks=selected.copy(), planned_run_tasks=selected.copy(), skipped_tasks=[],
+                    tissue_names=['Brain','Eyes'], rollback_node=None, stopped_before=None,
+                    protected_names=set(), existing_names_for_plan=set(),
+                    task_outputs={'body': {'Body', 'Support'}, 'gtv': {'GTV'}, 'bone': {'Bone'},
+                                  'tissues': {'Brain', 'Eyes'}, 'air': {'Air'}, 'fat': {'Other'}},
+                    partition_verified=False, without_body=False, updateProgress=lambda *args, **kwargs: None,
                     segmentation=SimpleNamespace(GetSegmentation=lambda: seg, SetAttribute=lambda *args: None,
                                                  CreateClosedSurfaceRepresentation=lambda: None),
-                    extraction_state={'failed':False}, json=__import__('json'),
+                    extraction_state={'failed':False, 'air_skipped':False, 'fat_skipped':False},
+                    json=__import__('json'),
                     add_totalsegmentator_labels=lambda: calls.append('Inference'),
                     create_internal_air=lambda: calls.append('Air'), fill_remaining_as_fat=lambda: calls.append('Other'),
-                    enforce_voxel_ownership=lambda **kwargs: None)
+                    enforce_voxel_ownership=lambda **kwargs: None,
+                    confirm_checkpoint=lambda task, *args: asked.append(task) or True,
+                    stop_remaining_tasks=lambda task, **kwargs: calls.append('Stopped ' + task))
                 exec(compile(textwrap.dedent(block), '<actual dispatch>', 'exec'), namespace)
                 self.assertEqual(calls, expected)
+                self.assertEqual(asked, [task for task in ('air', 'fat') if task in selected])
                 self.assertEqual('Bone' in removed, 'bone' in selected)
                 self.assertEqual('Brain' in removed, 'tissues' in selected)
+
+        selected = ['bone', 'air', 'fat']
+        calls, asked = [], []
+        run_tasks = selected.copy()
+        seg = SimpleNamespace(GetSegmentIdBySegmentName=lambda name: name, RemoveSegment=lambda name: None)
+        def stop_remaining(task, **kwargs):
+            run_tasks[:] = run_tasks[:run_tasks.index(task)]
+        namespace = dict(run_tasks=run_tasks, planned_run_tasks=selected.copy(), skipped_tasks=[],
+            tissue_names=['Brain','Eyes'], rollback_node=None, stopped_before='air',
+            protected_names=set(), existing_names_for_plan=set(),
+            task_outputs={'body': {'Body', 'Support'}, 'gtv': {'GTV'}, 'bone': {'Bone'},
+                          'tissues': {'Brain', 'Eyes'}, 'air': {'Air'}, 'fat': {'Other'}},
+            partition_verified=False, without_body=False, updateProgress=lambda *args, **kwargs: None,
+            segmentation=SimpleNamespace(GetSegmentation=lambda: seg, SetAttribute=lambda *args: None,
+                                         CreateClosedSurfaceRepresentation=lambda: None),
+            extraction_state={'failed':False, 'air_skipped':False, 'fat_skipped':False},
+            json=__import__('json'), add_totalsegmentator_labels=lambda: calls.append('Inference'),
+            create_internal_air=lambda: calls.append('Air'), fill_remaining_as_fat=lambda: calls.append('Other'),
+            enforce_voxel_ownership=lambda **kwargs: None,
+            confirm_checkpoint=lambda task, *args: asked.append(task) or False,
+            stop_remaining_tasks=stop_remaining, restore_deferred_outputs=lambda remaining: None)
+        exec(compile(textwrap.dedent(block), '<stop dispatch>', 'exec'), namespace)
+        self.assertEqual(calls, ['Inference'])
+        self.assertEqual(asked, ['air'])
+        self.assertEqual(run_tasks, ['bone'])
 
     def test_invalid_selection(self):
         for selected in ([], ['unknown']):

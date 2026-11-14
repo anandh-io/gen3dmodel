@@ -62,6 +62,7 @@ try:
     with patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), \
          patch.object(p, "run_total_task", side_effect=predict), patch.object(p, "group_total_label", side_effect=lambda name: name), \
          patch.object(p, "create_bone_from_totalsegmentator", side_effect=specialists), \
+         patch.object(p, "confirm_continue_stop", return_value=True), \
          patch.object(slicer.util, "infoDisplay", side_effect=lambda message, *args: messages.append(message)), \
          patch.object(slicer.util, "errorDisplay", side_effect=lambda message, *args: errors.append(message)), \
          patch.object(slicer.util, "confirmYesNoDisplay", return_value=True):
