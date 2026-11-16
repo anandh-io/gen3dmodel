@@ -25,3 +25,9 @@ SciPy island/fill work and native VTK/ITK morphology, Joint smoothing (100 nativ
 ## Validation and rollout
 
 Regression checks cover exact CT range/nonfinite rejection, visible progress before request and preflight, repeated Apply rejection, cleanup after network/validation errors, and real synthetic Auto-v2 processing. Re-run grouped-class and manual-correction/rollback Slicer smoke checks before rollout. No patient data was used for benchmarks. Update the API and pipeline code together. The loader includes request-error cleanup and compilation timing, so synchronize the installed loader and restart Slicer for those local changes.
+
+## Confirmed patient-dependent RTSTRUCT conversion issue
+
+A later screenshot isolated the stall to Preparing selected RTSTRUCT GTV. `arrayFromSegmentBinaryLabelmap` calls `ExportSegmentsToLabelmapNode` on the source segmentation. When binary representations are absent, the installed Slicer conversion path converts all source segments, even when the export requests only GTV. A synthetic four-segment closed-surface RTSTRUCT reproduced all four binary masks being generated. This affects cases needing conversion more than cases with already-created binary masks.
+
+`rtstruct_gtv_mask` now copies only the chosen GTV_T/GTV-T (fallback GTV) to a hidden temporary segmentation, retaining the source representation and all conversion parameters. Export/conversion occurs only on that one-segment copy, then the temporary node is removed. The source RTSTRUCT is unchanged. Timing logs include source representation, source contour count, isolated-copy duration and conversion/export duration. No contour simplification, quality reduction or changed resampling settings are introduced. A genuinely complex single GTV may still require CPU-intensive conversion.

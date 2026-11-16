@@ -61,7 +61,36 @@ def rtstruct_gtv_mask(slicer, volume):
     node, segment_id, name = source
     if node.GetParentTransformNode() is not None or volume.GetParentTransformNode() is not None:
         raise ValueError("Harden RTSTRUCT and CT transforms before importing GTV.")
-    mask = slicer.util.arrayFromSegmentBinaryLabelmap(node, segment_id, volume).astype(bool)
+    import time
+    started = time.monotonic()
+    source_segmentation = node.GetSegmentation()
+    print("Gen3DModel GTV: source representation=%s; contours=%d; preparing only selected %s" % (
+        source_segmentation.GetSourceRepresentationName(),
+        source_segmentation.GetNumberOfSegments(), name), flush=True)
+    # Exporting from the full RTSTRUCT can convert every contour to a binary
+    # labelmap. Isolate one segment and retain the source conversion parameters.
+    # Neither source representations nor source masks are modified.
+    temporary = slicer.mrmlScene.AddNewNodeByClass(
+        "vtkMRMLSegmentationNode", "Gen3DModel temporary GTV conversion"
+    )
+    temporary.SetHideFromEditors(True)
+    temporary.SetSaveWithScene(False)
+    try:
+        isolated = temporary.GetSegmentation()
+        isolated.SetSourceRepresentationName(source_segmentation.GetSourceRepresentationName())
+        isolated.CopyConversionParameters(source_segmentation)
+        if not isolated.CopySegmentFromSegmentation(source_segmentation, segment_id):
+            raise RuntimeError("Could not isolate the selected RTSTRUCT GTV.")
+        print("Gen3DModel GTV: single-contour copy took %.3f s" % (time.monotonic() - started), flush=True)
+        conversion_started = time.monotonic()
+        mask = slicer.util.arrayFromSegmentBinaryLabelmap(temporary, segment_id, volume).astype(bool)
+        print("Gen3DModel GTV: single-contour conversion/export took %.3f s; CT grid=%s" % (
+            time.monotonic() - conversion_started, mask.shape), flush=True)
+    finally:
+        display = temporary.GetDisplayNode()
+        slicer.mrmlScene.RemoveNode(temporary)
+        if display is not None:
+            slicer.mrmlScene.RemoveNode(display)
     if not np.any(mask):
         raise ValueError("The selected RTSTRUCT tumor contour is empty on this CT grid.")
     return mask, {"node_id": node.GetID(), "segment_id": segment_id, "name": name}

@@ -1,0 +1,39 @@
+Generic Warning: In vtkMRMLSubjectHierarchyNode.cxx, line 3745
+vtkMRMLSubjectHierarchyNode::GetSubjectHierarchyNode: Invalid scene given
+
+
+void __cdecl qSlicerSubjectHierarchyPluginLogic::onNodeAboutToBeRemoved(class vtkObject *,class vtkObject *) : Failed to access subject hierarchy node
+Warning: In vtkMRMLSegmentationDisplayNode.cxx, line 294
+vtkMRMLSegmentationDisplayNode (0000028437458650): vtkMRMLSegmentationDisplayNode::GetSegmentDisplayProperties: no display properties are found for segment ID=Unrelated1, return default
+
+
+Warning: In vtkMRMLSegmentationDisplayNode.cxx, line 294
+vtkMRMLSegmentationDisplayNode (0000028437458650): vtkMRMLSegmentationDisplayNode::GetSegmentDisplayProperties: no display properties are found for segment ID=Unrelated2, return default
+
+
+Warning: In vtkMRMLSegmentationDisplayNode.cxx, line 294
+vtkMRMLSegmentationDisplayNode (0000028437458650): vtkMRMLSegmentationDisplayNode::GetSegmentDisplayProperties: no display properties are found for segment ID=Unrelated3, return default
+
+
+Warning: In vtkMRMLSegmentationDisplayNode.cxx, line 294
+vtkMRMLSegmentationDisplayNode (0000028437458650): vtkMRMLSegmentationDisplayNode::GetSegmentDisplayProperties: no display properties are found for segment ID=Unrelated2, return default
+
+
+Warning: In vtkMRMLSegmentationDisplayNode.cxx, line 294
+vtkMRMLSegmentationDisplayNode (0000028437458650): vtkMRMLSegmentationDisplayNode::GetSegmentDisplayProperties: no display properties are found for segment ID=Unrelated3, return default
+
+
+Warning: In vtkMRMLSegmentationDisplayNode.cxx, line 294
+vtkMRMLSegmentationDisplayNode (0000028437458650): vtkMRMLSegmentationDisplayNode::GetSegmentDisplayProperties: no display properties are found for segment ID=Unrelated3, return default
+
+
+Generic Warning: In vtkMRMLSubjectHierarchyNode.cxx, line 3745
+vtkMRMLSubjectHierarchyNode::GetSubjectHierarchyNode: Invalid scene given
+
+
+void __cdecl qSlicerSubjectHierarchyPluginLogic::onNodeAboutToBeRemoved(class vtkObject *,class vtkObject *) : Failed to access subject hierarchy node
+Generic Warning: In vtkMRMLSubjectHierarchyNode.cxx, line 3745
+vtkMRMLSubjectHierarchyNode::GetSubjectHierarchyNode: Invalid scene given
+
+
+void __cdecl qSlicerSubjectHierarchyPluginLogic::onNodeAboutToBeRemoved(class vtkObject *,class vtkObject *) : Failed to access subject hierarchy node

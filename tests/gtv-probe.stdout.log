@@ -1,0 +1,97 @@
+Switch to module:  "Welcome"
+SEGMENTATION_API ['CanAcceptRepresentation', 'ContainedRepresentationNamesModified', 'ContainsRepresentation', 'CopyConversionParameters', 'CopySegmentFromSegmentation', 'CreateRepresentation', 'DeserializeConversionParameters', 'GetContainedRepresentationNames', 'GetConversionParameter', 'GetConversionParametersForPath', 'GetMasterRepresentationName', 'GetPossibleConversions', 'GetSegmentIDsSharingBinaryLabelmapRepresentation', 'GetSegmentIDsSharingRepresentation', 'GetSegmentRepresentation', 'GetSourceRepresentationName', 'InvalidateNonMasterRepresentations', 'InvalidateNonSourceRepresentations', 'IsMasterRepresentationImageData', 'IsMasterRepresentationPolyData', 'IsSourceRepresentationImageData', 'IsSourceRepresentationPolyData', 'RemoveRepresentation', 'RepresentationModified', 'SerializeAllConversionParameters', 'SetConversionParameter', 'SetMasterRepresentationName', 'SetSourceRepresentationName', 'SourceRepresentationModified']
+CopySegmentFromSegmentation CopySegmentFromSegmentation(self,
+    fromSegmentation:vtkSegmentation, segmentId:str,
+    removeFromSource:bool=False) -> bool
+C++: bool CopySegmentFromSegmentation(
+    vtkSegmentation *fromSegmentation, std::string segmentId,
+    bool removeFromSource=false)
+
+Copy segment from one segmentation to this one
+\param fromSegmentation Source segmentation
+\param segmentId ID of segment to copy
+\param removeFromSource If true, then delete segment from source
+    segmentation after copying.
+                       Default value is false.
+\return Success flag
+
+CreateRepresentation CreateRepresentation(self, targetRepresentationName:str,
+    alwaysConvert:bool=False) -> bool
+C++: bool CreateRepresentation(
+    const std::string &targetRepresentationName,
+    bool alwaysConvert=false)
+CreateRepresentation(self, path:vtkSegmentationConversionPath,
+    parameters:vtkSegmentationConversionParameters) -> bool
+C++: bool CreateRepresentation(
+    vtkSegmentationConversionPath *path,
+    vtkSegmentationConversionParameters *parameters)
+
+Create a representation in all segments, using the conversion
+path with the lowest cost. The stored conversion parameters are
+used (which are the defaults if not changed by the user).
+Conversion starts from the source representation. If a
+representation along the path already exists then no conversion
+is performed. Note: The conversion functions are not in
+vtkSegmentationConverter, because
+      they need to know about the source representation which is
+segmentation-
+      specific, and also to allow optimizations (steps before
+per-segment conversion).
+\param targetRepresentationName Name of the representation to
+    create
+\param alwaysConvert If true, then conversion takes place even if
+target representation exists. False by default.
+\return true on success
+
+CopyConversionParameters CopyConversionParameters(self, aSegmentation:vtkSegmentation)
+    -> None
+C++: virtual void CopyConversionParameters(
+    vtkSegmentation *aSegmentation)
+
+Copy conversion parameters from another segmentation
+
+CONVERTER_API ['DeserializeConversionParameters', 'GetAllConversionParameters', 'GetConversionParameter', 'GetConversionParameterDescription', 'GetConversionParametersForPath', 'GetReferenceImageGeometryParameterName', 'SerializeAllConversionParameters', 'SerializeImageGeometry', 'SetConversionParameter', 'SetConversionParameters']
+SINGLE_API ['CreateRepresentationForOneSegment', 'ExportSegmentToRepresentationNode', 'ExportSegmentsBinaryLabelmapRepresentationToFiles', 'ExportSegmentsClosedSurfaceRepresentationToFiles', 'ExportSegmentsToColorTableNode', 'ExportSegmentsToLabelmapNode', 'ExportSegmentsToModels', 'GetSegmentBinaryLabelmapRepresentation', 'GetSegmentClosedSurfaceRepresentation', 'GetSegmentRepresentation', 'GetTransformBetweenRepresentationAndSegmentation', 'ReconvertAllRepresentations']
+ONE_SEGMENT_DOC CreateRepresentationForOneSegment(segmentation:vtkSegmentation,
+    segmentID:str, representationName:str) -> vtkDataObject
+C++: static vtkDataObject *CreateRepresentationForOneSegment(
+    vtkSegmentation *segmentation, std::string segmentID,
+    std::string representationName)
+
+Create representation of only one segment in a segmentation.
+Useful if only one segment is processed, and we do not want to
+convert all segments to a certain segmentation to save time.
+NOTE: Need to take ownership of the created object! For example
+using vtkSmartPointer::Take
+\return Representation of the specified segment if found or can
+    be created, nullptr otherwise
+
+GET_MASK_DOC GetSegmentBinaryLabelmapRepresentation(
+    segmentationNode:vtkMRMLSegmentationNode, segmentID:str,
+    imageData:vtkOrientedImageData,
+    applyParentTransform:bool=True) -> bool
+C++: static bool GetSegmentBinaryLabelmapRepresentation(
+    vtkMRMLSegmentationNode *segmentationNode,
+    std::string segmentID, vtkOrientedImageData *imageData,
+    bool applyParentTransform=true)
+
+Convenience function to get binary labelmap representation of a
+segment in a segmentation. Uses \sa GetSegmentRepresentation A
+duplicate of the oriented image data is copied into the argument
+image data, with the segmentation's parent transform applied if
+requested (on by default). The oriented image data can be used
+directly for processing, or to create a labelmap volume using \sa
+CreateLabelmapVolumeFromOrientedImageData.
+\param segmentationNode Input segmentation node containing the
+    segment to extract
+\param segmentID Segment identifier of the segment to extract
+\param imageData Output oriented image data into which the
+    segment binary labelmap is copied
+\param applyParentTransform Flag determining whether to apply
+    parent transform of the segmentation node.
+  If on, then the oriented image data is in RAS, otherwise in the
+segmentation node's coordinate frame. On by default
+\return Success flag
+
+Switch to module:  ""
+Switch to module:  ""
