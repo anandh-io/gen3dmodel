@@ -4,6 +4,7 @@ import json
 import queue
 from pathlib import Path
 import threading
+import time
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 import qt
@@ -113,7 +114,10 @@ def execute_artifact(response):
             or len(raw) != artifact["byte_length"]
             or hashlib.sha256(raw).hexdigest() != artifact["sha256"]):
         raise ValueError("Invalid processing artifact")
-    exec(compile(raw, "<SolidBody API>", "exec"), {"__name__": "__main__"})
+    started = time.monotonic()
+    compiled = compile(raw, "<SolidBody API>", "exec")
+    print("Gen3DModel startup: compiled %d-byte artifact in %.3f s" % (len(raw), time.monotonic() - started), flush=True)
+    exec(compiled, {"__name__": "__main__"})
 
 
 class Gen3DModel(ScriptedLoadableModule):
@@ -434,6 +438,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 raise
             self.status.text = "Operation failed"
             if self.panel is not None:
+                if hasattr(self.panel, "finish_processing"):
+                    self.panel.finish_processing()
                 self.panel.setEnabled(True)
                 self.panel.status.text = str(error)
             slicer.util.errorDisplay(str(error))

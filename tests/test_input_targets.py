@@ -77,6 +77,24 @@ class TargetSelectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.select("3")
 
+    def test_native_summary_keeps_exact_range_and_nonfinite_checks(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("NumPy required")
+        self.ns["np"] = np
+        for dtype in (np.int16, np.float32):
+            values = np.arange(240, dtype=dtype).reshape(6, 8, 5) - 100
+            full = self.ns["_streaming_intensity_statistics"](values)
+            calls = []
+            summary = self.ns["_streaming_intensity_statistics"](values, summary_only=True, progress=lambda: calls.append(True))
+            for key in ("minimum", "maximum", "nan_count", "infinite_count"):
+                self.assertEqual(summary[key], full[key])
+            self.assertTrue(calls)
+        values = np.array([[[float("nan"), float("inf"), -1000, 800]]], dtype=np.float32)
+        summary = self.ns["_streaming_intensity_statistics"](values, summary_only=True)
+        self.assertEqual(summary, {"minimum": -1000, "maximum": 800, "nan_count": 1, "infinite_count": 1})
+
     def test_native_validation_keeps_integer_values_and_anisotropic_spacing(self):
         try:
             import numpy as np

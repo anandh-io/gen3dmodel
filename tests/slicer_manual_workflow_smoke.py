@@ -86,7 +86,8 @@ try:
         air = np.zeros_like(shell)
         air[8, 8, 8] = True
         def new_air(**kwargs):
-            assert not node.GetSegmentation().GetSegmentIdBySegmentName("Other")
+            # Deferred Other may remain until its checkpoint, but must not block Air.
+            assert not kwargs["occupied_mask"][8, 8, 8]
             return air.copy(), 1
         with patch.object(p, "tasks", ["body", "air", "fat"]), \
              patch.object(slicer.util, "confirmYesNoDisplay", return_value=False), \

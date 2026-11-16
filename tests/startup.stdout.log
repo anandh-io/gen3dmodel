@@ -1,0 +1,23 @@
+Switch to module:  "Welcome"
+Gen3DModel startup: API request took 0.000 s
+Gen3DModel startup: initialization took 0.000 s
+Validated native CT: StartupSmokeCT (vtkMRMLScalarVolumeNode1); dimensions=(40, 40, 24); spacing XYZ=(np.float64(1.1), np.float64(1.1), np.float64(2.5)) mm; dtype=int16. No input resampling.
+Gen3DModel startup: Validating selected CT... took 0.031 s
+Gen3DModel startup: Matching existing results and checking selected tasks... took 0.000 s
+Gen3DModel startup: Preparing selected RTSTRUCT GTV... took 0.016 s
+Gen3DModel startup: Preparing rollback protection for existing results... took 0.015 s
+Gen3DModel startup total: 0.078 s
+Pipeline target=original; speed=normal; total quality=normal; body quality=normal; specialist head/neck tasks=normal.
+Starting a new SolidBody result from validated input StartupSmokeCT (vtkMRMLScalarVolumeNode1); existing segmentations will be preserved.
+Created new segmentation SolidBody_StartupSmokeCT (vtkMRMLSegmentationNode1); reference geometry: StartupSmokeCT (vtkMRMLScalarVolumeNode1).
+Outer Body source: Auto-v2.
+Body envelope and external shell are available.
+CT: StartupSmokeCT
+POSTERIOR_CUT_DEPTH_MM = 0.0 mm; RAS Y cut plane = 6.60 mm
+Auto-v2: Opening 3.0 mm; Joint smoothing 0.50; no Closing/Gaussian; outward shell 3.0 mm; display smoothing 0.60
+Final Body volume: 16.2 mL
+Support reference volume: 0.0 mL
+Green = outward Body skin; Auto-v2 uses millimeters, legacy methods use voxel layers.
+Existing HU_MIN and POSTERIOR_CUT_DEPTH_MM were preserved; new step sizes are adjustable at the top.
+No Segment Editor effect is selected.
+After optional edits, run: keepLargestIsland()

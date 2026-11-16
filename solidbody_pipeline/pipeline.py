@@ -90,6 +90,49 @@ def confirm_continue_stop(message):
 
 
 def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_resampling=False):
+    """Show preparation before validation, GTV conversion or rollback copies."""
+    if slicer.app.property("Gen3DModelProcessing"):
+        raise RuntimeError("Gen3DModel is already processing a task.")
+    slicer.app.setProperty("Gen3DModelProcessing", True)
+    progress = None
+    owns_progress = False
+    try:
+        for widget in slicer.app.topLevelWidgets():
+            if widget.objectName == "Gen3DModelProcessingProgress":
+                progress = widget
+                break
+        if progress is None:
+            progress = qt.QProgressDialog("Preparing segmentation...", "", 0, 0, slicer.util.mainWindow())
+            progress.setObjectName("Gen3DModelProcessingProgress")
+            progress.setWindowTitle("Gen3DModel")
+            progress.setCancelButton(None)
+            progress.setMinimumDuration(0)
+            progress.setAutoClose(False)
+            progress.setAutoReset(False)
+            progress.setWindowModality(qt.Qt.ApplicationModal)
+            owns_progress = True
+        progress.show()
+        slicer.app.processEvents()
+        return _run_pipeline(outer_body, target, speed, higher_order_resampling, progress)
+    finally:
+        if progress is not None:
+            progress.close()
+            if owns_progress:
+                progress.deleteLater()
+        slicer.app.setProperty("Gen3DModelProcessing", False)
+
+
+def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_progress):
+    preflight_started = time.monotonic()
+    preflight_stage = ["initialization", preflight_started]
+    def preparation(message):
+        now = time.monotonic()
+        print("Gen3DModel startup: %s took %.3f s" % (preflight_stage[0], now - preflight_stage[1]), flush=True)
+        preflight_stage[:] = [message, now]
+        startup_progress.setLabelText(message)
+        slicer.app.processEvents()
+
+    preparation("Validating selected CT...")
     if outer_body not in (0, 1, 2):
         raise ValueError("outer_body must be 0 (Auto-v1), 2 (Auto-v2), or 1 (Model-v1).")
     if speed not in ("normal", "fast", "fastest"):
@@ -109,6 +152,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
         slicer.util.errorDisplay(str(exc))
         raise
 
+    preparation("Matching existing results and checking selected tasks...")
     pipeline_version = "grouped11-original-external-envelope-v1" if original_input else "grouped11-interpolated-external-envelope-v1"
     matching_segmentations = [
         node
@@ -164,6 +208,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             % volume.GetName()
         )
 
+    preparation("Preparing selected RTSTRUCT GTV...")
     gtv_input = rtstruct_gtv_mask(slicer, volume) if "gtv" in run_tasks else None
     task_outputs = {"body": {BODY_NAME, REMOVED_NAME}, "gtv": {"GTV"}, "bone": {"Bone"},
                     "tissues": set(tissue_names), "air": {AIR_LABEL_NAME}, "fat": {FAT_LABEL_NAME}}
@@ -175,6 +220,7 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
     rollback_display = None
     rollback_display_id = None
     transaction_success = False
+    preparation("Preparing rollback protection for existing results...")
     if existing_segmentation is not None:
         original_hide = existing_segmentation.GetHideFromEditors()
         original_save = existing_segmentation.GetSaveWithScene()
@@ -190,10 +236,10 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             rollback_display = slicer.vtkMRMLSegmentationDisplayNode()
             rollback_display.Copy(existing_segmentation.GetDisplayNode())
 
-    progressDialog = qt.QProgressDialog(
-        "Preparing segmentation...",
-        "", 0, 9, slicer.util.mainWindow()
-    )
+    preparation("Starting segmentation stages...")
+    print("Gen3DModel startup total: %.3f s" % (time.monotonic() - preflight_started), flush=True)
+    progressDialog = startup_progress
+    progressDialog.setRange(0, 9)
     progressDialog.setWindowTitle("Gen3DModel")
     progressDialog.setCancelButton(None)
     progressDialog.setMinimumDuration(0)
@@ -474,7 +520,10 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             slicer.util.updateSegmentBinaryLabelmapFromArray(removed_mask.astype(np.uint8), segmentation, removed_id, volume)
             segmentation.GetDisplayNode().SetSegmentVisibility(body_id, True)
             segmentation.GetDisplayNode().SetSegmentVisibility(removed_id, False)
-            segmentation.CreateClosedSurfaceRepresentation()
+            if outer_body != 2:
+                segmentation.CreateClosedSurfaceRepresentation()
+            # Auto-v2 builds its display surface only after voxel cleanup/Hollow.
+            # Joint smoothing generates its own mesh independently.
 
         if not resume_body and not without_body:
             editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
@@ -493,11 +542,11 @@ def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_r
             })
             if outer_body == 2:
                 # Auto-v2 never uses the legacy Closing/Gaussian stages.
-                prepared = fill_auto_v2_body(largest_auto_v2_island(
+                prepared = fill_auto_v2_body(
                     slicer.util.arrayFromSegmentBinaryLabelmap(
                         segmentation, body_id, volume
                     ).astype(bool)
-                ))
+                )
                 slicer.util.updateSegmentBinaryLabelmapFromArray(
                     prepared.astype(np.uint8), segmentation, body_id, volume
                 )

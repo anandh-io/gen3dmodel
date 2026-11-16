@@ -26,7 +26,7 @@ try:
     def effect(*args):
         effects.append((args[2], args[3].copy()))
         return actual_effect(*args)
-    with patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), patch.object(p, "POSTERIOR_CUT_DEPTH_MM", 0), patch.object(p, "tasks", ["body"]), patch.object(p, "apply_segment_editor_effect", side_effect=effect), patch.object(slicer.util, "errorDisplay", side_effect=lambda message,*a,**kw: errors.append(message)), patch.object(slicer.util, "infoDisplay"):
+    with patch.object(p, "confirm_continue_stop", return_value=True), patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), patch.object(p, "POSTERIOR_CUT_DEPTH_MM", 0), patch.object(p, "tasks", ["body"]), patch.object(p, "apply_segment_editor_effect", side_effect=effect), patch.object(slicer.util, "errorDisplay", side_effect=lambda message,*a,**kw: errors.append(message)), patch.object(slicer.util, "infoDisplay"):
         p.run_pipeline(outer_body=2)
     assert not errors, errors
     nodes = [n for n in slicer.util.getNodesByClass("vtkMRMLSegmentationNode") if n.GetAttribute("SolidBody.OuterBodyMode") == "auto-v2"]
@@ -75,7 +75,7 @@ try:
             if name == "Bone":
                 bone_id = ident
         return bone_id
-    with patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), patch.object(p, "POSTERIOR_CUT_DEPTH_MM", 0), patch.object(p, "tasks", ["bone", "tissues", "fat"]), patch.object(p, "run_total_task", side_effect=predict), patch.object(p, "create_bone_from_totalsegmentator", side_effect=specialist), patch.object(slicer.util, "errorDisplay", side_effect=lambda message,*a,**kw: errors.append(message)), patch.object(slicer.util, "infoDisplay"):
+    with patch.object(p, "confirm_continue_stop", return_value=True), patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), patch.object(p, "POSTERIOR_CUT_DEPTH_MM", 0), patch.object(p, "tasks", ["bone", "tissues", "fat"]), patch.object(p, "run_total_task", side_effect=predict), patch.object(p, "create_bone_from_totalsegmentator", side_effect=specialist), patch.object(slicer.util, "errorDisplay", side_effect=lambda message,*a,**kw: errors.append(message)), patch.object(slicer.util, "infoDisplay"):
         p.run_pipeline(outer_body=2)
     assert not errors, errors
     def read(name):

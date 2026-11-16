@@ -198,7 +198,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_resume_filters_by_effective_configuration_identity(self):
         tree = ast.parse((ROOT / "solidbody_pipeline/pipeline.py").read_text(encoding="utf-8"))
-        run = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_pipeline")
+        run = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_run_pipeline")
         selection = next(n for n in run.body if isinstance(n, ast.Assign)
                          and isinstance(n.targets[0], ast.Name) and n.targets[0].id == "matching_segmentations")
         code = compile(ast.Module(body=[selection], type_ignores=[]), "resume-selection", "exec")

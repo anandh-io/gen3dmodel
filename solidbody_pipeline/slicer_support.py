@@ -1,6 +1,7 @@
 """Slicer-specific helpers shared by pipeline stages."""
 
 import math
+import time
 
 import numpy as np
 from scipy import ndimage
@@ -132,7 +133,7 @@ def validate_original_ct(slicer, volume):
     modality = volume.GetAttribute("DICOM.Modality")
     if modality and modality.upper() != "CT":
         raise RuntimeError("The original volume is marked as %s, not CT." % modality)
-    stats = _streaming_intensity_statistics(array)
+    stats = _streaming_intensity_statistics(array, summary_only=True, progress=getattr(getattr(slicer, "app", None), "processEvents", None))
     if stats["nan_count"] or stats["infinite_count"]:
         raise RuntimeError("The original CT contains non-finite intensity values.")
     low, high = stats["minimum"], stats["maximum"]
@@ -167,13 +168,34 @@ def _volume_support_corners(matrix, dimensions):
     )
 
 
-def _streaming_intensity_statistics(array):
+def _streaming_intensity_statistics(array, summary_only=False, progress=None):
     if array.size == 0:
         raise RuntimeError("The selected CT contains no voxel data.")
     if array.dtype.kind not in "fiu":
         raise RuntimeError(
             "The selected CT has a non-numeric scalar type: %s." % array.dtype
         )
+
+    if summary_only:
+        # Native CT validation consumes only range and finite-value checks.
+        # Do not compute unused percentiles, mean/std or Float64 voxel copies.
+        low, high = float("inf"), float("-inf")
+        nan_count = infinite_count = 0
+        for z_start in range(0, array.shape[0], CT_VALIDATION_SLAB_DEPTH):
+            slab = array[z_start:z_start + CT_VALIDATION_SLAB_DEPTH]
+            if array.dtype.kind == "f":
+                nan_count += int(np.count_nonzero(np.isnan(slab)))
+                infinite_count += int(np.count_nonzero(np.isinf(slab)))
+                finite = slab[np.isfinite(slab)]
+            else:
+                finite = slab
+            if finite.size:
+                low = min(low, float(finite.min()))
+                high = max(high, float(finite.max()))
+            if progress is not None:
+                progress()
+        return {"minimum": low, "maximum": high,
+                "nan_count": nan_count, "infinite_count": infinite_count}
 
     sample_stride = max(
         1, int(math.ceil((array.size / float(CT_VALIDATION_SAMPLE_LIMIT)) ** (1.0 / 3.0)))
@@ -627,6 +649,8 @@ def apply_segment_editor_effect(slicer, update_progress, effect_name, parameters
         effect.setParameter(parameter_name, parameter_value)
     slicer.app.processEvents()
     getattr(update_progress, "check_cancelled", lambda: None)()
+    started = time.monotonic()
     effect.self().onApply()
+    print("Gen3DModel effect: %s/%s took %.3f s" % (effect_name, operation, time.monotonic() - started), flush=True)
     slicer.app.processEvents()
     getattr(update_progress, "check_cancelled", lambda: None)()

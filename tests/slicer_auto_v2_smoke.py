@@ -26,7 +26,7 @@ try:
     def effect(*args):
         effects.append((args[2], args[3].copy()))
         return actual_effect(*args)
-    with patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), patch.object(p, "POSTERIOR_CUT_DEPTH_MM", 0), patch.object(p, "tasks", ["body"]), patch.object(p, "apply_segment_editor_effect", side_effect=effect), patch.object(slicer.util, "errorDisplay", side_effect=lambda message,*a,**kw: errors.append(message)), patch.object(slicer.util, "infoDisplay"):
+    with patch.object(p, "confirm_continue_stop", return_value=True), patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), patch.object(p, "POSTERIOR_CUT_DEPTH_MM", 0), patch.object(p, "tasks", ["body"]), patch.object(p, "apply_segment_editor_effect", side_effect=effect), patch.object(slicer.util, "errorDisplay", side_effect=lambda message,*a,**kw: errors.append(message)), patch.object(slicer.util, "infoDisplay"):
         p.run_pipeline(outer_body=2)
     assert not errors, errors
     nodes = [n for n in slicer.util.getNodesByClass("vtkMRMLSegmentationNode") if n.GetAttribute("SolidBody.OuterBodyMode") == "auto-v2"]
@@ -51,7 +51,7 @@ try:
     bone[0, 0, 0] = True
     bone_id = node.GetSegmentation().AddEmptySegment("Bone", "Bone")
     slicer.util.updateSegmentBinaryLabelmapFromArray(bone.astype(np.uint8), node, bone_id, ct)
-    with patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), patch.object(p, "POSTERIOR_CUT_DEPTH_MM", 0), patch.object(p, "tasks", ["fat"]), patch.object(slicer.util, "errorDisplay", side_effect=lambda message,*a,**kw: errors.append(message)), patch.object(slicer.util, "infoDisplay"):
+    with patch.object(p, "confirm_continue_stop", return_value=True), patch.object(p, "get_pipeline_ct", return_value=ct), patch.object(p, "validate_original_ct", return_value=values), patch.object(p, "POSTERIOR_CUT_DEPTH_MM", 0), patch.object(p, "tasks", ["fat"]), patch.object(slicer.util, "errorDisplay", side_effect=lambda message,*a,**kw: errors.append(message)), patch.object(slicer.util, "infoDisplay"):
         p.run_pipeline(outer_body=2)
     assert not errors, errors
     np.testing.assert_array_equal(slicer.util.arrayFromSegmentBinaryLabelmap(node, body_id, ct).astype(bool), shell)

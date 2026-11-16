@@ -1,5 +1,6 @@
 """Server-owned Slicer panel. METADATA is supplied by GET /ui."""
 import json
+import time
 import qt
 import ctk
 import slicer
@@ -687,6 +688,8 @@ class Panel(qt.QWidget):
             self.report_error(error)
 
     def run_selected(self):
+        if getattr(self, "_processing", False):
+            return
         self.showResults.enabled = False
         self.output = None
         self.update_3d_controls()
@@ -696,6 +699,7 @@ class Panel(qt.QWidget):
             self.submit()
 
     def report_error(self, error):
+        self.finish_processing()
         self.status.text = str(error)
         self.setEnabled(True)
         slicer.util.errorDisplay(str(error))
@@ -825,20 +829,49 @@ class Panel(qt.QWidget):
             raise ValueError("Select an original CT for the original target")
         return node
 
+    def finish_processing(self):
+        progress = getattr(self, "processingProgress", None)
+        self.processingProgress = None
+        self._processing = False
+        if progress is not None:
+            progress.close()
+            progress.deleteLater()
+
     def submit(self):
+        if getattr(self, "_processing", False):
+            return
         try:
             values = self.values()
             self.selected = self.select_input(values["target"])
             self.requested = values
+            self._processing = True
+            self._processing_started = time.monotonic()
+            self.setEnabled(False)
+            self.processingProgress = qt.QProgressDialog(
+                "Requesting segmentation code...", "", 0, 0, slicer.util.mainWindow()
+            )
+            self.processingProgress.setObjectName("Gen3DModelProcessingProgress")
+            self.processingProgress.setWindowTitle("Gen3DModel")
+            self.processingProgress.setCancelButton(None)
+            self.processingProgress.setMinimumDuration(0)
+            self.processingProgress.setAutoClose(False)
+            self.processingProgress.setAutoReset(False)
+            self.processingProgress.setWindowModality(qt.Qt.ApplicationModal)
+            self.processingProgress.show()
+            self.status.text = "Requesting processing script…"
+            slicer.app.processEvents()
             self.host.request("/pipeline", {"schema_version": METADATA["schema_version"],
                                            "configuration": values}, self.complete)
-            self.setEnabled(False)
-            self.status.text = "Requesting processing script…"
         except Exception as error:
             self.report_error(error)
 
     def complete(self, response):
         try:
+            print("Gen3DModel startup: API request took %.3f s" % (time.monotonic() - getattr(self, "_processing_started", time.monotonic())), flush=True)
+            progress = getattr(self, "processingProgress", None)
+            if progress is not None:
+                progress.setLabelText("Verifying and loading segmentation code...")
+                slicer.app.processEvents()
             if response["effective_configuration"] != self.requested:
                 raise ValueError("The backend changed the submitted settings. Reload settings and retry.")
             if self.selected.GetScene() != slicer.mrmlScene:
@@ -855,6 +888,7 @@ class Panel(qt.QWidget):
             self.update_3d_controls()
             self.status.text = "Processing completed. Review the segmentation in Slicer."
         finally:
+            self.finish_processing()
             self.setEnabled(True)
 
     def enhance(self):
