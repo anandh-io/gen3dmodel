@@ -516,7 +516,7 @@ class Panel(qt.QWidget):
                 report.text = "Validating existing dataset…"
                 slicer.app.processEvents()
                 patient_id = DATASET_PATIENT_ID(patient.text)
-                state = DATASET_INSPECT(folder.text.strip(), patient_id)
+                state = DATASET_INSPECT(folder.text.strip(), patient_id, verify_existing=False)
                 updating = mode.currentIndex == 1
                 if state["exists"] and not updating:
                     raise ValueError("Patient already exists. Select Update existing patient.")
@@ -549,6 +549,9 @@ class Panel(qt.QWidget):
                     % (result["action"], ct.currentNode().GetName(), segmentation.currentNode().GetName(),
                        result["numTraining"], "\n".join(result["files"]), result["dataset_json"],
                        ", ".join(result["included_segments"]), ", ".join(result["excluded_segments"]) or "None", settings_warning))
+                details += "\n\nExport time: %.1f seconds\n%s" % (
+                    result.get("elapsed_seconds", 0),
+                    "\n".join("%s: %.1f s" % (name, seconds) for name, seconds in result.get("timings_seconds", {}).items()))
                 show_export_report(True, summary, details)
                 dialog.accept()
             except Exception as error:

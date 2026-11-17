@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 import zipfile
 
 
@@ -129,7 +130,10 @@ def validate_mapping(metadata):
 def verify_pair(image_path, label_path, labels):
     import nibabel as nib
     import numpy as np
-    image, label = nib.load(str(image_path)), nib.load(str(label_path))
+    # Keep each gzip stream open: repeated proxy slices must not reopen and
+    # decompress the file prefix for every slice.
+    image = nib.load(str(image_path), keep_file_open=True)
+    label = nib.load(str(label_path), keep_file_open=True)
     if len(image.shape) != 3 or image.shape != label.shape or not np.allclose(image.affine, label.affine, atol=1e-5, rtol=0):
         raise ValueError("CT/label geometry mismatch: " + image_path.name)
     allowed = set(labels.values())
@@ -139,14 +143,26 @@ def verify_pair(image_path, label_path, labels):
         values = np.asarray(label.dataobj[:, :, z])
         if not np.isfinite(ct_slice).all() or not np.isfinite(values).all():
             raise ValueError("Nonfinite CT or labels: " + image_path.name)
-        if not set(np.unique(values)).issubset(allowed):
+        if not np.isin(values, list(allowed)).all():
             raise ValueError("Unknown class IDs in " + label_path.name)
         nonzero |= bool(np.any(values))
     if not nonzero:
         raise ValueError("Empty training labelmap: " + label_path.name)
 
 
-def inspect_dataset(root, patient):
+def _file_stamp(path):
+    stat = path.stat()
+    return {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+            "ctime_ns": stat.st_ctime_ns, "inode": stat.st_ino,
+            "device": stat.st_dev}
+
+
+def _pair_stamp(image_path, label_path, labels):
+    return {"version": 1, "class_mapping": dict(labels),
+            "ct": _file_stamp(image_path), "labelmap": _file_stamp(label_path)}
+
+
+def inspect_dataset(root, patient, verify_existing=True, force_verify=False, progress=None):
     patient = normalize_patient_id(patient)
     root, dataset, paths = dataset_paths(root, patient)
     legacy_scene = root / "Original_Data"
@@ -195,13 +211,24 @@ def inspect_dataset(root, patient):
     for case, record in records.items():
         if not isinstance(record, dict) or record.get("patientId") != case:
             raise ValueError("Invalid patient metadata for " + str(case))
+    saved_verifications = extension_metadata.get("verifiedPairs", {})
+    if not isinstance(saved_verifications, dict):
+        saved_verifications = {}
+    verified_pairs = {}
     problems = []
     for case in sorted(set(images) | set(label_files)):
         if case not in images or case not in label_files:
             problems.append(case + ": missing CT or labelmap")
-        elif case != patient:
+        elif case != patient and verify_existing:
             try:
-                verify_pair(images[case], label_files[case], labels)
+                stamp = _pair_stamp(images[case], label_files[case], labels)
+                if force_verify or saved_verifications.get(case) != stamp:
+                    if progress:
+                        progress("Validating existing patient: " + case)
+                    verify_pair(images[case], label_files[case], labels)
+                    if _pair_stamp(images[case], label_files[case], labels) != stamp:
+                        raise ValueError("Files changed during validation; retry export.")
+                verified_pairs[case] = stamp
             except Exception as error:
                 problems.append(case + ": " + str(error))
         if not (original / (case + ".mrb")).is_file():
@@ -217,7 +244,7 @@ def inspect_dataset(root, patient):
         raise ValueError("Dataset validation failed; no files changed:\n" + "\n".join(other_problems))
     return {"root": root, "dataset": dataset, "paths": paths, "metadata": metadata,
             "patients": set(images) & set(label_files), "exists": any(p.exists() for p in paths) or patient in records,
-            "patient_records": records,
+            "patient_records": records, "verified_pairs": verified_pairs,
             "warnings": problems}
 
 
@@ -249,6 +276,18 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
     import nibabel as nib
     import numpy as np
     import slicer
+    started = phase_started = time.monotonic()
+    phase = None
+    timings = {}
+    notify = progress
+    def progress(message):
+        nonlocal phase, phase_started
+        now = time.monotonic()
+        if phase is not None:
+            timings[phase] = timings.get(phase, 0.0) + now - phase_started
+            print("Gen3DModel dataset export: %s took %.3f s" % (phase, now - phase_started), flush=True)
+        phase, phase_started = message, now
+        notify(message)
     patient = normalize_patient_id(patient)
     root, dataset, paths = dataset_paths(root, patient)
     root.mkdir(parents=True, exist_ok=True)
@@ -261,7 +300,7 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
     staging = None
     try:
         progress("Validating existing dataset…")
-        state = inspect_dataset(root, patient)
+        state = inspect_dataset(root, patient, progress=progress)
         if state["exists"] and not update:
             raise ValueError("Patient already exists. Choose Update existing patient and confirm replacement.")
         if update and not state["exists"]:
@@ -322,11 +361,13 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             included.append(name)
         label_image = nib.Nifti1Image(result.transpose(2, 1, 0), ct.affine)
         label_image.header.set_xyzt_units(*ct.header.get_xyzt_units())
+        progress("Writing compressed training labels…")
         nib.save(label_image, str(staged[1]))
         del result
         progress("Saving original scene bundle…")
         if not slicer.util.saveScene(str(staged[2])):
             raise RuntimeError("Scene bundle export failed.")
+        progress("Verifying scene archive…")
         with zipfile.ZipFile(staged[2]) as archive:
             if archive.testzip() is not None or not any(name.endswith(".mrml") for name in archive.namelist()):
                 raise ValueError("Scene bundle verification failed.")
@@ -335,6 +376,8 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         metadata = state["metadata"]
         metadata["numTraining"] = len(state["patients"] | {patient})
         tracking = metadata.setdefault("gen3dmodel", {"schema_version": 1, "patients": {}})
+        tracking["verifiedPairs"] = dict(state["verified_pairs"])
+        tracking["verifiedPairs"][patient] = _pair_stamp(staged[0], staged[1], labels)
         timestamp = datetime.now(timezone.utc).isoformat()
         tracking["patients"][patient] = {
             **existing_record, **source_identity,
@@ -350,7 +393,11 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         metadata_file.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         progress("Committing verified patient files…")
         commit_dataset_files(staged + [metadata_file], list(paths) + [dataset / "dataset.json"])
-        return {"patient": patient, "files": [str(p) for p in paths], "numTraining": metadata["numTraining"],
+        progress("Export completed")
+        elapsed = time.monotonic() - started
+        print("Gen3DModel dataset export total: %.3f s" % elapsed, flush=True)
+        return {"elapsed_seconds": elapsed, "timings_seconds": timings,
+                "patient": patient, "files": [str(p) for p in paths], "numTraining": metadata["numTraining"],
                 "action": "Updated" if update else "Created", "dataset_json": str(dataset / "dataset.json"),
                 "included_segments": included, "excluded_segments": sorted(set(names) - set(included))}
     finally:

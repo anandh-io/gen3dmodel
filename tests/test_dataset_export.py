@@ -103,6 +103,37 @@ class DatasetExportTests(unittest.TestCase):
         record = json.loads((dataset / "dataset.json").read_text())["gen3dmodel"]["patients"]["HN_FIRST"]
         self.assertEqual(record["sourcePatientId"], "DICOM123")
 
+    def test_preflight_does_not_deep_scan_and_unchanged_pairs_use_cache(self):
+        self.export()
+        from api import dataset_export as writer
+        with patch.object(writer, "verify_pair", side_effect=AssertionError("Unexpected deep scan")):
+            self.assertFalse(inspect_dataset(self.root, "HN_002", verify_existing=False)["exists"])
+        state = inspect_dataset(self.root, "HN_002")
+        metadata_path = state["dataset"] / "dataset.json"
+        metadata = json.loads(metadata_path.read_text())
+        metadata["gen3dmodel"]["verifiedPairs"] = state["verified_pairs"]
+        metadata_path.write_text(json.dumps(metadata))
+        with patch.object(writer, "verify_pair", wraps=writer.verify_pair) as verify:
+            self.export("HN_002")
+        calls = [call.args[0].name for call in verify.call_args_list]
+        self.assertNotIn("HN_001_0000.nii.gz", calls)
+        self.assertIn("HN_002_0000.nii.gz", calls)
+        with patch.object(writer, "verify_pair", wraps=writer.verify_pair) as verify:
+            inspect_dataset(self.root, "HN_003", force_verify=True)
+        self.assertEqual(verify.call_count, 2)
+
+    def test_changed_cached_files_are_revalidated(self):
+        self.export()
+        state = inspect_dataset(self.root, "HN_002")
+        metadata_path = state["dataset"] / "dataset.json"
+        metadata = json.loads(metadata_path.read_text())
+        metadata["gen3dmodel"]["verifiedPairs"] = state["verified_pairs"]
+        metadata_path.write_text(json.dumps(metadata))
+        _, _, paths = dataset_paths(self.root, "HN_001")
+        self.nib.save(self.nib.Nifti1Image(self.np.full((4, 4, 4), 99, dtype=self.np.uint16), self.np.diag([1., 2., 3., 1.])), str(paths[1]))
+        with self.assertRaisesRegex(ValueError, "Unknown class IDs"):
+            self.export("HN_002")
+
     def test_support_is_reference_only_even_if_visible(self):
         self.names.append("Support")
         result = self.export()

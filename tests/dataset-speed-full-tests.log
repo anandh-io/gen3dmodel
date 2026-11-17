@@ -1,0 +1,433 @@
+.................<frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+<frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+<frozen importlib._bootstrap>:488: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+Gen3DModel dataset export: Validating existing dataset… took 0.015 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.016 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.031 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.015 s
+Gen3DModel dataset export total: 0.015 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.016 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.016 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.015 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.015 s
+Gen3DModel dataset export: Validating existing dataset… took 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.015 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.015 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.016 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Validating existing dataset… took 0.015 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.015 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.016 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.015 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.015 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.015 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Validating existing patient: HN_001 took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.016 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.016 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.015 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.015 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.016 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.016 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.016 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.016 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.000 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.016 s
+Gen3DModel dataset export total: 0.031 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.016 s
+Gen3DModel dataset export total: 0.016 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel dataset export: Exporting reference CT… took 0.000 s
+Gen3DModel dataset export: Exporting class: Air took 0.000 s
+Gen3DModel dataset export: Exporting class: Body took 0.000 s
+Gen3DModel dataset export: Exporting class: Bone took 0.000 s
+Gen3DModel dataset export: Exporting class: Brain took 0.000 s
+Gen3DModel dataset export: Exporting class: Eyes took 0.000 s
+Gen3DModel dataset export: Exporting class: Lungs took 0.000 s
+Gen3DModel dataset export: Exporting class: Thyroid took 0.000 s
+Gen3DModel dataset export: Exporting class: CS took 0.000 s
+Gen3DModel dataset export: Exporting class: Other took 0.000 s
+Gen3DModel dataset export: Exporting class: Parotid took 0.000 s
+Gen3DModel dataset export: Writing compressed training labels… took 0.000 s
+Gen3DModel dataset export: Saving original scene bundle… took 0.000 s
+Gen3DModel dataset export: Verifying scene archive… took 0.000 s
+Gen3DModel dataset export: Verifying CT, labels and class IDs… took 0.000 s
+Gen3DModel dataset export: Committing verified patient files… took 0.015 s
+Gen3DModel dataset export total: 0.015 s
+Gen3DModel dataset export: Validating existing dataset… took 0.000 s
+Gen3DModel installed at C:\Users\atlas\AppData\Local\Packages\OpenAI.Codex_2p2nqsd0c76g0\AC\#!sandbox.{a7970be9-6354-4934-b8ba-216347da8c11}\Temp\tmpoubcd8cu\module
+Restart Slicer. If upgrading a manual install, remove its old Gen3DModel module path to avoid duplicates.
+Gen3DModel installed at C:\Users\atlas\AppData\Local\Packages\OpenAI.Codex_2p2nqsd0c76g0\AC\#!sandbox.{a7970be9-6354-4934-b8ba-216347da8c11}\Temp\tmpoubcd8cu\module
+Restart Slicer. If upgrading a manual install, remove its old Gen3DModel module path to avoid duplicates.
+Gen3DModel installed at C:\Users\atlas\AppData\Local\Packages\OpenAI.Codex_2p2nqsd0c76g0\AC\#!sandbox.{a7970be9-6354-4934-b8ba-216347da8c11}\Temp\tmpoubcd8cu\offline
+Restart Slicer. If upgrading a manual install, remove its old Gen3DModel module path to avoid duplicates.
+Validated native CT: CT (native); dimensions=(2, 2, 2); spacing XYZ=(np.float64(1.101562), np.float64(1.101562), np.float64(2.5)) mm; dtype=int32. No input resampling.
+TotalSegmentator craniofacial_structures: optional teeth outputs missing (teeth_lower, teeth_upper); continuing Bone without them.
+......................sss......................ssssssss...............................s..................
+----------------------------------------------------------------------
+Ran 122 tests in 8.284s
+
+OK (skipped=12)
+Imported TotalSegmentator task 'craniofacial_structures': 1/1 labels; reference volume=CT (ct-id).
+Imported TotalSegmentator task 'total': 3/3 labels; reference volume=CT (ct-id).
