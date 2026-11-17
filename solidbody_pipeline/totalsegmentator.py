@@ -21,6 +21,7 @@ from .config import CONFIGURATION_IDENTITY
 _INPUT_FINGERPRINTS = {}
 _THREADS_RESAMPLE = 1
 _THREADS_SAVING = 1
+_OPTIONAL_MISSING_LABELS = {"craniofacial_structures": {"teeth_upper", "teeth_lower"}}
 
 
 def _input_fingerprint(slicer, volume):
@@ -103,7 +104,7 @@ def _expected_labels(task_name):
 
 
 def _audit_output_directory(
-    output_dir, expected_labels, expected_dimensions, expected_affine
+    output_dir, expected_labels, expected_dimensions, expected_affine, optional_missing_labels=()
 ):
     import nibabel as nib
 
@@ -152,7 +153,8 @@ def _audit_output_directory(
         "missing": missing,
         "zero_voxel": zero_voxel,
         "invalid": invalid,
-        "complete": not missing and not invalid,
+        "optional_missing": sorted(set(missing) & set(optional_missing_labels)),
+        "complete": not (set(missing) - set(optional_missing_labels)) and not invalid,
     }
 
 
@@ -194,7 +196,8 @@ def _task_cache_directory(
                 and saved_settings == prediction_settings
             ):
                 audit = _audit_output_directory(
-                    output_dir, expected_labels, dimensions, affine
+                    output_dir, expected_labels, dimensions, affine,
+                    _OPTIONAL_MISSING_LABELS.get(task_name, ())
                 )
                 audit["required_nonzero_labels"] = sorted(settings.get("required_nonzero_labels", ()))
                 audit["required_zero_voxel"] = sorted(
@@ -430,7 +433,8 @@ def _run_cli_task(
 
     update_progress("Checking %s output files and reference geometry..." % task_name)
     audit = _audit_output_directory(
-        task_output_dir, expected_labels, image_dimensions, reference_affine
+        task_output_dir, expected_labels, image_dimensions, reference_affine,
+        _OPTIONAL_MISSING_LABELS.get(task_name, ())
     )
     audit.update(
         {
@@ -506,6 +510,8 @@ def _print_task_audit(task_name, audit):
     status = (
         "INCOMPLETE"
         if not audit.get("complete") or not audit.get("completed", True)
+        else "PASS_WITH_OPTIONAL_MISSING_LABELS"
+        if audit.get("optional_missing")
         else "PASS_WITH_EMPTY_LABELS"
         if audit.get("zero_voxel")
         else "PASS"
@@ -541,6 +547,8 @@ def run_total_task(
     labels_to_import = (
         expected_labels if subset_labels is None else list(subset_labels)
     )
+    optional_teeth = _OPTIONAL_MISSING_LABELS.get(task_name, set())
+    labels_to_import = [name for name in labels_to_import if name in expected_labels or name not in optional_teeth]
     unknown_labels = sorted(set(labels_to_import) - set(expected_labels))
     if unknown_labels:
         raise ValueError(
@@ -563,6 +571,11 @@ def run_total_task(
         required_nonzero_labels=required_labels,
         higher_order_resampling=higher_order_resampling,
     )
+    absent_optional = optional_teeth & set(audit.get("missing", ()))
+    if absent_optional:
+        print("TotalSegmentator %s: optional teeth outputs missing (%s); continuing Bone without them." % (
+            task_name, ", ".join(sorted(absent_optional))), flush=True)
+        labels_to_import = [name for name in labels_to_import if name not in absent_optional]
     update_progress("Importing %s labels into Slicer..." % task_name)
     temp_name = slicer.mrmlScene.GenerateUniqueName(
         "_TS_Temporary_" + task_name
@@ -583,7 +596,7 @@ def run_total_task(
         if widget.logic is None:
             raise RuntimeError("TotalSegmentator module did not initialize its logic.")
         widget.logic.useStandardSegmentNames = True
-        if subset_labels is None:
+        if subset_labels is None and not absent_optional:
             widget.logic.readSegmentationFolder(
                 temp_segmentation, task_output_dir, task_name
             )

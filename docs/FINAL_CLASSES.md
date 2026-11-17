@@ -24,3 +24,5 @@ Deep back muscle (autochthon) predictions are discarded, rather than merged into
 Execution remains Body -> selected GTV -> Bone -> selected tissues -> Air -> Other. The API task key `fat` is retained for existing clients; the UI displays Other and writes an Other segment. Shell protection, fixed body clipping and manual inside-body corrections remain active.
 
 This is a new class-schema version. Old scenes/results are not silently renamed or merged, and old exported dataset mappings are rejected. Use a new dataset folder for this class scheme. Existing data and class IDs are preserved. Existing settings files with the old VOXEL_CLASS_PRIORITY require updated defaults for this new schema.
+
+Empty upper/lower teeth masks are allowed with an empty-label warning. Upper/lower teeth files may also be absent; available Bone is retained without them. Any teeth file that is present must remain readable and match CT geometry. Skull remains required/nonempty, and a completely empty combined Bone mask is rejected. This permits toothless cases without dropping valid skull/jaw/other Bone predictions.

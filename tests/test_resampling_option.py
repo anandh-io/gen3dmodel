@@ -36,7 +36,7 @@ class ResamplingOptionTests(unittest.TestCase):
 
     def test_cache_rejects_predictions_from_other_resampling_setting(self):
         function = next(n for n in self.tree.body if isinstance(n, ast.FunctionDef) and n.name == "_task_cache_directory")
-        ns = dict(os=os, json=json, _audit_output_directory=lambda *args: {"complete": True, "zero_voxel": []})
+        ns = dict(os=os, json=json, _OPTIONAL_MISSING_LABELS={}, _audit_output_directory=lambda *args: {"complete": True, "zero_voxel": []})
         exec(compile(ast.Module(body=[function], type_ignores=[]), "cache", "exec"), ns)
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as root:
             task = Path(root) / "total"
@@ -49,7 +49,7 @@ class ResamplingOptionTests(unittest.TestCase):
 
     def test_cache_rejects_other_effective_configuration_identity(self):
         function = next(n for n in self.tree.body if isinstance(n, ast.FunctionDef) and n.name == "_task_cache_directory")
-        ns = dict(os=os, json=json, _audit_output_directory=lambda *args: {"complete": True, "zero_voxel": []})
+        ns = dict(os=os, json=json, _OPTIONAL_MISSING_LABELS={}, _audit_output_directory=lambda *args: {"complete": True, "zero_voxel": []})
         exec(compile(ast.Module(body=[function], type_ignores=[]), "cache", "exec"), ns)
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as root:
             task = Path(root) / "total"
@@ -72,7 +72,7 @@ class ResamplingOptionTests(unittest.TestCase):
     def test_cache_rechecks_nonempty_policy_without_repeating_successful_inference(self):
         function = next(n for n in self.tree.body if isinstance(n, ast.FunctionDef) and n.name == "_task_cache_directory")
         current_audit = {"complete": True, "zero_voxel": ["zygomatic_arch_left"]}
-        ns = dict(os=os, json=json, _audit_output_directory=lambda *args: dict(current_audit))
+        ns = dict(os=os, json=json, _OPTIONAL_MISSING_LABELS={}, _audit_output_directory=lambda *args: dict(current_audit))
         exec(compile(ast.Module(body=[function], type_ignores=[]), "cache", "exec"), ns)
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as root:
             task = Path(root) / "headneck_bones_vessels"

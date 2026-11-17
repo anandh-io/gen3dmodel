@@ -89,6 +89,7 @@ def create_bone_from_totalsegmentator(
     parotid_mask = np.zeros(ct.shape, dtype=bool)
     jugular_veins_mask = np.zeros(ct.shape, dtype=bool)
     craniofacial_found = set()
+    craniofacial_present = set()
     eye_labels_found = set()
     parotid_labels_found = set()
     jugular_labels_found = set()
@@ -115,7 +116,7 @@ def create_bone_from_totalsegmentator(
         ),
     }
     required_nonzero = {
-        "craniofacial_structures": craniofacial_only,
+        "craniofacial_structures": {"skull"},  # Teeth may legitimately have zero voxels.
         "headneck_bones_vessels": jugular_label_names,
         "head_glands_cavities": labels_to_import["head_glands_cavities"],
     }
@@ -177,6 +178,8 @@ def create_bone_from_totalsegmentator(
                     continue
                 if label_name in craniofacial_only and task_name != "craniofacial_structures":
                     continue
+                if task_name == "craniofacial_structures" and label_name in craniofacial_only:
+                    craniofacial_present.add(label_name)
                 label_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                     task_segmentation, source_id, volume
                 ).astype(bool)
@@ -228,7 +231,12 @@ def create_bone_from_totalsegmentator(
 
     # These labels are supplied by different tasks. Check the combined result
     # only after every task has had a chance to contribute its predictions.
-    missing_craniofacial = craniofacial_only - craniofacial_found
+    # Skull must be present/nonempty; teeth may be missing or empty.
+    # Missing teeth in the anatomy must not reject otherwise valid predictions.
+    missing_teeth = {"teeth_upper", "teeth_lower"} - craniofacial_present
+    if missing_teeth:
+        print("Optional teeth outputs missing: %s; continuing Bone without them." % ", ".join(sorted(missing_teeth)))
+    missing_craniofacial = ({"skull"} - craniofacial_present) | ({"skull"} - craniofacial_found)
     if missing_craniofacial:
         raise RuntimeError(
             "craniofacial_structures did not produce required Bone labels: %s"

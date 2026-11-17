@@ -6,14 +6,14 @@ from unittest.mock import patch
 
 
 class SegmentationImportTests(unittest.TestCase):
-    def run_import(self, imported_labels):
+    def run_import(self, imported_labels, missing_teeth=False):
         try:
             import numpy as np
         except ImportError:
             self.skipTest("Run with PythonSlicer for NumPy")
         from solidbody_pipeline import totalsegmentator as ts
 
-        expected = ["kidney_left", "spinal_cord", "brain"]
+        expected = ["skull", "teeth_upper", "teeth_lower"] if missing_teeth else ["kidney_left", "spinal_cord", "brain"]
         labels = list(imported_labels)
         segmentation = SimpleNamespace(
             GetNumberOfSegments=lambda: len(labels),
@@ -27,7 +27,10 @@ class SegmentationImportTests(unittest.TestCase):
             GetSegmentation=lambda: segmentation,
         )
         removed = []
-        logic = SimpleNamespace(readSegmentationFolder=lambda *args, **kwargs: None)
+        def read(*args, **kwargs):
+            if missing_teeth:
+                self.assertEqual(kwargs["subset"], ["skull"])
+        logic = SimpleNamespace(readSegmentationFolder=read)
         slicer = SimpleNamespace(
             mrmlScene=SimpleNamespace(
                 GenerateUniqueName=lambda name: name,
@@ -47,14 +50,19 @@ class SegmentationImportTests(unittest.TestCase):
         volume = SimpleNamespace(GetImageData=lambda: SimpleNamespace(GetDimensions=lambda: (4, 3, 2)),
                                  GetName=lambda: "CT", GetID=lambda: "ct-id")
         with patch.object(ts, "_expected_labels", return_value=expected), \
-                patch.object(ts, "_run_cli_task", return_value=("existing-validated-cache", {"complete": True})) as run:
-            result = ts.run_total_task(slicer, volume, "total", None, lambda *args: None, "normal", False,
+                patch.object(ts, "_run_cli_task", return_value=("existing-validated-cache", {"complete": True, "missing": ["teeth_upper", "teeth_lower"] if missing_teeth else []})) as run:
+            result = ts.run_total_task(slicer, volume, "craniofacial_structures" if missing_teeth else "total", None, lambda *args: None, "normal", False,
                                        higher_order_resampling=True)
             self.assertTrue(run.call_args.kwargs["higher_order_resampling"])
         return result, node, removed
 
     def test_standard_display_names_and_empty_masks_are_accepted(self):
         result, node, removed = self.run_import(["kidney_left", "spinal_cord", "brain"])
+        self.assertIs(result, node)
+        self.assertEqual(removed, [])
+
+    def test_missing_teeth_are_not_requested_from_slicer_importer(self):
+        result, node, removed = self.run_import(["skull"], missing_teeth=True)
         self.assertIs(result, node)
         self.assertEqual(removed, [])
 

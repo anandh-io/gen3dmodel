@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 
 class SpecialistTaskOrderTests(unittest.TestCase):
-    def exercise(self, missing=None, empty_optional=False, distinct_eye_voxels=False, costal_cartilage=False):
+    def exercise(self, missing=None, empty_optional=False, distinct_eye_voxels=False, costal_cartilage=False, empty_teeth=False):
         try:
             import numpy as np
             import vtk
@@ -32,6 +32,9 @@ class SpecialistTaskOrderTests(unittest.TestCase):
         def predict(slicer, volume, task, labels, *args, **kwargs):
             calls.append(task)
             self.assertTrue(kwargs["higher_order_resampling"])
+            if task == "craniofacial_structures":
+                self.assertEqual(set(kwargs["required_nonzero_labels"]), {"skull"})
+                self.assertTrue({"teeth_upper", "teeth_lower"}.issubset(labels))
             if task == "headneck_bones_vessels":
                 self.assertEqual(set(kwargs["required_nonzero_labels"]), {
                     "internal_jugular_vein_left", "internal_jugular_vein_right"})
@@ -45,6 +48,8 @@ class SpecialistTaskOrderTests(unittest.TestCase):
 
         eye_labels = ("eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right")
         def read_mask(node, label, volume):
+            if empty_teeth and label in ("teeth_upper", "teeth_lower"):
+                return np.zeros(shape, dtype=np.uint8)
             if costal_cartilage:
                 mask = np.zeros(shape, dtype=np.uint8)
                 mask.flat[-1 if label == "costal_cartilages" else 0] = 1
@@ -90,11 +95,25 @@ class SpecialistTaskOrderTests(unittest.TestCase):
         self.assertTrue(all(mask.any() for mask in outputs.values()))
 
     def test_missing_required_labels_still_fail_after_tasks_run(self):
-        for missing in ("teeth_upper", "eye_left", "optic_nerve_left", "optic_nerve_right", "parotid_gland_left", "internal_jugular_vein_left"):
+        for missing in ("skull", "eye_left", "optic_nerve_left", "optic_nerve_right", "parotid_gland_left", "internal_jugular_vein_left"):
             with self.subTest(missing=missing):
                 expected = "left" if missing == "parotid_gland_left" else missing
                 with self.assertRaisesRegex(RuntimeError, expected):
                     self.exercise(missing)
+
+    def test_missing_teeth_do_not_reject_other_bone(self):
+        for label in ("teeth_upper", "teeth_lower"):
+            with self.subTest(label=label):
+                result, outputs = self.exercise(missing=label)
+                self.assertEqual(result, "Bone")
+                self.assertTrue(outputs["Bone"].any())
+
+    def test_empty_upper_and_lower_teeth_do_not_reject_valid_bone(self):
+        result, outputs = self.exercise(empty_teeth=True)
+        self.assertEqual(result, "Bone")
+        self.assertTrue(outputs["Bone"].any())
+        self.assertTrue(outputs["Eyes"].any())
+        self.assertTrue(outputs["CS"].any())
 
     def test_empty_optional_zygomatic_components_do_not_block_other_structures(self):
         result, outputs = self.exercise(empty_optional=True)
