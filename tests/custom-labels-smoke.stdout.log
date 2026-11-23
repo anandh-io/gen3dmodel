@@ -1,0 +1,5 @@
+qSlicerSequencesModulePrivate::addToolBar: no main window is available, toolbar is not added
+qSlicerMarkupsModulePrivate::addToolBar: no main window is available, toolbar is not added
+qSlicerSceneViewsModulePrivate::addToolBar: no main window is available, toolbar is not added
+SOURCE_NAMES ['Heart', 'Liver', 'Bone']
+CUSTOM_LABELS_SMOKE_PASS
