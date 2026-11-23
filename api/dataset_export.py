@@ -22,14 +22,18 @@ TRAINING_CLASS_ORDER = DATASET_CLASSES
 PATIENT_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}"
 
 
-def normalize_patient_id(patient):
+def normalize_patient_id(patient, preserve_numeric=False):
     patient = str(patient).strip()
-    # Retain compatibility with existing numbered datasets.
-    suffix = patient[3:] if patient.upper().startswith("HN_") else patient
-    if re.fullmatch(r"[0-9]+", suffix):
+    # Retain compatibility with existing HN_### datasets. Source-derived IDs
+    # can preserve numeric and mixed alphanumeric values exactly.
+    has_hn_prefix = patient.upper().startswith("HN_")
+    suffix = patient[3:] if has_hn_prefix else patient
+    if not preserve_numeric and re.fullmatch(r"[0-9]+", suffix):
         suffix = suffix.zfill(3)
     if not suffix:
-        raise ValueError("Enter the patient ID after HN_.")
+        raise ValueError("Enter the original patient ID.")
+    # All exported patient stems use the project HN_ prefix. Source-derived
+    # numeric and mixed IDs retain their original value after that prefix.
     patient = "HN_" + suffix
     if (not re.fullmatch(PATIENT_PATTERN, patient)
             or patient.endswith(".")
@@ -80,6 +84,42 @@ def source_patient_identity(volume):
     return identity
 
 
+def suggest_patient_id(volume, segmentation=None):
+    """Find the original patient ID from metadata or source filenames."""
+    candidates = [source_patient_identity(volume).get("sourcePatientId")]
+    for node in (volume, segmentation):
+        if node is None:
+            continue
+        getter = getattr(node, "GetAttribute", lambda name: None)
+        for attribute in ("DICOM.PatientID", "PatientID", "Gen3DModel.PatientID"):
+            candidates.append(getter(attribute))
+        storage = node.GetStorageNode() if hasattr(node, "GetStorageNode") else None
+        filename = storage.GetFileName() if storage is not None else None
+        if filename:
+            candidates.append(Path(str(filename)).name)
+    try:
+        import slicer
+        scene_url = slicer.mrmlScene.GetURL()
+        if scene_url:
+            candidates.append(Path(str(scene_url)).name)
+    except (ImportError, AttributeError, RuntimeError):
+        pass
+    generic = {"ct", "volume", "image", "scan", "2.5mm", "2_5mm", "original"}
+    for candidate in candidates:
+        if not candidate:
+            continue
+        value = str(candidate).strip()
+        for suffix in (".nii.gz", ".nii", ".nrrd", ".mha", ".mhd", ".dcm", ".mrml"):
+            if value.lower().endswith(suffix):
+                value = value[:-len(suffix)]
+                break
+        if value.lower().endswith("_0000"):
+            value = value[:-5]
+        if value and value.lower() not in generic and re.fullmatch(PATIENT_PATTERN, value):
+            return value
+    return ""
+
+
 def suggest_patient_number(root):
     """First unused positive number, reserving even incomplete patient entries."""
     root = Path(root).expanduser()
@@ -98,9 +138,9 @@ def suggest_patient_number(root):
     return candidate
 
 
-def dataset_paths(root, patient):
+def dataset_paths(root, patient, preserve_numeric=False):
     root = Path(root).expanduser().resolve()
-    patient = normalize_patient_id(patient)
+    patient = normalize_patient_id(patient, preserve_numeric=preserve_numeric)
     dataset = root / "dataset"
     return root, dataset, (
         dataset / "cts" / (patient + "_0000.nii.gz"),
@@ -164,9 +204,9 @@ def _pair_stamp(image_path, label_path, labels):
             "ct": _file_stamp(image_path), "labelmap": _file_stamp(label_path)}
 
 
-def inspect_dataset(root, patient, verify_existing=True, force_verify=False, progress=None):
-    patient = normalize_patient_id(patient)
-    root, dataset, paths = dataset_paths(root, patient)
+def inspect_dataset(root, patient, verify_existing=True, force_verify=False, progress=None, preserve_numeric=False):
+    patient = normalize_patient_id(patient, preserve_numeric=preserve_numeric)
+    root, dataset, paths = dataset_paths(root, patient, preserve_numeric=preserve_numeric)
     legacy_scene = root / "Original_Data"
     legacy_data = root / "nnUNet_Dataset" / "Dataset001_HeadNeck"
     if (legacy_scene.is_dir() and any(legacy_scene.iterdir())) or (legacy_data.is_dir() and any(legacy_data.iterdir())):
@@ -274,7 +314,7 @@ def commit_dataset_files(staged, destinations):
         backup.unlink()
 
 
-def export_dataset(root, patient, volume, segmentation, update=False, progress=lambda message: None):
+def export_dataset(root, patient, volume, segmentation, update=False, progress=lambda message: None, preserve_numeric=False):
     import nibabel as nib
     import numpy as np
     import slicer
@@ -290,8 +330,8 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             print("Gen3DModel dataset export: %s took %.3f s" % (phase, now - phase_started), flush=True)
         phase, phase_started = message, now
         notify(message)
-    patient = normalize_patient_id(patient)
-    root, dataset, paths = dataset_paths(root, patient)
+    patient = normalize_patient_id(patient, preserve_numeric=preserve_numeric)
+    root, dataset, paths = dataset_paths(root, patient, preserve_numeric=preserve_numeric)
     root.mkdir(parents=True, exist_ok=True)
     lock = root / ".dataset-export.lock"
     try:
@@ -302,7 +342,7 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
     staging = None
     try:
         progress("Validating existing dataset…")
-        state = inspect_dataset(root, patient, progress=progress)
+        state = inspect_dataset(root, patient, progress=progress, preserve_numeric=preserve_numeric)
         if state["exists"] and not update:
             raise ValueError("Patient already exists. Choose Update existing patient and confirm replacement.")
         if update and not state["exists"]:

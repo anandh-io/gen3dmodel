@@ -2,16 +2,15 @@
 
 In Gen3DModel's Results section, click **Export Dataset**. Select or enter your
 main dataset folder (it may have any name, such as `HeadNeck_Research` or
-`DATASET_R`, and may be a new folder), enter a patient number such as `1`
-(formatted as `HN_001`) or a complete ID such as `HN_001`, and choose
+`DATASET_R`, and may be a new folder), enter the original patient ID (for
+example `2603826`, `A16E693`, or `HN_001`), and choose
 **Create new patient** or **Update existing patient**. Required folders are
 created before patient files are written on the first export.
 Review the reference CT and segmentation selectors, then click **Export**.
-The folder is remembered after a successful export; the patient field has a fixed HN_ prefix with an editable patient suffix (letters, digits, underscores, hyphens or dots). The first
-unused positive number is suggested from all three storage locations (including
-incomplete entries), or 1 for an empty dataset. You may override the suggestion;
-existing patients are never renumbered. After a successful create, the next unused
-number is suggested. Update mode leaves the number under manual control.
+The folder is remembered after a successful export. When the selected CT has a
+DICOM Patient ID, it is filled into the patient field automatically; mixed
+alphanumeric IDs are preserved and may be edited before export. No automatic
+`001`, `002`, … numbering is used.
 
 Updates require confirmation and replace only the named patient's three files,
 plus that patient's tracking record and the shared metadata's `numTraining` count. Other patient files are untouched.
@@ -83,7 +82,12 @@ instructions to avoid creating a second, disconnected patient collection.
 
 ## Patient identity and duplicate protection
 
-The fixed `HN_` prefix remains visible in the export field. Enter `PATIENT_A12` to create `HN_PATIENT_A12_0000.nii.gz`, `HN_PATIENT_A12.nii.gz`, and `HN_PATIENT_A12.mrb`. Numeric suffixes retain the old zero-padding (`1` becomes `HN_001`). IDs are restricted to filename-safe ASCII characters; case-only duplicates are rejected. Filenames remain flat inside `cts` and `labels`.
+The original patient ID is used as the filename stem with the required `HN_`
+prefix. For example, `2603826` creates `HN_2603826_0000.nii.gz`,
+`HN_2603826.nii.gz`, and `HN_2603826.mrb`; `A16E693` is preserved similarly.
+An explicitly entered `HN_001` remains `HN_001`.
+IDs are restricted to filename-safe ASCII characters; case-only duplicates are
+rejected. Filenames remain flat inside `cts` and `labels`.
 
 `dataset/dataset.json` retains all standard training fields and class IDs. A custom `gen3dmodel.patients` object stores each exported `patientId`, relative CT/label/scene paths, included classes, UTC creation/update timestamps, and available source DICOM PatientID/StudyInstanceUID. This metadata remains local. No extra files or patient subfolders are added to the training directories.
 

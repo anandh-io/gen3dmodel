@@ -6,7 +6,9 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from api.dataset_export import DATASET_CLASSES, commit_dataset_files, dataset_paths, export_dataset, inspect_dataset, suggest_patient_number
+from api.dataset_export import (DATASET_CLASSES, commit_dataset_files, dataset_paths,
+                                export_dataset, inspect_dataset, normalize_patient_id,
+                                suggest_patient_id, suggest_patient_number)
 
 
 class DatasetExportTests(unittest.TestCase):
@@ -45,6 +47,20 @@ class DatasetExportTests(unittest.TestCase):
         self.mock_slicer = patch.dict("sys.modules", {"slicer": self.slicer})
         self.mock_slicer.start()
         self.addCleanup(self.mock_slicer.stop)
+
+    def test_source_patient_id_preserves_mixed_and_numeric_values(self):
+        self.assertEqual(normalize_patient_id("2603826", preserve_numeric=True), "HN_2603826")
+        self.assertEqual(normalize_patient_id("A16E693", preserve_numeric=True), "HN_A16E693")
+        self.assertEqual(normalize_patient_id("HN_001", preserve_numeric=True), "HN_001")
+        self.assertEqual(normalize_patient_id("001"), "HN_001")
+
+    def test_source_patient_id_is_suggested_from_metadata_before_filename(self):
+        class Node:
+            def GetAttribute(self, name):
+                return "2603826" if name == "DICOM.PatientID" else None
+            def GetStorageNode(self):
+                return None
+        self.assertEqual(suggest_patient_id(Node()), "2603826")
 
     def export(self, patient="HN_001", **kwargs):
         return export_dataset(self.root, patient, self.volume, self.segmentation, **kwargs)

@@ -433,36 +433,21 @@ class Panel(qt.QWidget):
         browse.connect("clicked()", select_folder)
         form.addRow("Dataset folder", folder_row)
         patient = qt.QLineEdit()
-        patient.setObjectName("DatasetPatientNumber")
-        patient.setPlaceholderText("001, PATIENT_A12 or CASE-2026-07")
-        patient.setMaxLength(97)
+        patient.setObjectName("DatasetPatientId")
+        patient.setPlaceholderText("Original patient ID, e.g. 2603826 or A16E693")
+        patient.setMaxLength(100)
         patient_box = qt.QFrame()
         patient_box.setObjectName("PatientIdBox")
         patient_box.setStyleSheet("QFrame#PatientIdBox { border: 1px solid palette(mid); border-radius: 5px; background: palette(base); }")
         patient_layout = qt.QHBoxLayout(patient_box)
         patient_layout.setContentsMargins(7, 0, 4, 0)
         patient_layout.setSpacing(0)
-        prefix = qt.QLabel("HN_")
-        prefix.setAlignment(qt.Qt.AlignVCenter | qt.Qt.AlignLeft)
         patient.setStyleSheet("QLineEdit { border: none; background: transparent; padding: 1px 0px; }")
-        patient_layout.addWidget(prefix)
         patient_layout.addWidget(patient)
-        patient.text = "001"
         form.addRow("Patient ID", patient_box)
         mode = qt.QComboBox()
         mode.addItems(["Create new patient", "Update existing patient"])
         form.addRow("Action", mode)
-        def suggest_number(*args):
-            if mode.currentIndex == 0:
-                try:
-                    if not patient.isModified():
-                        patient.setText(str(DATASET_NEXT_NUMBER(folder.text.strip())).zfill(3) if folder.text.strip() else "001")
-                except OSError:
-                    pass  # Export validation reports inaccessible folders.
-        folder.connect("editingFinished()", suggest_number)
-        browse.connect("clicked()", suggest_number)
-        mode.connect("currentIndexChanged(int)", suggest_number)
-        suggest_number()
         ct = slicer.qMRMLNodeComboBox()
         ct.nodeTypes = ["vtkMRMLScalarVolumeNode"]
         ct.addEnabled = ct.removeEnabled = False
@@ -484,6 +469,19 @@ class Panel(qt.QWidget):
                     ct.setCurrentNode(reference)
         segmentation.connect("currentNodeChanged(vtkMRMLNode*)", select_reference_ct)
         select_reference_ct()
+        def suggest_source_patient_id(*args):
+            if patient.isModified() or patient.text.strip():
+                return
+            try:
+                detected = DATASET_SUGGEST_ID(ct.currentNode(), segmentation.currentNode())
+                if detected:
+                    patient.setText(detected)
+                    patient.setModified(False)
+            except Exception:
+                pass
+        ct.connect("currentNodeChanged(vtkMRMLNode*)", suggest_source_patient_id)
+        segmentation.connect("currentNodeChanged(vtkMRMLNode*)", suggest_source_patient_id)
+        suggest_source_patient_id()
         report = qt.QLabel("Exports CT, labels for visible segments only, and the complete current scene.\nHidden segments become background. Class IDs stay unchanged; removed bed is excluded.")
         report.wordWrap = True
         report.setTextFormat(qt.Qt.PlainText)
@@ -515,8 +513,8 @@ class Panel(qt.QWidget):
                 dialog.setEnabled(False)
                 report.text = "Validating existing dataset…"
                 slicer.app.processEvents()
-                patient_id = DATASET_PATIENT_ID(patient.text)
-                state = DATASET_INSPECT(folder.text.strip(), patient_id, verify_existing=False)
+                patient_id = DATASET_PATIENT_ID(patient.text, True)
+                state = DATASET_INSPECT(folder.text.strip(), patient_id, verify_existing=False, preserve_numeric=True)
                 updating = mode.currentIndex == 1
                 if state["exists"] and not updating:
                     raise ValueError("Patient already exists. Select Update existing patient.")
@@ -531,7 +529,8 @@ class Panel(qt.QWidget):
                     report.text = message
                     slicer.app.processEvents()
                 result = DATASET_EXPORT(folder.text.strip(), patient_id, ct.currentNode(),
-                                        segmentation.currentNode(), update=updating, progress=progress)
+                                        segmentation.currentNode(), update=updating, progress=progress,
+                                        preserve_numeric=True)
                 settings_warning = ""
                 try:
                     slicer.app.settings().setValue("Gen3DModel/DatasetRoot", str(state["root"]))
@@ -557,7 +556,7 @@ class Panel(qt.QWidget):
             except Exception as error:
                 report.text = "Export failed:\n" + str(error)
                 show_export_report(False, "Dataset export failed.",
-                    "Patient: HN_%s\nDataset folder: %s\n\n%s\n\nCorrect this issue before retrying."
+                    "Patient: %s\nDataset folder: %s\n\n%s\n\nCorrect this issue before retrying."
                     % (patient.text.strip(), folder.text.strip(), str(error)))
             finally:
                 dialog.setEnabled(True)
