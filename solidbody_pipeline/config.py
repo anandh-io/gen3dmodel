@@ -23,32 +23,45 @@ AIR_LATERAL_MARGIN_MM = 5.0    # Clearance from the outer body along patient lef
 AIR_PROFILE_VERSION = "internal-cavity-v10-lateral-margin"
 TS_QUALITY = "normal"
 TS_CPU_ONLY = False
-TS_GROUP_NAMES = ["Brain", "Lungs", "Thyroid", "Air", "CS"]
+TS_GROUP_NAMES = ["Brain", "SpinalCord", "Lung", "Thyroid", "OtherOrgans", "Air"]
 # ---------------------------------------------------------------------------
 SEGMENTATION_NAME = "SolidBody"
-BODY_NAME = "Body"
+BODY_NAME = "BodyShell"
 REMOVED_NAME = "Support"
-INTERNAL_LABEL_NAMES = ["Brain", "Lungs", "Thyroid", "CS", "Bone", "Eyes", "Parotid"]
-VOXEL_CLASS_PRIORITY = ["Body", "Bone", "Eyes", "Brain", "Parotid", "Thyroid", "Lungs", "CS", "Air", "Other"]
-FAT_LABEL_NAME = "Other"
+INTERNAL_LABEL_NAMES = [
+    "Brain", "SpinalCord", "Lung", "Thyroid", "OtherOrgans", "Bone",
+    "Eye_L", "Eye_R", "Parotid_L", "Parotid_R", "JugularVein_L", "JugularVein_R",
+]
+VOXEL_CLASS_PRIORITY = [
+    "BodyShell", "Bone", "Eye_L", "Eye_R", "Brain", "SpinalCord",
+    "Parotid_L", "Parotid_R", "JugularVein_L", "JugularVein_R", "Thyroid",
+    "Lung", "OtherOrgans", "Air", "OtherTissue",
+]
+FAT_LABEL_NAME = "OtherTissue"
 AIR_LABEL_NAME = "Air"
 # Fixed, distinct display colors. Training IDs do not depend on these colors.
 SEGMENT_COLORS = {
     'Air': (0.4196078431372549, 0.8392156862745098, 0.8196078431372549),  # #6bd6d1
-    'Body': (0.8, 0.48627450980392156, 0.3215686274509804),  # #cc7c52
+    'BodyShell': (0.8, 0.48627450980392156, 0.3215686274509804),  # #cc7c52
     'Bone': (0.7490196078431373, 0.7490196078431373, 0.7490196078431373),  # #bfbfbf
     'Brain': (0.6666666666666666, 0.5450980392156862, 0.8313725490196079),  # #aa8bd4
+    'SpinalCord': (0.5450980392156862, 0.4313725490196078, 0.7843137254901961),
     'Eyes': (0.4823529411764706, 0.7490196078431373, 0.4470588235294118),  # #7bbf72
-    'Lungs': (0.45098039215686275, 0.6862745098039216, 0.8862745098039215),  # #73afe2
+    'Lung': (0.45098039215686275, 0.6862745098039216, 0.8862745098039215),  # #73afe2
     'Thyroid': (0.9019607843137255, 0.803921568627451, 0.38823529411764707),  # #e6cd63
-    'CS': (0.8509803921568627, 0.4235294117647059, 0.45098039215686275),  # #d96c73
-    'Other': (0.8588235294117647, 0.6862745098039216, 0.5686274509803921),  # #dbaf91
+    'OtherOrgans': (0.8509803921568627, 0.4235294117647059, 0.45098039215686275),  # #d96c73
+    'OtherTissue': (0.8588235294117647, 0.6862745098039216, 0.5686274509803921),  # #dbaf91
     'GTV': (0.7803921568627451, 0.30980392156862746, 0.615686274509804),  # #c74f9d
-    'Parotid': (0.9490196078431372, 0.6509803921568628, 0.34509803921568627),  # #f2a658
+    'Eye_L': (0.35, 0.82, 0.92),
+    'Eye_R': (0.25, 0.65, 0.85),
+    'Parotid_L': (0.9490196078431372, 0.6509803921568628, 0.34509803921568627),  # #f2a658
+    'Parotid_R': (0.85, 0.45, 0.25),
+    'JugularVein_L': (0.85, 0.25, 0.35),
+    'JugularVein_R': (0.65, 0.15, 0.25),
     'Support': (0.5294117647058824, 0.5843137254901961, 0.6470588235294118),  # #8795a5
 }
 EYE_SOURCE_LABELS = {"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}
-INTERNAL_MAPPING_VERSION = "fixed-11-classes-brain-cord-cs-no-autochthon-v1"
+INTERNAL_MAPPING_VERSION = "han3d-15-classes-spinal-eyes-lungs-organs-tissue-jugular-v1"
 
 # Set by configured API artifacts before dependent modules import constants.
 # None retains legacy local/GET resume and prediction-cache behavior.

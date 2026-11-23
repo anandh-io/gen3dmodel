@@ -2,7 +2,7 @@
 
 The UI lists Auto-v1, Auto-v2, Model-v1. Existing API values remain compatible: Auto-v1=0, Model-v1=1. Auto-v2=2. Default remains Auto-v1.
 
-All three methods feed the existing saved-envelope/saved-shell and exclusive voxel ownership pipeline. Task selection, manual corrections, GTV/Bone/Tissues/Air/Fat order, dataset export, rollback and resumption remain shared.
+All three methods feed the existing saved-envelope/saved-shell and exclusive voxel ownership pipeline. Task selection, manual corrections, GTV/Bone/tissues/Air/OtherTissue order, dataset export, rollback and resumption remain shared.
 
 ## Body settings
 
@@ -20,4 +20,4 @@ Deploy the API source and pipeline files together, then use Reload in Gen3DModel
 
 Auto-v2 selection starts with working-script defaults: HU -500, posterior depth 145 mm, Opening 3 mm, Joint 0.50, outward thickness 3 mm, display smoothing 0.60. UI edits are retained separately for each method during the session. Explicit saved/API overrides remain honored. Auto-v2 resets editing masks/overwrite before body effects, and new results use opacity 1.0 (2D fill 0.35); legacy defaults and opacity remain unchanged.
 
-When a Body exists, every internal output class (including Bone and GTV) is clipped to its saved solid interior and excludes the preserved shell. Exterior artifacts in protected/manual outputs are removed, while their inside-domain voxels remain protected. RemovedBed_support is the sole diagnostic exception outside the domain. Source RTSTRUCT nodes are not modified. Explicit Bone/GTV-only runs without Body remain unbounded because they have no body reference. The final audit uses the fixed saved interior + shell, never an expanded Bone/GTV domain.
+When a BodyShell exists, every internal output class (including Bone and GTV) is clipped to its saved solid interior and excludes the preserved shell. Exterior artifacts in protected/manual outputs are removed, while their inside-domain voxels remain protected. Support is the sole diagnostic exception outside the domain. Source RTSTRUCT nodes are not modified. Explicit Bone/GTV-only runs without BodyShell remain unbounded because they have no body reference. The final audit uses the fixed saved interior + shell, never an expanded Bone/GTV domain.

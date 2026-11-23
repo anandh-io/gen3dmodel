@@ -2,7 +2,7 @@
 
 import numpy as np
 import hashlib
-from .config import FAT_LABEL_NAME, REMOVED_NAME
+from .config import BODY_NAME, FAT_LABEL_NAME, REMOVED_NAME
 from .air_fat import remove_small_air_islands
 
 
@@ -24,15 +24,17 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     unknown = set(names) - set(priority) - {diagnostic_name}
     if unknown:
         raise RuntimeError("No voxel priority defined for classes: %s" % ", ".join(sorted(unknown)))
-    without_body = "Body" not in names
-    if (without_body and (fill_gaps or np.any(skin) or set(names) - {"Bone", "GTV", diagnostic_name})) or (fill_gaps and FAT_LABEL_NAME not in names):
+    body_name = BODY_NAME if BODY_NAME in names else ("Body" if "Body" in names else BODY_NAME)
+    fat_name = FAT_LABEL_NAME if FAT_LABEL_NAME in names else ("Other" if "Other" in names else FAT_LABEL_NAME)
+    without_body = body_name not in names
+    if (without_body and (fill_gaps or np.any(skin) or set(names) - {"Bone", "GTV", diagnostic_name})) or (fill_gaps and fat_name not in names):
         raise RuntimeError("Body and final residual Other/fill classes are required.")
-    if not priority or priority[0] != "Body" or priority[-1] != FAT_LABEL_NAME:
-        raise RuntimeError("Priority must put Body first and residual Other/fill last.")
+    if not priority or priority[0] not in (BODY_NAME, "Body") or priority[-1] not in (FAT_LABEL_NAME, "Other"):
+        raise RuntimeError("Priority must put BodyShell first and residual OtherTissue last.")
     # Internal tissue ordering remains configurable within these fixed stages.
-    priority = (["Body"] + (["GTV"] if "GTV" in priority else []) + (["Bone"] if "Bone" in priority else [])
-                + [name for name in priority if name not in ("Body", "GTV", "Bone", "Air", FAT_LABEL_NAME)]
-                + (["Air"] if "Air" in priority else []) + [FAT_LABEL_NAME])
+    priority = ([body_name] + (["GTV"] if "GTV" in priority else []) + (["Bone"] if "Bone" in priority else [])
+                + [name for name in priority if name not in (BODY_NAME, "Body", "GTV", "Bone", "Air", FAT_LABEL_NAME, "Other")]
+                + (["Air"] if "Air" in priority else []) + [fat_name])
     domain = interior | skin
     claimed = skin.copy()
     report = {"classes": {}, "overlap_voxels": 0, "unassigned_voxels": 0, "outside_voxels": 0}
@@ -53,7 +55,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if name not in locked:
             continue
         mask = load(name)
-        if name == "Body":
+        if name == body_name:
             if not np.array_equal(mask, skin):
                 raise RuntimeError("Protected Body differs from the saved shell. Resolve the shell edit explicitly before continuing.")
         else:
@@ -86,12 +88,12 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if update:
             update("Assigning exclusive voxel ownership: %s..." % name)
         mask = load(name)
-        candidate = skin if name == "Body" else mask if without_body else mask & interior
+        candidate = skin if name == body_name else mask if without_body else mask & interior
         for protected in priority[priority.index(name) + 1:]:
             if protected in locked and np.any(candidate & load(protected)):
                 raise RuntimeError("Updating %s conflicts with protected %s. Include %s in the update or resolve the overlap manually." % (name, protected, protected))
         overlap = int(np.count_nonzero(mask & claimed))
-        if name == "Body":
+        if name == body_name:
             # Restore the exact saved shell, even if a previous run damaged it.
             clean = skin.copy()
         elif without_body:
@@ -104,7 +106,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if name == "Air":
             clean, removed_islands, removed_air_voxels = remove_small_air_islands(clean, air_minimum_size_voxels)
         filled = 0
-        if name == FAT_LABEL_NAME and fill_gaps:
+        if name == fat_name and fill_gaps:
             gaps = interior & ~claimed & ~clean
             filled = int(np.count_nonzero(gaps))
             clean |= gaps
@@ -134,7 +136,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     for name, expected in fingerprints.items():
         if fingerprint(load(name)) != expected:
             raise RuntimeError("Protected segment changed during processing: " + name)
-    report["shell_changed_voxels"] = int(np.count_nonzero(load("Body") ^ skin)) if not without_body else 0
+    report["shell_changed_voxels"] = int(np.count_nonzero(load(body_name) ^ skin)) if not without_body else 0
     if diagnostic_name in names:
         report["overlap_voxels"] += int(np.count_nonzero(load(diagnostic_name) & seen))
     if report["shell_changed_voxels"]:

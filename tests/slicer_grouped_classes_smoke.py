@@ -7,7 +7,8 @@ import numpy as np
 import slicer
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
-    slicer.util.mainWindow().hide()
+    if slicer.util.mainWindow() is not None:
+        slicer.util.mainWindow().hide()
     from solidbody_pipeline import pipeline as p
     from solidbody_pipeline.body import unpack_body_envelope
     ct = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLScalarVolumeNode", "AutoV2SmokeCT")
@@ -32,7 +33,7 @@ try:
     nodes = [n for n in slicer.util.getNodesByClass("vtkMRMLSegmentationNode") if n.GetAttribute("SolidBody.OuterBodyMode") == "auto-v2"]
     assert len(nodes) == 1, len(nodes)
     node = nodes[0]
-    body_id = node.GetSegmentation().GetSegmentIdBySegmentName("Body")
+    body_id = node.GetSegmentation().GetSegmentIdBySegmentName("BodyShell")
     shell = slicer.util.arrayFromSegmentBinaryLabelmap(node, body_id, ct).astype(bool)
     solid = unpack_body_envelope(node.GetAttribute("SolidBody.SolidEnvelope"), values.shape)
     assert shell.any() and not np.any(shell & solid)
@@ -68,7 +69,7 @@ try:
         return raw
     def specialist(slicer_arg, volume, ct_array, total, update, label, add, **kwargs):
         bone_id = None
-        for index, name in enumerate(("Bone", "Eyes", "Parotid", "CS"), 8):
+        for index, name in enumerate(("Bone", "Eye_L", "Eye_R", "Parotid_L", "Parotid_R", "JugularVein_L", "JugularVein_R"), 8):
             mask = np.zeros_like(solid)
             mask[coords[index]] = True
             ident = add(name, mask, (0.5, 0.5, 0.5))
@@ -81,11 +82,12 @@ try:
     def read(name):
         ident = node.GetSegmentation().GetSegmentIdBySegmentName(name)
         return slicer.util.arrayFromSegmentBinaryLabelmap(node, ident, ct).astype(bool)
-    assert read("Brain")[coords[0]] and read("Brain")[coords[1]]
-    assert all(read("CS")[coords[i]] for i in (2, 3, 4, 11)), "Vein/general CS union failed"
-    assert not read("CS")[coords[5]], "Discarded muscle was included in CS"
-    assert read("Other")[coords[5]], "Residual fill did not cover discarded muscle region"
-    assert read("Thyroid")[coords[6]] and read("Lungs")[coords[7]]
+    assert read("Brain")[coords[0]] and read("SpinalCord")[coords[1]]
+    assert all(read("OtherOrgans")[coords[i]] for i in (2, 3, 4)), "OtherOrgans union failed"
+    assert read("JugularVein_L")[coords[13]] and read("JugularVein_R")[coords[14]], "Jugular side split failed"
+    assert not read("OtherOrgans")[coords[5]], "Discarded muscle was included in OtherOrgans"
+    assert read("OtherTissue")[coords[5]], "Residual fill did not cover discarded muscle region"
+    assert read("Thyroid")[coords[6]] and read("Lung")[coords[7]]
     seg = node.GetSegmentation()
     names = {seg.GetNthSegment(i).GetName() for i in range(seg.GetNumberOfSegments())}
     assert not names & {"Fat", "OtherOrg", "Spinal cord", "Deep back muscle", "Thyroid gland", "Internal jugular vein", "Liver", "Heart", "RemovedBed_support"}, names
@@ -102,8 +104,8 @@ try:
     for index in range(seg.GetNumberOfSegments()):
         segment = seg.GetNthSegment(index)
         np.testing.assert_allclose(segment.GetColor(), SEGMENT_COLORS[segment.GetName()])
-    np.testing.assert_array_equal(read("Body"), shell)
-    print("GROUPED_CLASSES_BRAIN_CS_SUPPORT_AND_RESIDUAL_PASSED", flush=True)
+    np.testing.assert_array_equal(read("BodyShell"), shell)
+    print("HAN3D_CLASSES_SIDE_SPLIT_SUPPORT_AND_RESIDUAL_PASSED", flush=True)
     slicer.app.exit(0)
 except BaseException:
     traceback.print_exc()

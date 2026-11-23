@@ -42,6 +42,14 @@ def create_bone_from_totalsegmentator(
             return "right"
         return None
 
+    def side_for_label(label_name, prefix):
+        normalized_name = label_name.lower().replace("_", "").replace(" ", "")
+        if normalized_name in (prefix + "left", prefix + "l"):
+            return "left"
+        if normalized_name in (prefix + "right", prefix + "r"):
+            return "right"
+        return None
+
     jugular_label_names = {
         "internal_jugular_vein_left",
         "internal_jugular_vein_right",
@@ -85,9 +93,9 @@ def create_bone_from_totalsegmentator(
     # It owns this node and removes it only after all consumers have finished.
     gc.collect()
 
-    eyes_mask = np.zeros(ct.shape, dtype=bool)
-    parotid_mask = np.zeros(ct.shape, dtype=bool)
-    jugular_veins_mask = np.zeros(ct.shape, dtype=bool)
+    eyes_mask = {"left": np.zeros(ct.shape, dtype=bool), "right": np.zeros(ct.shape, dtype=bool)}
+    parotid_mask = {"left": np.zeros(ct.shape, dtype=bool), "right": np.zeros(ct.shape, dtype=bool)}
+    jugular_veins_mask = {"left": np.zeros(ct.shape, dtype=bool), "right": np.zeros(ct.shape, dtype=bool)}
     craniofacial_found = set()
     craniofacial_present = set()
     eye_labels_found = set()
@@ -211,12 +219,16 @@ def create_bone_from_totalsegmentator(
                     and label_name in jugular_label_names
                 ):
                     jugular_labels_found.add(label_name)
-                if label_name in eye_label_names:
-                    eyes_mask |= label_mask
+                eye_side = side_for_label(label_name, "eye")
+                if eye_side is None and label_name in ("optic_nerve_left", "optic_nerve_right"):
+                    eye_side = "left" if label_name.endswith("left") else "right"
+                if eye_side is not None:
+                    eyes_mask[eye_side] |= label_mask
                 elif parotid_label_side is not None:
-                    parotid_mask |= label_mask
+                    parotid_mask[parotid_label_side] |= label_mask
                 elif label_name in jugular_label_names:
-                    jugular_veins_mask |= label_mask
+                    jugular_side = "left" if label_name.endswith("left") else "right"
+                    jugular_veins_mask[jugular_side] |= label_mask
                 else:
                     bone_mask |= label_mask
                     labels_used.add(label_name)
@@ -269,16 +281,17 @@ def create_bone_from_totalsegmentator(
     bone_id = add_final_segment(
         "Bone", bone_mask, (0.83, 0.83, 0.83), visible=True
     )
-    add_final_segment("Eyes", eyes_mask, (0.35, 0.82, 0.92))
-    add_final_segment("Parotid", parotid_mask, (0.72, 0.46, 0.75))
-    add_final_segment(
-        "CS", jugular_veins_mask, (0.85, 0.25, 0.35)
-    )
+    add_final_segment("Eye_L", eyes_mask["left"], (0.35, 0.82, 0.92))
+    add_final_segment("Eye_R", eyes_mask["right"], (0.25, 0.65, 0.85))
+    add_final_segment("Parotid_L", parotid_mask["left"], (0.95, 0.65, 0.35))
+    add_final_segment("Parotid_R", parotid_mask["right"], (0.85, 0.45, 0.25))
+    add_final_segment("JugularVein_L", jugular_veins_mask["left"], (0.85, 0.25, 0.35))
+    add_final_segment("JugularVein_R", jugular_veins_mask["right"], (0.65, 0.15, 0.25))
     print(
         "Bone created from selected TotalSegmentator labels: %s"
         % ", ".join(sorted(labels_used))
     )
-    print("Added one Eyes segment from both eyes and both optic nerves.")
-    print("Added one Parotid segment combining left/right parotid labels.")
-    print("Added one Internal jugular vein segment from left/right labels.")
+    print("Added separate Eye_L/Eye_R segments from the eye and optic-nerve labels.")
+    print("Added separate Parotid_L/Parotid_R segments.")
+    print("Added separate JugularVein_L/JugularVein_R segments.")
     return bone_id

@@ -29,7 +29,7 @@ def _source_defaults():
 _DEFAULTS = _source_defaults()
 # Each entry is (JSON type, group, description, extra verified/proposed choices).
 _DEFINITIONS = {
-    "tasks": ("array", "input", "Selected output stages. Execution order is Body, optional GTV, Bone, Tissues, Air, Other (legacy task key fat).", {"items": {"type": "string", "enum": ["body", "gtv", "bone", "tissues", "air", "fat"]}, "minItems": 1, "uniqueItems": True}),
+    "tasks": ("array", "input", "Selected output stages. Execution order is BodyShell, optional GTV, Bone/specialist classes, tissues, Air, OtherTissue (legacy task key fat).", {"items": {"type": "string", "enum": ["body", "gtv", "bone", "tissues", "air", "fat"]}, "minItems": 1, "uniqueItems": True}),
     "target": ("string", "input", "Original/2.5 retains native CT; 1/0.5 selects an existing validated interpolated CT.", {"enum": ["original", "2.5", "1", "0.5"]}),
     "speed": ("string", "inference", "Total inference quality; specialist tasks stay normal.", {"enum": ["normal", "fast", "fastest"]}),
     "outer_body": ("integer", "body", "0: Auto-v1 (legacy manual); 2: Auto-v2 (joint smoothing, outward mm shell); 1: Model-v1 (TotalSegmentator).", {"enum": [0, 2, 1]}),
@@ -55,7 +55,7 @@ _DEFINITIONS = {
     "AIR_MIN_ISLAND_VOXELS": ("integer", "air", "Remove six-connected Air islands strictly smaller than this count; zero disables.", {"minimum": 0}),
     "TS_CPU_ONLY": ("boolean", "inference", "CPU-only flag for total inference; does not control specialists or AI body.", {}),
     "SEGMENTATION_NAME": ("string", "output", "Local output segmentation name prefix, not a filesystem path.", {}),
-    "VOXEL_CLASS_PRIORITY": ("array", "ownership", "Every defined class exactly once, Body first and Other last.", {"items": {"type": "string", "enum": _DEFAULTS["VOXEL_CLASS_PRIORITY"]}, "uniqueItems": True, "minItems": len(_DEFAULTS["VOXEL_CLASS_PRIORITY"]), "maxItems": len(_DEFAULTS["VOXEL_CLASS_PRIORITY"]), "prefixItems": [{"const": "Body"}] + [{} for _ in range(len(_DEFAULTS["VOXEL_CLASS_PRIORITY"]) - 2)] + [{"const": "Other"}]}),
+    "VOXEL_CLASS_PRIORITY": ("array", "ownership", "Every defined class exactly once, BodyShell first and OtherTissue last.", {"items": {"type": "string", "enum": _DEFAULTS["VOXEL_CLASS_PRIORITY"]}, "uniqueItems": True, "minItems": len(_DEFAULTS["VOXEL_CLASS_PRIORITY"]), "maxItems": len(_DEFAULTS["VOXEL_CLASS_PRIORITY"]), "prefixItems": [{"const": "BodyShell"}] + [{} for _ in range(len(_DEFAULTS["VOXEL_CLASS_PRIORITY"]) - 2)] + [{"const": "OtherTissue"}]}),
 }
 
 _REGISTRY = {}
@@ -161,14 +161,14 @@ def resolve_configuration(body):
         if name == "tasks":
             allowed = {"body", "gtv", "bone", "tissues", "air", "fat"}
             if not value or any(type(item) is not str or item not in allowed for item in value) or len(value) != len(set(value)):
-                error(path, "Select at least one unique task: body, gtv, bone, tissues, air, fat.")
+                error(path, "Select at least one unique task: body, gtv, bone, tissues, air, fat (OtherTissue).")
                 continue
         if name == "VOXEL_CLASS_PRIORITY":
             expected = _REGISTRY[name]["default"]
             if (not all(type(item) is str for item in value)
                     or len(value) != len(expected) or set(value) != set(expected)
-                    or value[0] != "Body" or value[-1] != "Other"):
-                error(path, "Must contain every defined class exactly once, with Body first and Other last.")
+                    or value[0] != "BodyShell" or value[-1] != "OtherTissue"):
+                error(path, "Must contain every defined class exactly once, with BodyShell first and OtherTissue last.")
                 continue
         if name == "SEGMENTATION_NAME" and ("/" in value or "\\" in value or "\x00" in value):
             error(path, "Must be a node name prefix, not a path.")

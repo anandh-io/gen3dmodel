@@ -91,7 +91,7 @@ class SpecialistTaskOrderTests(unittest.TestCase):
     def test_all_specialists_run_before_combined_validation(self):
         result, outputs = self.exercise()
         self.assertEqual(result, "Bone")
-        self.assertEqual(set(outputs), {"Bone", "Eyes", "Parotid", "CS"})
+        self.assertEqual(set(outputs), {"Bone", "Eye_L", "Eye_R", "Parotid_L", "Parotid_R", "JugularVein_L", "JugularVein_R"})
         self.assertTrue(all(mask.any() for mask in outputs.values()))
 
     def test_missing_required_labels_still_fail_after_tasks_run(self):
@@ -112,8 +112,8 @@ class SpecialistTaskOrderTests(unittest.TestCase):
         result, outputs = self.exercise(empty_teeth=True)
         self.assertEqual(result, "Bone")
         self.assertTrue(outputs["Bone"].any())
-        self.assertTrue(outputs["Eyes"].any())
-        self.assertTrue(outputs["CS"].any())
+        self.assertTrue(outputs["Eye_L"].any())
+        self.assertTrue(outputs["JugularVein_L"].any())
 
     def test_empty_optional_zygomatic_components_do_not_block_other_structures(self):
         result, outputs = self.exercise(empty_optional=True)
@@ -123,8 +123,8 @@ class SpecialistTaskOrderTests(unittest.TestCase):
     def test_both_optic_nerves_are_merged_into_eyes(self):
         result, outputs = self.exercise(distinct_eye_voxels=True)
         self.assertEqual(result, "Bone")
-        self.assertEqual(int(outputs["Eyes"].sum()), 4)
-        self.assertTrue(outputs["Eyes"].flat[:4].all())
+        self.assertEqual(int(outputs["Eye_L"].sum() + outputs["Eye_R"].sum()), 4)
+        self.assertTrue(outputs["Eye_L"].any() and outputs["Eye_R"].any())
 
 
 if __name__ == "__main__":

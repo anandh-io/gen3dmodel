@@ -723,8 +723,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             segments = segmentation.GetSegmentation()
             existing_id = segments.GetSegmentIdBySegmentName(segment_name)
             if existing_id:
-                # CS comes from both specialist jugular veins and general organs.
-                if segment_name != "CS":
+                # OtherOrgans can receive general predictions plus specialist contributions.
+                if segment_name != "OtherOrgans":
                     raise RuntimeError("Duplicate final output class: " + segment_name)
                 existing_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                     segmentation, existing_id, volume
@@ -813,7 +813,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     if total_seg.GetNumberOfSegments() != general_label_count:
                         raise RuntimeError("General prediction labels changed during Bone extraction. Tissue assembly stopped to prevent empty results.")
                     # Merge one final class at a time to limit temporary memory use.
-                    # All non-bone labels not assigned to a named class go to CS.
+                    # All non-bone labels not assigned to a named class go to OtherOrgans.
                     for group_name in TS_GROUP_NAMES:
                         if group_name == AIR_LABEL_NAME and "air" not in run_tasks:
                             continue
@@ -853,9 +853,9 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 segmentation.SetAttribute("SolidBody.PipelineStage", "internal_complete")
 
                 print("Selected inference outputs complete: %s." % ", ".join(task for task in ("bone", "tissues") if task in run_tasks))
-                print("Unassigned non-bone labels were grouped into CS.")
+                print("Unassigned non-bone labels were grouped into OtherOrgans.")
                 print("Bone uses selected TotalSegmentator labels and retains separate bone components.")
-                print("Deep back muscle predictions are discarded; Spinal cord is merged into Brain.")
+                print("Deep back muscle predictions are discarded; Spinal cord is retained as SpinalCord.")
             except Exception as extraction_error:
                 message = "The outer body is complete, but internal-tissue and Bone extraction did not finish: %s" % extraction_error
                 print(message)
@@ -883,7 +883,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                         continue
                     # Reassign low-HU airway voxels out of the catch-all group
                     # into the dedicated Air segment below.
-                    if source_name == "CS" and source_name not in protected_names:
+                    if source_name == "OtherOrgans" and source_name not in protected_names:
                         continue
                     occupied_before_air |= slicer.util.arrayFromSegmentBinaryLabelmap(
                         segmentation, source_id, volume
@@ -908,8 +908,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 air_mask = trim_lateral_air(
                     air_mask, solid_body_mask, ijk_to_ras, AIR_LATERAL_MARGIN_MM
                 )
-                other_org_id = segmentation_object.GetSegmentIdBySegmentName("CS")
-                if other_org_id and "CS" not in protected_names and np.any(air_mask):
+                other_org_id = segmentation_object.GetSegmentIdBySegmentName("OtherOrgans")
+                if other_org_id and "OtherOrgans" not in protected_names and np.any(air_mask):
                     other_org_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                         segmentation, other_org_id, volume
                     ).astype(bool)
@@ -918,7 +918,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                         other_org_mask.astype(np.uint8), segmentation, other_org_id, volume
                     )
 
-                # Clear CS using the original candidates above so
+                # Clear OtherOrgans using the original candidates above so
                 # trimmed Air stays available for the Other fill.
                 air_id = segmentation_object.AddEmptySegment(
                     AIR_LABEL_NAME, AIR_LABEL_NAME, SEGMENT_COLORS[AIR_LABEL_NAME]

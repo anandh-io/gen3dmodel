@@ -42,22 +42,22 @@ The exporter rejects overlapping masks, unknown segment names, missing required
 classes, transformed inputs, and a CT that differs from the segmentation's recorded
 reference. Harden transforms and finish segmentation before exporting.
 
-For a new dataset, IDs are background=0, Air=1, Body=2, Bone=3, Brain=4,
-Eyes=5, Lungs=6, Thyroid=7, CS=8, Other=9, GTV=10, Parotid=11.
-Brain includes Spinal cord. CS merges jugular veins, Liver, Heart and OtherOrg.
-Deep back muscle predictions are discarded. Support is reference-only and never
-appears in training labels. GTV remains in metadata even when absent in a case.
+For a new dataset, use the HAN3D IDs: Background=0, Air=1, BodyShell=2,
+Bone=3, Brain=4, SpinalCord=5, Eye_L=6, Eye_R=7, Lung=8, Thyroid=9,
+OtherOrgans=10, OtherTissue=11, Parotid_L=12, Parotid_R=13,
+JugularVein_L=14 and JugularVein_R=15. OtherOrgans contains remaining organs
+including heart, liver and nerves. OtherTissue is the residual/fat category.
+Support is reference-only and never appears in training labels. GTV remains an
+optional auxiliary scene segment and is not part of the fixed training IDs.
 See [Final classes](FINAL_CLASSES.md) for the complete mapping.
 Old dataset class schemes are rejected; use a new dataset folder rather than
 changing an existing dataset's IDs.
-For an existing dataset, its
-integer class mapping is reused unchanged, even if its class order differs.
-All required class names must exist. Only single-channel CT `.nii.gz` datasets
-with unique consecutive integer class IDs are supported; incompatible metadata
-is reported rather than rewritten or guessed. Extra metadata fields are preserved.
-An older dataset without a GTV mapping cannot receive a visible GTV segment until
-its mapping is explicitly extended; the exporter will report the unmapped class
-instead of changing existing class IDs automatically.
+For an existing HAN3D dataset, its integer class mapping is reused unchanged.
+All 15 required class names must exist. Only single-channel CT `.nii.gz`
+datasets with unique consecutive integer class IDs are supported; incompatible
+metadata is reported rather than rewritten or guessed. Extra metadata fields
+are preserved. Older pre-HAN3D mappings are rejected for new exports so class
+IDs cannot be changed accidentally.
 
 Existing CT/label pairs are checked for readable voxel data, matching geometry,
 and allowed class values. Missing pairs, missing scenes, and patient subfolders

@@ -1,28 +1,33 @@
-# Fixed final classes
+# HAN3D final classes
 
-Training labels for new datasets use the following fixed names and default IDs:
+New patient segmentations use this fixed training schema:
 
 | ID | Class | Sources |
-|---|---|---|
-| 0 | background | Unlabeled / hidden voxels |
-| 1 | Air | Existing Air stage |
-| 2 | Body | Preserved outer skin shell |
-| 3 | Bone | Existing Bone predictions |
-| 4 | Brain | Brain plus Spinal cord |
-| 5 | Eyes | Both eyes and optic nerves |
-| 6 | Lungs | All lung labels |
-| 7 | Thyroid | Thyroid gland |
-| 8 | CS | Internal jugular veins, Liver, Heart and remaining OtherOrg predictions |
-| 9 | Other | Existing residual Fat fill |
-| 10 | GTV | Optional source RTSTRUCT tumor; class stays in dataset.json even when absent |
-| 11 | Parotid | Left and right parotids |
+|---:|---|---|
+| 0 | Background | Unlabeled / hidden voxels |
+| 1 | Air | CT cavity Air and trachea |
+| 2 | BodyShell | Preserved outer shell |
+| 3 | Bone | Bone and craniofacial bone predictions |
+| 4 | Brain | Brain predictions |
+| 5 | SpinalCord | Spinal cord prediction |
+| 6 | Eye_L | Left eye and left optic nerve |
+| 7 | Eye_R | Right eye and right optic nerve |
+| 8 | Lung | All lung predictions |
+| 9 | Thyroid | Thyroid gland |
+| 10 | OtherOrgans | Remaining organs, including heart, liver and nerves |
+| 11 | OtherTissue | Residual/fat fill |
+| 12 | Parotid_L | Left parotid |
+| 13 | Parotid_R | Right parotid |
+| 14 | JugularVein_L | Left internal jugular vein |
+| 15 | JugularVein_R | Right internal jugular vein |
 
-Support is the twelfth scene class: removed bed/support reference only. It has no training class ID, is excluded from label export, hidden by default but viewable in 3D using its visibility eye. Its closed-surface representation and reference labelmap remain intact. Its labelmap remains in the complete scene bundle. Exclude Support when manually exporting models; its 3D reference mesh is intended for inspection only. Dataset label export excludes it regardless of visibility.
+`Support` remains a reference-only scene segment and is excluded from training
+labels. `GTV` remains an optional RTSTRUCT auxiliary segment when selected, but
+is not part of the fixed HAN3D training IDs. Existing patient scenes and old
+dataset mappings are not renamed automatically; use this schema for the next
+patient and a new compatible dataset mapping.
 
-Deep back muscle (autochthon) predictions are discarded, rather than merged into CS or Brain. Those voxels can be assigned by remaining classes, including residual Other, so complete body coverage is maintained. Brain/Spinal cord and all CS sources are merged by voxel union. The original RTSTRUCT nodes are unchanged.
-
-Execution remains Body -> selected GTV -> Bone -> selected tissues -> Air -> Other. The API task key `fat` is retained for existing clients; the UI displays Other and writes an Other segment. Shell protection, fixed body clipping and manual inside-body corrections remain active.
-
-This is a new class-schema version. Old scenes/results are not silently renamed or merged, and old exported dataset mappings are rejected. Use a new dataset folder for this class scheme. Existing data and class IDs are preserved. Existing settings files with the old VOXEL_CLASS_PRIORITY require updated defaults for this new schema.
-
-Empty upper/lower teeth masks are allowed with an empty-label warning. Upper/lower teeth files may also be absent; available Bone is retained without them. Any teeth file that is present must remain readable and match CT geometry. Skull remains required/nonempty, and a completely empty combined Bone mask is rejected. This permits toothless cases without dropping valid skull/jaw/other Bone predictions.
+Processing order remains BodyShell → optional GTV → Bone/specialist classes →
+tissues → Air → OtherTissue. Voxel ownership gives specialist classes
+priority over OtherOrgans and OtherTissue, while preserving the body shell and
+manual corrections.

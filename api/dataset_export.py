@@ -11,9 +11,11 @@ import zipfile
 
 
 DATASET_CLASSES = (
-    "Air", "Body", "Bone", "Brain", "Eyes", "Lungs", "Thyroid", "CS", "Other", "Parotid",
+    "Air", "BodyShell", "Bone", "Brain", "SpinalCord", "Eye_L", "Eye_R", "Lung",
+    "Thyroid", "OtherOrgans", "OtherTissue", "Parotid_L", "Parotid_R",
+    "JugularVein_L", "JugularVein_R",
 )
-TRAINING_CLASS_ORDER = ("Air", "Body", "Bone", "Brain", "Eyes", "Lungs", "Thyroid", "CS", "Other", "GTV", "Parotid")
+TRAINING_CLASS_ORDER = DATASET_CLASSES
 
 
 
@@ -118,7 +120,7 @@ def validate_mapping(metadata):
     if max(labels.values()) > 65535:
         raise ValueError("Class IDs exceed the supported uint16 range.")
     if set(labels) != {"background", *TRAINING_CLASS_ORDER}:
-        raise ValueError("This dataset uses a different class schema. Select a new dataset folder for the fixed 11 training classes; existing class IDs were not changed.")
+        raise ValueError("This dataset uses a different class schema. Select a new dataset folder for the fixed HAN3D 15-class mapping; existing class IDs were not changed.")
     missing = set(DATASET_CLASSES) - set(labels)
     if missing:
         raise ValueError("Existing mapping is missing classes: " + ", ".join(sorted(missing)))
@@ -332,7 +334,9 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         names = [seg.GetNthSegment(i).GetName() for i in range(seg.GetNumberOfSegments())]
         if len(names) != len(set(names)):
             raise ValueError("Duplicate segment names; class mapping would be ambiguous.")
-        unknown = set(names) - set(labels) - {"Support"}
+        # Support and optional RTSTRUCT GTV remain auxiliary scene segments,
+        # not HAN3D training classes.
+        unknown = set(names) - set(labels) - {"Support", "GTV"}
         missing = set(DATASET_CLASSES) - set(names)
         if unknown or missing or "background" in names:
             raise ValueError("Segment mapping mismatch. Missing: %s; unknown: %s" % (sorted(missing), sorted(unknown)))
@@ -349,7 +353,7 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             segment_id = seg.GetSegmentIdBySegmentName(name)
             if not value or not segment_id:
                 continue
-            if name == "Support" or not display.GetSegmentVisibility(segment_id):
+            if name in ("Support", "GTV") or not display.GetSegmentVisibility(segment_id):
                 continue
             progress("Exporting class: " + name)
             mask = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, segment_id, volume).astype(bool)

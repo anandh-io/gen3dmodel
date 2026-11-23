@@ -8,21 +8,21 @@ class GroupedClassTests(unittest.TestCase):
     def test_unique_palette_and_requested_colors(self):
         from solidbody_pipeline.config import SEGMENT_COLORS
         self.assertEqual(len(SEGMENT_COLORS), len(set(SEGMENT_COLORS.values())))
-        self.assertEqual(SEGMENT_COLORS["Body"], tuple(v / 255 for v in (204, 124, 82)))
-        self.assertEqual(SEGMENT_COLORS["Other"], tuple(v / 255 for v in (219, 175, 145)))
+        self.assertEqual(SEGMENT_COLORS["BodyShell"], tuple(v / 255 for v in (204, 124, 82)))
+        self.assertEqual(SEGMENT_COLORS["OtherTissue"], tuple(v / 255 for v in (219, 175, 145)))
         self.assertEqual(len(set(SEGMENT_COLORS["Bone"])), 1)
-        self.assertGreater(SEGMENT_COLORS["CS"][0], SEGMENT_COLORS["CS"][1])
+        self.assertGreater(SEGMENT_COLORS["OtherOrgans"][0], SEGMENT_COLORS["OtherOrgans"][1])
 
     def test_source_mapping(self):
-        for source in ("brain", "spinal_cord"):
-            self.assertEqual(group_total_label(source), "Brain")
+        self.assertEqual(group_total_label("brain"), "Brain")
+        self.assertEqual(group_total_label("spinal_cord"), "SpinalCord")
         for source in ("liver", "heart", "kidney_left"):
-            self.assertEqual(group_total_label(source), "CS")
+            self.assertEqual(group_total_label(source), "OtherOrgans")
         self.assertEqual(group_total_label("thyroid_gland"), "Thyroid")
         self.assertEqual(group_total_label("autochthon_left"), "Discard")
         self.assertEqual(group_total_label("autochthon_right"), "Discard")
         self.assertEqual(REMOVED_NAME, "Support")
-        self.assertEqual(FAT_LABEL_NAME, "Other")
+        self.assertEqual(FAT_LABEL_NAME, "OtherTissue")
         self.assertNotIn("Deep back muscle", INTERNAL_LABEL_NAMES)
         self.assertEqual(len(INTERNAL_LABEL_NAMES), len(set(INTERNAL_LABEL_NAMES)))
 
@@ -31,9 +31,12 @@ class GroupedClassTests(unittest.TestCase):
         metadata = {"labels": labels, "channel_names": {"0": "CT"}, "file_ending": ".nii.gz"}
         self.assertEqual(validate_mapping(metadata), labels)
         self.assertNotIn("Support", labels)
-        self.assertEqual(labels["GTV"], 10)
-        self.assertEqual(labels["Parotid"], 11)
+        self.assertEqual(labels, {"background": 0, "Air": 1, "BodyShell": 2, "Bone": 3,
+                                  "Brain": 4, "SpinalCord": 5, "Eye_L": 6, "Eye_R": 7,
+                                  "Lung": 8, "Thyroid": 9, "OtherOrgans": 10,
+                                  "OtherTissue": 11, "Parotid_L": 12, "Parotid_R": 13,
+                                  "JugularVein_L": 14, "JugularVein_R": 15})
         legacy = json.loads(json.dumps(metadata))
-        legacy["labels"]["Fat"] = legacy["labels"].pop("Other")
+        legacy["labels"]["Fat"] = legacy["labels"].pop("OtherTissue")
         with self.assertRaisesRegex(ValueError, "different class schema"):
             validate_mapping(legacy)
