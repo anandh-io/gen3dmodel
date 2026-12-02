@@ -63,7 +63,7 @@ _arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="12" heigh
 UI_STYLE = UI_STYLE.replace("GEN3D_ARROW_PATH", _arrow_file.as_posix())
 UI_STYLE += "\nQLabel#VolumeInfo { background: #F0F1F3; border: none; border-radius: 4px; color: #30343B; padding: 5px 7px; font-size: 11px; font-weight: normal; }\n"
 
-ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
+ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel v2.0</b> - Developed by Anandh S, IIT Madras.</p>
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
 
 
@@ -200,7 +200,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
         logo.setPixmap(icon.pixmap(36, 36))
         brand_layout.addWidget(logo)
-        title = qt.QLabel("Gen3DModel")
+        title = qt.QLabel("Gen3DModel v2.0")
         title.setObjectName("Gen3DTitle")
         font = title.font
         font.setBold(True)

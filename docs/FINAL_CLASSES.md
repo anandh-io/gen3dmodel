@@ -1,25 +1,27 @@
-# HAN3D final classes
+# HAN3D segmentation classes
 
-New patient segmentations use this fixed training schema:
+New patient segmentations use this label schema:
 
 | ID | Class | Sources |
 |---:|---|---|
-| 0 | Background | Unlabeled / hidden voxels |
-| 1 | Air | CT cavity Air and trachea |
-| 2 | BodyShell | Preserved outer shell |
-| 3 | Bone | Bone and craniofacial bone predictions |
-| 4 | Brain | Brain predictions |
-| 5 | SpinalCord | Spinal cord prediction |
-| 6 | Eye_L | Left eye and left optic nerve |
-| 7 | Eye_R | Right eye and right optic nerve |
-| 8 | Lung | All lung predictions |
-| 9 | Thyroid | Thyroid gland |
-| 10 | OtherOrgans | Remaining organs, including heart, liver and nerves |
-| 11 | OtherTissue | Residual/fat fill |
-| 12 | Parotid_L | Left parotid |
-| 13 | Parotid_R | Right parotid |
-| 14 | JugularVein_L | Left internal jugular vein |
-| 15 | JugularVein_R | Right internal jugular vein |
+| — | Body | Preserved outer shell |
+| — | Support | Reference-only bed/support mask |
+| — | Lung | Lung predictions |
+| — | Brain | Brain predictions |
+| — | SpinalCord | Spinal cord prediction |
+| — | Skull, Mandible | Separate craniofacial bone labels |
+| — | C1–C7 | Separate cervical vertebra labels |
+| — | Bone | Remaining bone predictions |
+| — | Eye_L, Eye_R | Left/right eye and optic-nerve labels |
+| — | Submandibular_L, Submandibular_R | Left/right submandibular glands |
+| — | Parotid_L, Parotid_R | Left/right parotid glands |
+| — | Thyroid | Thyroid gland |
+| — | InternalJugular_L, InternalJugular_R | Left/right internal jugular veins |
+| — | CricoidCartilage | Cricoid cartilage |
+| — | SubclavianArtery_L, SubclavianArtery_R | Left/right subclavian arteries |
+| — | CommonCarotidArtery_L, CommonCarotidArtery_R | Left/right common carotid arteries |
+| — | Air | CT cavity Air and trachea |
+| — | GTV | Optional RTSTRUCT auxiliary label |
 
 `Support` remains a reference-only scene segment and is excluded from training
 labels. `GTV` remains an optional RTSTRUCT auxiliary segment when selected, but
@@ -27,7 +29,9 @@ is not part of the fixed HAN3D training IDs. Existing patient scenes and old
 dataset mappings are not renamed automatically; use this schema for the next
 patient and a new compatible dataset mapping.
 
-Processing order remains BodyShell → optional GTV → Bone/specialist classes →
-tissues → Air → OtherTissue. Voxel ownership gives specialist classes
-priority over OtherOrgans and OtherTissue, while preserving the body shell and
-manual corrections.
+`OtherOrgans`, `OtherTissue`, `InternalCarotid_L`, `InternalCarotid_R`, and
+the old `BodyShell`/`JugularVein_*` names are no longer generated for new
+results. Existing scenes are not renamed automatically.
+
+Processing order remains Body → optional GTV → bone and specialist structures
+→ tissues → Air. Support is reference-only and GTV is auxiliary.

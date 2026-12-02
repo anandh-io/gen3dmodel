@@ -678,14 +678,12 @@ def group_total_label(segment_id):
         return "Thyroid"
     if name.startswith("autochthon"):
         return "Discard"
-    if name == "liver":
-        return "OtherOrgans"
-    if name == "heart":
-        return "OtherOrgans"
     bone_exact = {"skull", "sacrum", "sternum", "costalcartilages"}
     bone_prefixes = (
         "vertebrae", "rib", "hip", "humerus", "scapula", "clavicula", "femur"
     )
     if name in bone_exact or name.startswith(bone_prefixes):
         return "Discard"
-    return "OtherOrgans"
+    # The final schema intentionally has no catch-all organ/tissue class.
+    # Unsupported TotalSegmentator labels are omitted rather than merged.
+    return "Discard"

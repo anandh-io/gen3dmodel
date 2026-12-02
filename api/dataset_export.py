@@ -11,9 +11,11 @@ import zipfile
 
 
 DATASET_CLASSES = (
-    "Air", "BodyShell", "Bone", "Brain", "SpinalCord", "Eye_L", "Eye_R", "Lung",
-    "Thyroid", "OtherOrgans", "OtherTissue", "Parotid_L", "Parotid_R",
-    "JugularVein_L", "JugularVein_R",
+    "Air", "Body", "Bone", "Skull", "Mandible", "C1", "C2", "C3", "C4", "C5", "C6", "C7",
+    "Brain", "SpinalCord", "Eye_L", "Eye_R", "Lung", "Submandibular_L", "Submandibular_R",
+    "Parotid_L", "Parotid_R", "Thyroid", "InternalJugular_L", "InternalJugular_R",
+    "CricoidCartilage", "SubclavianArtery_L", "SubclavianArtery_R",
+    "CommonCarotidArtery_L", "CommonCarotidArtery_R",
 )
 TRAINING_CLASS_ORDER = DATASET_CLASSES
 
@@ -160,7 +162,7 @@ def validate_mapping(metadata):
     if max(labels.values()) > 65535:
         raise ValueError("Class IDs exceed the supported uint16 range.")
     if set(labels) != {"background", *TRAINING_CLASS_ORDER}:
-        raise ValueError("This dataset uses a different class schema. Select a new dataset folder for the fixed HAN3D 15-class mapping; existing class IDs were not changed.")
+        raise ValueError("This dataset uses a different class schema. Select a new dataset folder for the fixed HAN3D 29-class mapping; existing class IDs were not changed.")
     missing = set(DATASET_CLASSES) - set(labels)
     if missing:
         raise ValueError("Existing mapping is missing classes: " + ", ".join(sorted(missing)))

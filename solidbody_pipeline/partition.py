@@ -11,8 +11,8 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
                      air_minimum_size_voxels=0, locked_names=()):
     """Stream one class at a time; higher-priority classes claim voxels first.
 
-    The domain is the pre-shell body interior plus outward skin. The existing
-    Fat class is the residual fill label, not a new HU-based fat prediction.
+    The domain is the pre-shell body interior plus outward skin. Residual
+    unlabeled voxels remain background when no catch-all class is configured.
     Re-read written masks to verify the actual stored output before returning.
     """
     if interior.shape != skin.shape:
@@ -25,16 +25,17 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     if unknown:
         raise RuntimeError("No voxel priority defined for classes: %s" % ", ".join(sorted(unknown)))
     body_name = BODY_NAME if BODY_NAME in names else ("Body" if "Body" in names else BODY_NAME)
-    fat_name = FAT_LABEL_NAME if FAT_LABEL_NAME in names else ("Other" if "Other" in names else FAT_LABEL_NAME)
+    fat_name = FAT_LABEL_NAME if FAT_LABEL_NAME in names else ("Other" if "Other" in names else None)
     without_body = body_name not in names
-    if (without_body and (fill_gaps or np.any(skin) or set(names) - {"Bone", "GTV", diagnostic_name})) or (fill_gaps and fat_name not in names):
-        raise RuntimeError("Body and final residual Other/fill classes are required.")
-    if not priority or priority[0] not in (BODY_NAME, "Body") or priority[-1] not in (FAT_LABEL_NAME, "Other"):
-        raise RuntimeError("Priority must put BodyShell first and residual OtherTissue last.")
+    if without_body and (fill_gaps or np.any(skin) or set(names) - {"Bone", "GTV", diagnostic_name}):
+        raise RuntimeError("Body is required for this operation.")
+    if not priority or priority[0] not in (BODY_NAME, "Body"):
+        raise RuntimeError("Priority must put Body first.")
     # Internal tissue ordering remains configurable within these fixed stages.
     priority = ([body_name] + (["GTV"] if "GTV" in priority else []) + (["Bone"] if "Bone" in priority else [])
                 + [name for name in priority if name not in (BODY_NAME, "Body", "GTV", "Bone", "Air", FAT_LABEL_NAME, "Other")]
-                + (["Air"] if "Air" in priority else []) + [fat_name])
+                + (["Air"] if "Air" in priority else [])
+                + ([fat_name] if fat_name is not None else []))
     domain = interior | skin
     claimed = skin.copy()
     report = {"classes": {}, "overlap_voxels": 0, "unassigned_voxels": 0, "outside_voxels": 0}

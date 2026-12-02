@@ -1,4 +1,4 @@
-"""Bone, eye, and jugular-vein extraction from TotalSegmentator outputs."""
+"""Bone and specialist head/neck structure extraction from TotalSegmentator."""
 
 import gc
 
@@ -21,13 +21,14 @@ def create_bone_from_totalsegmentator(
     add_final_segment,
     higher_order_resampling=False,
 ):
-    """Create Bone, Eyes, Parotid, and jugular-vein labels from TS outputs."""
+    """Create the requested bone, gland, vessel, cartilage and eye labels."""
     update_progress()
     exact_bone_names = {
         "skull", "mandible", "teeth_upper", "teeth_lower",
         "sternum", "sacrum", "hyoid",
         "costal_cartilages", "costalcartilages", "costal cartilages",
     }
+    named_bone_names = {"skull", "mandible"} | {"vertebrae_c%d" % n for n in range(1, 8)}
     bone_name_prefixes = (
         "vertebrae_", "vertebra_", "rib_", "clavicula_", "clavicle_",
         "scapula_", "humerus_", "zygomatic_arch_", "styloid_process_",
@@ -54,6 +55,15 @@ def create_bone_from_totalsegmentator(
         "internal_jugular_vein_left",
         "internal_jugular_vein_right",
     }
+    specialist_sources = {
+        "submandibular_gland_left": "Submandibular_L",
+        "submandibular_gland_right": "Submandibular_R",
+        "cricoid_cartilage": "CricoidCartilage",
+        "subclavian_artery_left": "SubclavianArtery_L",
+        "subclavian_artery_right": "SubclavianArtery_R",
+        "common_carotid_artery_left": "CommonCarotidArtery_L",
+        "common_carotid_artery_right": "CommonCarotidArtery_R",
+    }
 
     def is_selected_bone_label(label_name):
         return (
@@ -62,6 +72,8 @@ def create_bone_from_totalsegmentator(
         )
 
     bone_mask = np.zeros(ct.shape, dtype=bool)
+    named_bone_masks = {name: np.zeros(ct.shape, dtype=bool) for name in ("Skull", "Mandible", "C1", "C2", "C3", "C4", "C5", "C6", "C7")}
+    specialist_masks = {name: np.zeros(ct.shape, dtype=bool) for name in specialist_sources.values()}
     labels_used = set()
     total_seg = total_segmentation.GetSegmentation()
     for segment_index in range(total_seg.GetNumberOfSegments()):
@@ -86,7 +98,15 @@ def create_bone_from_totalsegmentator(
                 "Bone label geometry does not match the CT: %s"
                 % label_name
             )
-        bone_mask |= source_mask
+        normalized = label_name.replace(" ", "").replace("_", "")
+        if normalized == "skull":
+            named_bone_masks["Skull"] |= source_mask
+        elif normalized == "mandible":
+            named_bone_masks["Mandible"] |= source_mask
+        elif normalized.startswith("vertebraec") and normalized[-1:] in "1234567":
+            named_bone_masks["C" + normalized[-1]] |= source_mask
+        else:
+            bone_mask |= source_mask
         labels_used.add(label_name)
 
     # The caller still needs the general predictions for tissue assembly.
@@ -117,16 +137,21 @@ def create_bone_from_totalsegmentator(
                 "styloid_process_left",
             }
             | jugular_label_names
+            | set(specialist_sources)
         ),
         "head_glands_cavities": sorted(
             eye_label_names
             | {"parotid_gland_left", "parotid_gland_right"}
+            | {"submandibular_gland_left", "submandibular_gland_right"}
+            | {"cricoid_cartilage"}
         ),
     }
     required_nonzero = {
         "craniofacial_structures": {"skull"},  # Teeth may legitimately have zero voxels.
         "headneck_bones_vessels": jugular_label_names,
-        "head_glands_cavities": labels_to_import["head_glands_cavities"],
+        # Optional specialist outputs may be absent from a patient's field of
+        # view; the core eye/parotid labels remain the required checkpoint.
+        "head_glands_cavities": eye_label_names | {"parotid_gland_left", "parotid_gland_right"},
     }
     for task_name in task_names:
         update_progress("Preparing anatomical task %s..." % task_name)
@@ -168,6 +193,7 @@ def create_bone_from_totalsegmentator(
                         or name.lower().startswith(bone_name_prefixes)
                         or name.lower() in eye_label_names
                         or name.lower() in jugular_label_names
+                        or name.lower() in specialist_sources
                         or parotid_side(name) is not None
                     ),
                     None,
@@ -176,13 +202,15 @@ def create_bone_from_totalsegmentator(
                     continue
                 parotid_label_side = parotid_side(label_name)
                 if task_name == "head_glands_cavities":
-                    if label_name not in eye_label_names and parotid_label_side is None:
+                    if (label_name not in eye_label_names and parotid_label_side is None
+                            and label_name not in specialist_sources):
                         continue
                 elif task_name == "headneck_bones_vessels":
                     if (not is_selected_bone_label(label_name)
-                            and label_name not in jugular_label_names):
+                            and label_name not in jugular_label_names
+                            and label_name not in specialist_sources):
                         continue
-                elif not is_selected_bone_label(label_name):
+                elif not is_selected_bone_label(label_name) and label_name not in specialist_sources:
                     continue
                 if label_name in craniofacial_only and task_name != "craniofacial_structures":
                     continue
@@ -229,6 +257,8 @@ def create_bone_from_totalsegmentator(
                 elif label_name in jugular_label_names:
                     jugular_side = "left" if label_name.endswith("left") else "right"
                     jugular_veins_mask[jugular_side] |= label_mask
+                elif label_name in specialist_sources:
+                    specialist_masks[specialist_sources[label_name]] |= label_mask
                 else:
                     bone_mask |= label_mask
                     labels_used.add(label_name)
@@ -278,20 +308,22 @@ def create_bone_from_totalsegmentator(
             "No Bone voxels were produced. Check TotalSegmentator outputs."
         )
 
-    bone_id = add_final_segment(
-        "Bone", bone_mask, (0.83, 0.83, 0.83), visible=True
-    )
+    bone_id = add_final_segment("Bone", bone_mask, (0.83, 0.83, 0.83), visible=True)
+    for name, mask in named_bone_masks.items():
+        add_final_segment(name, mask, (0.75, 0.75, 0.78), visible=True)
     add_final_segment("Eye_L", eyes_mask["left"], (0.35, 0.82, 0.92))
     add_final_segment("Eye_R", eyes_mask["right"], (0.25, 0.65, 0.85))
     add_final_segment("Parotid_L", parotid_mask["left"], (0.95, 0.65, 0.35))
     add_final_segment("Parotid_R", parotid_mask["right"], (0.85, 0.45, 0.25))
-    add_final_segment("JugularVein_L", jugular_veins_mask["left"], (0.85, 0.25, 0.35))
-    add_final_segment("JugularVein_R", jugular_veins_mask["right"], (0.65, 0.15, 0.25))
+    add_final_segment("InternalJugular_L", jugular_veins_mask["left"], (0.85, 0.25, 0.35))
+    add_final_segment("InternalJugular_R", jugular_veins_mask["right"], (0.65, 0.15, 0.25))
+    for name, mask in specialist_masks.items():
+        add_final_segment(name, mask, (0.8, 0.35, 0.25), visible=True)
     print(
         "Bone created from selected TotalSegmentator labels: %s"
         % ", ".join(sorted(labels_used))
     )
     print("Added separate Eye_L/Eye_R segments from the eye and optic-nerve labels.")
     print("Added separate Parotid_L/Parotid_R segments.")
-    print("Added separate JugularVein_L/JugularVein_R segments.")
+    print("Added separate InternalJugular_L/InternalJugular_R segments.")
     return bone_id

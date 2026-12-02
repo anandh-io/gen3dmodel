@@ -41,13 +41,14 @@ The exporter rejects overlapping masks, unknown segment names, missing required
 classes, transformed inputs, and a CT that differs from the segmentation's recorded
 reference. Harden transforms and finish segmentation before exporting.
 
-For a new dataset, use the HAN3D IDs: Background=0, Air=1, BodyShell=2,
-Bone=3, Brain=4, SpinalCord=5, Eye_L=6, Eye_R=7, Lung=8, Thyroid=9,
-OtherOrgans=10, OtherTissue=11, Parotid_L=12, Parotid_R=13,
-JugularVein_L=14 and JugularVein_R=15. OtherOrgans contains remaining organs
-including heart, liver and nerves. OtherTissue is the residual/fat category.
-Support is reference-only and never appears in training labels. GTV remains an
-optional auxiliary scene segment and is not part of the fixed training IDs.
+For a new dataset, the fixed classes are Background=0 followed by Air, Body,
+Bone, Skull, Mandible, C1-C7, Brain, SpinalCord, Eye_L/Eye_R, Lung,
+Submandibular_L/Submandibular_R, Parotid_L/Parotid_R, Thyroid,
+InternalJugular_L/InternalJugular_R, CricoidCartilage,
+SubclavianArtery_L/SubclavianArtery_R and
+CommonCarotidArtery_L/CommonCarotidArtery_R. Support is reference-only and
+never appears in training labels. GTV remains an optional auxiliary scene
+segment and is not part of the fixed training IDs.
 See [Final classes](FINAL_CLASSES.md) for the complete mapping.
 Old dataset class schemes are rejected; use a new dataset folder rather than
 changing an existing dataset's IDs.

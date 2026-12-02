@@ -73,6 +73,12 @@ from .task_selection import plan_tasks
 from .rtstruct import rtstruct_gtv_mask
 
 
+def _body_segment_id(segmentation):
+    """Return the new Body segment or a legacy BodyShell for resume support."""
+    return (segmentation.GetSegmentIdBySegmentName(BODY_NAME)
+            or segmentation.GetSegmentIdBySegmentName("BodyShell"))
+
+
 def confirm_continue_stop(message):
     popup = qt.QMessageBox(slicer.util.mainWindow())
     popup.setWindowTitle("Gen3DModel")
@@ -172,7 +178,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         and (node.GetAttribute("SolidBody.PipelineSpeed") or "normal") == speed
         and (node.GetAttribute("SolidBody.HigherOrderResampling") or "false") == str(higher_order_resampling).lower()
         and node.GetAttribute("SolidBody.VoxelPriority") in (None, json.dumps(VOXEL_CLASS_PRIORITY))
-        and ((node.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
+        and (((node.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
+              or node.GetSegmentation().GetSegmentIdBySegmentName("BodyShell"))
               and node.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME))
              or node.GetAttribute("SolidBody.PartialWithoutBody") == "true")
     ]
@@ -210,8 +217,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
 
     preparation("Preparing selected RTSTRUCT GTV...")
     gtv_input = rtstruct_gtv_mask(slicer, volume) if "gtv" in run_tasks else None
-    task_outputs = {"body": {BODY_NAME, REMOVED_NAME}, "gtv": {"GTV"}, "bone": {"Bone"},
-                    "tissues": set(tissue_names), "air": {AIR_LABEL_NAME}, "fat": {FAT_LABEL_NAME}}
+    task_outputs = {"body": {BODY_NAME, REMOVED_NAME}, "gtv": {"GTV"}, "bone": set(tissue_names),
+                    "tissues": set(tissue_names), "air": {AIR_LABEL_NAME}}
     editable_names = set().union(*(task_outputs[name] for name in run_tasks))
     protected_names = existing_names_for_plan - editable_names
     planned_run_tasks = list(run_tasks)
@@ -394,11 +401,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             )
         segmentation = existing_segmentation
         segmentation_object = None
-        body_id = (
-            segmentation.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
-            if segmentation
-            else None
-        )
+        body_id = _body_segment_id(segmentation.GetSegmentation()) if segmentation else None
         removed_id = (
             segmentation.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
             if segmentation
@@ -645,7 +648,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         def keepLargestIsland():
             """Re-run after any optional Scissors touch-up to keep Body's largest island."""
             current_seg = segmentation
-            current_body_id = current_seg.GetSegmentation().GetSegmentIdBySegmentName(BODY_NAME)
+            current_body_id = _body_segment_id(current_seg.GetSegmentation())
             current_removed_id = current_seg.GetSegmentation().GetSegmentIdBySegmentName(REMOVED_NAME)
             current_body = slicer.util.arrayFromSegmentBinaryLabelmap(current_seg, current_body_id, volume).astype(bool)
             largest_now, count_now = largest_island(current_body)
@@ -709,7 +712,9 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         def _add_final_segment(segment_name, mask, color, visible=True):
             if segment_name == "Bone" and "bone" not in run_tasks:
                 return segmentation.GetSegmentation().GetSegmentIdBySegmentName("Bone")
-            if segment_name not in ("Bone", AIR_LABEL_NAME) and "tissues" not in run_tasks:
+            if (segment_name not in ("Bone", AIR_LABEL_NAME)
+                    and "tissues" not in run_tasks
+                    and not ("bone" in run_tasks and segment_name in task_outputs["bone"])):
                 return None
             if segment_name == AIR_LABEL_NAME and ("air" not in run_tasks or segmentation.GetSegmentation().GetSegmentIdBySegmentName(AIR_LABEL_NAME)):
                 return None
@@ -723,14 +728,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             segments = segmentation.GetSegmentation()
             existing_id = segments.GetSegmentIdBySegmentName(segment_name)
             if existing_id:
-                # OtherOrgans can receive general predictions plus specialist contributions.
-                if segment_name != "OtherOrgans":
-                    raise RuntimeError("Duplicate final output class: " + segment_name)
-                existing_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
-                    segmentation, existing_id, volume
-                ).astype(bool)
-                mask = mask.astype(bool) | existing_mask
-                segment_id = existing_id
+                raise RuntimeError("Duplicate final output class: " + segment_name)
             else:
                 segment_id = segments.AddEmptySegment(
                     segment_name, segment_name, SEGMENT_COLORS.get(segment_name, color)
@@ -813,7 +811,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     if total_seg.GetNumberOfSegments() != general_label_count:
                         raise RuntimeError("General prediction labels changed during Bone extraction. Tissue assembly stopped to prevent empty results.")
                     # Merge one final class at a time to limit temporary memory use.
-                    # All non-bone labels not assigned to a named class go to OtherOrgans.
+                    # Only explicitly supported TotalSegmentator classes are imported.
                     for group_name in TS_GROUP_NAMES:
                         if group_name == AIR_LABEL_NAME and "air" not in run_tasks:
                             continue
@@ -853,7 +851,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 segmentation.SetAttribute("SolidBody.PipelineStage", "internal_complete")
 
                 print("Selected inference outputs complete: %s." % ", ".join(task for task in ("bone", "tissues") if task in run_tasks))
-                print("Unassigned non-bone labels were grouped into OtherOrgans.")
+                print("Unsupported non-bone TotalSegmentator labels were excluded from the final label set.")
                 print("Bone uses selected TotalSegmentator labels and retains separate bone components.")
                 print("Deep back muscle predictions are discarded; Spinal cord is retained as SpinalCord.")
             except Exception as extraction_error:
@@ -879,11 +877,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 for segment_index in range(segmentation_object.GetNumberOfSegments()):
                     source_id = segmentation_object.GetNthSegmentID(segment_index)
                     source_name = segmentation_object.GetSegment(source_id).GetName()
-                    if source_name in (AIR_LABEL_NAME, FAT_LABEL_NAME):
-                        continue
-                    # Reassign low-HU airway voxels out of the catch-all group
-                    # into the dedicated Air segment below.
-                    if source_name == "OtherOrgans" and source_name not in protected_names:
+                    if source_name == AIR_LABEL_NAME:
                         continue
                     occupied_before_air |= slicer.util.arrayFromSegmentBinaryLabelmap(
                         segmentation, source_id, volume
@@ -908,18 +902,6 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 air_mask = trim_lateral_air(
                     air_mask, solid_body_mask, ijk_to_ras, AIR_LATERAL_MARGIN_MM
                 )
-                other_org_id = segmentation_object.GetSegmentIdBySegmentName("OtherOrgans")
-                if other_org_id and "OtherOrgans" not in protected_names and np.any(air_mask):
-                    other_org_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
-                        segmentation, other_org_id, volume
-                    ).astype(bool)
-                    other_org_mask &= ~air_mask
-                    slicer.util.updateSegmentBinaryLabelmapFromArray(
-                        other_org_mask.astype(np.uint8), segmentation, other_org_id, volume
-                    )
-
-                # Clear OtherOrgans using the original candidates above so
-                # trimmed Air stays available for the Other fill.
                 air_id = segmentation_object.AddEmptySegment(
                     AIR_LABEL_NAME, AIR_LABEL_NAME, SEGMENT_COLORS[AIR_LABEL_NAME]
                 )
@@ -998,7 +980,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             segmentation.SetAttribute("SolidBody.GTVSource", json.dumps(source))
         if "bone" in run_tasks or "tissues" in run_tasks:
             seg = segmentation.GetSegmentation()
-            replace_names = ([] if "bone" not in run_tasks else ["Bone"]) + ([] if "tissues" not in run_tasks else tissue_names)
+            replace_names = ([] if "bone" not in run_tasks else sorted(task_outputs["bone"])) + ([] if "tissues" not in run_tasks else tissue_names)
             for name in replace_names:
                 old_id = seg.GetSegmentIdBySegmentName(name)
                 if old_id:
@@ -1011,15 +993,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 create_internal_air()
             else:
                 stop_remaining_tasks("air")
-        if not extraction_state["failed"] and "fat" in run_tasks:
-            if confirm_checkpoint(
-                    "fat",
-                    "Continue with residual Other filling, or Stop and keep the completed results without filling the remaining space?"):
-                fill_remaining_as_fat()
-            else:
-                stop_remaining_tasks("fat")
         if not extraction_state["failed"]:
-            enforce_voxel_ownership(fill_gaps="fat" in run_tasks, air_cleanup="air" in run_tasks)
+            enforce_voxel_ownership(fill_gaps=False, air_cleanup="air" in run_tasks)
             if rollback_node is not None:
                 for name in protected_names:
                     original_id = rollback_node.GetSegmentation().GetSegmentIdBySegmentName(name)
@@ -1035,7 +1010,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                         raise RuntimeError("Protected manual segment changed: %s. Previous results will be restored." % name)
             segmentation.CreateClosedSurfaceRepresentation()
         extraction_state["air_skipped"] = "air" not in run_tasks
-        extraction_state["fat_skipped"] = "fat" not in run_tasks
+        extraction_state["fat_skipped"] = False
         not_run_tasks = [task for task in planned_run_tasks if task not in run_tasks]
         segmentation.SetAttribute("SolidBody.LastRunTasks", json.dumps(run_tasks))
         segmentation.SetAttribute("SolidBody.LastSkippedTasks", json.dumps(skipped_tasks + not_run_tasks))
@@ -1046,7 +1021,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         all_stages_finished = not any(extraction_state.values())
         if all_stages_finished and not partition_verified:
             try:
-                enforce_voxel_ownership(fill_gaps="fat" in run_tasks, air_cleanup="air" in run_tasks)
+                enforce_voxel_ownership(fill_gaps=False, air_cleanup="air" in run_tasks)
                 segmentation.CreateClosedSurfaceRepresentation()
             except Exception as partition_error:
                 extraction_state["failed"] = True

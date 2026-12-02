@@ -56,14 +56,14 @@ _arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="12" heigh
 UI_STYLE = UI_STYLE.replace("GEN3D_ARROW_PATH", _arrow_file.as_posix())
 UI_STYLE += "\nQLabel#VolumeInfo { background: #F0F1F3; border: none; border-radius: 4px; color: #30343B; padding: 5px 7px; font-size: 11px; font-weight: normal; }\n"
 
-ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel</b> - Developed by Anandh S, IIT Madras.</p>
+ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel v2.0</b> - Developed by Anandh S, IIT Madras.</p>
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
 
 
 class TaskSelector(qt.QToolButton):
     def __init__(self, values):
         super().__init__()
-        self.order = ("body", "gtv", "bone", "tissues", "air", "fat")
+        self.order = ("body", "gtv", "bone", "tissues", "air")
         self.active_order = tuple(name for name in self.order if name != "gtv")
         self.gtv_source_key = None
         self.setPopupMode(qt.QToolButton.MenuButtonPopup)
@@ -90,7 +90,7 @@ class TaskSelector(qt.QToolButton):
         self.checks = {}
         self.task_actions = {}
         for name in ("all",) + self.order:
-            check = qt.QCheckBox("All" if name == "all" else "OtherTissue" if name == "fat" else name.title(), self.taskMenu)
+            check = qt.QCheckBox("All" if name == "all" else name.title(), self.taskMenu)
             action = qt.QWidgetAction(self.taskMenu)
             action.setDefaultWidget(check)
             self.taskMenu.addAction(action)
@@ -136,7 +136,7 @@ class TaskSelector(qt.QToolButton):
         self.checks["all"].checked = len(values) == len(self.active_order)
         self.checks["all"].blockSignals(blocked)
         self.setText("All tasks" if len(values) == len(self.active_order) else ", ".join(self.checks[item].text for item in values) or "Select tasks…")
-        self.setToolTip("Order: BodyShell → optional GTV → Bone → tissues → Air → OtherTissue")
+        self.setToolTip("Order: Body → optional GTV → Bone and specialist structures → tissues → Air")
 
 
 class Panel(qt.QWidget):
@@ -412,7 +412,7 @@ class Panel(qt.QWidget):
             dialog.setWindowIcon(icon)
             logo.setPixmap(icon.pixmap(32, 32))
         header_layout.addWidget(logo)
-        heading = qt.QLabel("Gen3DModel")
+        heading = qt.QLabel("Gen3DModel v2.0")
         heading.setStyleSheet("font-size: 17px; font-weight: bold;")
         header_layout.addWidget(heading)
         header_layout.addStretch(1)
