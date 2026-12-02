@@ -11,10 +11,11 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, HTTPBasic, HTTPBasicCredentials
 
 from api.configuration import ConfigurationInvalid, SCHEMA_VERSION, metadata, request_schema, resolve_configuration
+from solidbody_pipeline.config import INTERNAL_MAPPING_VERSION
 from api.artifacts import (PIPELINE_MODULES, artifact, build_configured_script,
                            build_pipeline_script, build_ct_enhancement_script)
 
-app = FastAPI(title="SolidBody API", version="1.0.0")
+app = FastAPI(title="SolidBody API", version="2.0.0")
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -56,6 +57,20 @@ def _unique_object(pairs):
 
 def _reject_constant(value):
     raise ValueError("Nonstandard JSON constant")
+
+
+@app.get("/version")
+def get_version():
+    """Return a small public build fingerprint for Slicer deployment checks."""
+    current_metadata = metadata()
+    return {
+        "api": "Gen3DModel",
+        "api_version": "2.0.0",
+        "pipeline": "solidbody",
+        "schema_version": SCHEMA_VERSION,
+        "schema_revision": current_metadata["schema_revision"],
+        "mapping_version": INTERNAL_MAPPING_VERSION,
+    }
 
 
 @app.post("/pipeline", openapi_extra={"requestBody": {"required": False, "content": {"application/json": {"schema": request_schema()}}}})

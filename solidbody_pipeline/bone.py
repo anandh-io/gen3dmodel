@@ -64,6 +64,10 @@ def create_bone_from_totalsegmentator(
         "common_carotid_artery_left": "CommonCarotidArtery_L",
         "common_carotid_artery_right": "CommonCarotidArtery_R",
     }
+    artery_sources = {
+        "subclavian_artery_left", "subclavian_artery_right",
+        "common_carotid_artery_left", "common_carotid_artery_right",
+    }
 
     def is_selected_bone_label(label_name):
         return (
@@ -85,6 +89,7 @@ def create_bone_from_totalsegmentator(
                 name.lower() for name in candidates
                 if name.lower() in exact_bone_names
                 or name.lower().startswith(bone_name_prefixes)
+                or name.lower() in specialist_sources
             ),
             None
         )
@@ -99,7 +104,9 @@ def create_bone_from_totalsegmentator(
                 % label_name
             )
         normalized = label_name.replace(" ", "").replace("_", "")
-        if normalized == "skull":
+        if label_name in specialist_sources:
+            specialist_masks[specialist_sources[label_name]] |= source_mask
+        elif normalized == "skull":
             named_bone_masks["Skull"] |= source_mask
         elif normalized == "mandible":
             named_bone_masks["Mandible"] |= source_mask
@@ -137,13 +144,12 @@ def create_bone_from_totalsegmentator(
                 "styloid_process_left",
             }
             | jugular_label_names
-            | set(specialist_sources)
+            | {"cricoid_cartilage"}
         ),
         "head_glands_cavities": sorted(
             eye_label_names
             | {"parotid_gland_left", "parotid_gland_right"}
             | {"submandibular_gland_left", "submandibular_gland_right"}
-            | {"cricoid_cartilage"}
         ),
     }
     required_nonzero = {
