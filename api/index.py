@@ -1,5 +1,6 @@
 """HTTP entry point. Processing scripts and downloads are built by adjacent modules."""
 import json
+import hashlib
 import os
 from pathlib import Path
 import secrets
@@ -13,6 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, HTTPBasic
 from api.configuration import ConfigurationInvalid, SCHEMA_VERSION, metadata, request_schema, resolve_configuration
 from solidbody_pipeline.config import INTERNAL_MAPPING_VERSION
 from api.artifacts import (PIPELINE_MODULES, artifact, build_configured_script,
+                           module_sources,
                            build_pipeline_script, build_ct_enhancement_script)
 
 app = FastAPI(title="SolidBody API", version="2.0.0")
@@ -63,6 +65,10 @@ def _reject_constant(value):
 def get_version():
     """Return a small public build fingerprint for Slicer deployment checks."""
     current_metadata = metadata()
+    sources = module_sources(PIPELINE_MODULES)
+    pipeline_revision = hashlib.sha256(
+        "".join(name + "\n" + sources[name] for name in PIPELINE_MODULES).encode("utf-8")
+    ).hexdigest()
     return {
         "api": "Gen3DModel",
         "api_version": "2.0.0",
@@ -70,6 +76,7 @@ def get_version():
         "schema_version": SCHEMA_VERSION,
         "schema_revision": current_metadata["schema_revision"],
         "mapping_version": INTERNAL_MAPPING_VERSION,
+        "pipeline_revision": pipeline_revision,
     }
 
 
