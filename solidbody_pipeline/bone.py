@@ -266,7 +266,18 @@ def create_bone_from_totalsegmentator(
                 elif label_name in specialist_sources:
                     specialist_masks[specialist_sources[label_name]] |= label_mask
                 else:
-                    bone_mask |= label_mask
+                    normalized = label_name.replace(" ", "").replace("_", "")
+                    named_name = None
+                    if normalized == "skull":
+                        named_name = "Skull"
+                    elif normalized == "mandible":
+                        named_name = "Mandible"
+                    elif normalized.startswith("vertebraec") and normalized[-1:] in "1234567":
+                        named_name = "C" + normalized[-1]
+                    if named_name is not None:
+                        named_bone_masks[named_name] |= label_mask
+                    else:
+                        bone_mask |= label_mask
                     labels_used.add(label_name)
                 del label_mask
             slicer.mrmlScene.RemoveNode(task_segmentation)

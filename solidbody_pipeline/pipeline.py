@@ -95,7 +95,7 @@ def confirm_continue_stop(message):
         popup.deleteLater()
 
 
-def run_pipeline(outer_body=0, target="original", speed="normal", higher_order_resampling=False):
+def run_pipeline(outer_body=2, target="original", speed="normal", higher_order_resampling=False):
     """Show preparation before validation, GTV conversion or rollback copies."""
     if slicer.app.property("Gen3DModelProcessing"):
         raise RuntimeError("Gen3DModel is already processing a task.")

@@ -115,7 +115,7 @@ async def get_configuration_schema(pipeline_id: str = "solidbody"):
 @app.get("/pipeline", response_class=PlainTextResponse)
 def get_solidbody_code(
     outer_body: int = Query(
-        default=0,
+        default=2,
         ge=0,
         le=2,
         description="Outer-body source: 0 Auto-v1 (legacy manual), 2 Auto-v2, 1 Model-v1 (TotalSegmentator).",

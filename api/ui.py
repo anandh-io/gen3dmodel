@@ -275,7 +275,12 @@ class Panel(qt.QWidget):
                 control = qt.QComboBox()
                 for item in choices.get(name, [str(v) for v in field["enum"]]):
                     control.addItem(item)
-                control.currentIndex = field["enum"].index(value)
+                default_index = field["enum"].index(value)
+                # Auto-v2 is the recommended default for new sessions. Users
+                # can still switch to Auto-v1 or Model-v1 before applying.
+                if name == "outer_body" and 2 in field["enum"]:
+                    default_index = field["enum"].index(2)
+                control.currentIndex = default_index
             elif field["type"] == "boolean":
                 control = qt.QCheckBox()
                 control.checked = value
