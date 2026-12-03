@@ -655,7 +655,10 @@ class Panel(qt.QWidget):
             selector.setToolTip(str(error))
 
     def _is_numeric_field(self, name):
-        field_type = METADATA["configuration_schema"]["properties"][name]["type"]
+        field = METADATA["configuration_schema"]["properties"][name]
+        if "enum" in field:
+            return False
+        field_type = field["type"]
         return not isinstance(field_type, list) and field_type in ("integer", "number")
 
     def _get_field_value(self, name):
