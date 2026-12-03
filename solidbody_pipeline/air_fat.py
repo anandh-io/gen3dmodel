@@ -95,13 +95,20 @@ def create_air_mask(
         )
         air_mask[slice_index] &= slice_z >= inferior_cutoff_z
 
-    # The nasal and oral cavities can be disconnected from the trachea in the
-    # thresholded mask (especially where mucosa or partial-volume voxels exceed
-    # max_hu). Combine candidate cavities and the TotalSegmentator trachea.
-    # Small-island filtering is applied to final Air ownership after higher-
-    # priority classes are assigned, so overlap removal cannot leave speckles.
-    air_mask |= trachea_air_mask
-    _, island_count = ndi.label(air_mask)
+    # Combine the height-limited CT candidates with the TotalSegmentator
+    # trachea, then retain only components connected to that airway. This
+    # removes isolated shoulder/side pockets with matching HU values while
+    # preserving airway voxels below the superior-to-inferior cutoff.
+    candidate = air_mask | trachea_air_mask
+    connectivity = ndi.generate_binary_structure(3, 1)
+    labels, component_count = ndi.label(candidate, structure=connectivity)
+    seed_labels = np.unique(labels[trachea_air_mask]) if np.any(trachea_air_mask) else np.array([], dtype=labels.dtype)
+    seed_labels = seed_labels[seed_labels != 0]
+    if seed_labels.size:
+        air_mask = np.isin(labels, seed_labels)
+    else:
+        air_mask = candidate
+    _, island_count = ndi.label(air_mask, structure=connectivity)
     return air_mask, island_count
 
 
