@@ -28,7 +28,8 @@ QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid pal
     border-radius: 6px; background: palette(base); color: palette(text); }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
 QSpinBox, QDoubleSpinBox { min-height: 30px; padding: 1px 23px 1px 6px;
-    border: 1px solid palette(mid); border-radius: 6px; background: palette(base); color: palette(text); }
+    border: 1px solid palette(mid); border-radius: 6px; background: #E7EEFA; color: palette(text); }
+QSpinBox QLineEdit, QDoubleSpinBox QLineEdit { background: palette(base); border: none; color: palette(text); }
 QSpinBox:hover, QDoubleSpinBox:hover { border-color: #6EA8E6; }
 QSpinBox:focus, QDoubleSpinBox:focus { border: 1px solid #1976D2; }
 QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
