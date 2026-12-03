@@ -33,7 +33,9 @@ def create_bone_from_totalsegmentator(
         "vertebrae_", "vertebra_", "rib_", "clavicula_", "clavicle_",
         "scapula_", "humerus_", "zygomatic_arch_", "styloid_process_",
     )
-    craniofacial_only = {"skull", "teeth_upper", "teeth_lower"}
+    # Keep the craniofacial outputs separate: skull and mandible are distinct
+    # segments, while upper/lower teeth are merged into their corresponding jaw.
+    craniofacial_only = {"skull", "mandible", "teeth_upper", "teeth_lower"}
     eye_label_names = set(EYE_SOURCE_LABELS)
     def parotid_side(label_name):
         normalized_name = label_name.lower().replace("_", "").replace(" ", "")
@@ -157,7 +159,7 @@ def create_bone_from_totalsegmentator(
         ),
     }
     required_nonzero = {
-        "craniofacial_structures": {"skull"},  # Teeth may legitimately have zero voxels.
+        "craniofacial_structures": {"skull", "mandible"},  # Teeth may legitimately have zero voxels.
         "headneck_bones_vessels": jugular_label_names,
         # Optional specialist outputs may be absent from a patient's field of
         # view; the core eye/parotid labels remain the required checkpoint.
@@ -294,12 +296,12 @@ def create_bone_from_totalsegmentator(
 
     # These labels are supplied by different tasks. Check the combined result
     # only after every task has had a chance to contribute its predictions.
-    # Skull must be present/nonempty; teeth may be missing or empty.
+    # Skull and mandible must be present/nonempty; teeth may be missing or empty.
     # Missing teeth in the anatomy must not reject otherwise valid predictions.
     missing_teeth = {"teeth_upper", "teeth_lower"} - craniofacial_present
     if missing_teeth:
         print("Optional teeth outputs missing: %s; continuing Bone without them." % ", ".join(sorted(missing_teeth)))
-    missing_craniofacial = ({"skull"} - craniofacial_present) | ({"skull"} - craniofacial_found)
+    missing_craniofacial = ({"skull", "mandible"} - craniofacial_present) | ({"skull", "mandible"} - craniofacial_found)
     if missing_craniofacial:
         raise RuntimeError(
             "craniofacial_structures did not produce required Bone labels: %s"
