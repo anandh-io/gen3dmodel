@@ -33,8 +33,8 @@ QSpinBox:hover, QDoubleSpinBox:hover { border-color: #6EA8E6; }
 QSpinBox:focus, QDoubleSpinBox:focus { border: 1px solid #1976D2; }
 QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
     subcontrol-origin: border; width: 24px; border: none; border-left: 1px solid #C5D4E8; background: #E7EEFA; }
-QSpinBox::up-button, QDoubleSpinBox::up-button { subcontrol-position: top right; height: 14px; border-top-right-radius: 5px; }
-QSpinBox::down-button, QDoubleSpinBox::down-button { subcontrol-position: bottom right; height: 14px; border-bottom-right-radius: 5px; }
+QSpinBox::up-button, QDoubleSpinBox::up-button { subcontrol-position: top right; height: 15px; border-top-right-radius: 5px; }
+QSpinBox::down-button, QDoubleSpinBox::down-button { subcontrol-position: bottom right; height: 15px; border-bottom-right-radius: 5px; }
 QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
 QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover { background: #D3E4FA; }
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
