@@ -95,20 +95,12 @@ def create_air_mask(
         )
         air_mask[slice_index] &= slice_z >= inferior_cutoff_z
 
-    # Combine the height-limited CT candidates with the TotalSegmentator
-    # trachea, then retain only components connected to that airway. This
-    # removes isolated shoulder/side pockets with matching HU values while
-    # preserving airway voxels below the superior-to-inferior cutoff.
-    candidate = air_mask | trachea_air_mask
-    connectivity = ndi.generate_binary_structure(3, 1)
-    labels, component_count = ndi.label(candidate, structure=connectivity)
-    seed_labels = np.unique(labels[trachea_air_mask]) if np.any(trachea_air_mask) else np.array([], dtype=labels.dtype)
-    seed_labels = seed_labels[seed_labels != 0]
-    if seed_labels.size:
-        air_mask = np.isin(labels, seed_labels)
-    else:
-        air_mask = candidate
-    _, island_count = ndi.label(air_mask, structure=connectivity)
+    # Preserve every HU-based Air candidate inside the selected height region,
+    # even when nasal/oral cavities are disconnected from the trachea. Add the
+    # TotalSegmentator trachea independently so it continues below the cutoff.
+    # Lateral corridor trimming and final island cleanup remove side pockets.
+    air_mask |= trachea_air_mask
+    _, island_count = ndi.label(air_mask, structure=ndi.generate_binary_structure(3, 1))
     return air_mask, island_count
 
 
