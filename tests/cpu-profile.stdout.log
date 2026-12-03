@@ -1,4 +1,0 @@
-Switch to module:  "Welcome"
-CPU_PROFILE {"shape_kji": [64, 128, 128], "vtk_smp_backend": "TBB", "vtk_estimated_threads": 24, "runs": [{"early_surface": false, "seconds": {"opening": 0.0217, "fill_before_joint": 0.0726, "joint_smoothing": 0.0422, "fill_after_joint": 0.0648, "hollow": 0.0267, "final_surface": 0.0233}, "total_seconds": 0.2513}, {"early_surface": true, "seconds": {"initial_surface": 0.0135, "opening": 0.0314, "fill_before_joint": 0.0636, "joint_smoothing": 0.0421, "fill_after_joint": 0.0631, "hollow": 0.0253, "final_surface": 0.0228}, "total_seconds": 0.2618}], "binary_masks_equal": true}
-Switch to module:  ""
-Switch to module:  ""

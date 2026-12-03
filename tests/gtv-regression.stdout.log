@@ -1,7 +1,0 @@
-qSlicerSequencesModulePrivate::addToolBar: no main window is available, toolbar is not added
-qSlicerMarkupsModulePrivate::addToolBar: no main window is available, toolbar is not added
-qSlicerSceneViewsModulePrivate::addToolBar: no main window is available, toolbar is not added
-Gen3DModel GTV: source representation=Binary labelmap; contours=3; preparing only selected GTV-T
-Gen3DModel GTV: single-contour copy took 0.000 s
-Gen3DModel GTV: single-contour conversion/export took 0.000 s; CT grid=(8, 8, 8)
-RTSTRUCT_GTV_PRIORITY_AND_UI_SMOKE_PASSED

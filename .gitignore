@@ -2,6 +2,7 @@ __pycache__/
 *.py[cod]
 .venv/
 slicer-smoke.*.log
+tests/*.log
 slicer-ui-preview.png
 Gen3DModel-extension.zip
 

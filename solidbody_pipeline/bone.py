@@ -108,7 +108,11 @@ def create_bone_from_totalsegmentator(
             specialist_masks[specialist_sources[label_name]] |= source_mask
         elif normalized == "skull":
             named_bone_masks["Skull"] |= source_mask
+        elif normalized == "teethupper":
+            named_bone_masks["Skull"] |= source_mask
         elif normalized == "mandible":
+            named_bone_masks["Mandible"] |= source_mask
+        elif normalized == "teethlower":
             named_bone_masks["Mandible"] |= source_mask
         elif normalized.startswith("vertebraec") and normalized[-1:] in "1234567":
             named_bone_masks["C" + normalized[-1]] |= source_mask
@@ -268,9 +272,9 @@ def create_bone_from_totalsegmentator(
                 else:
                     normalized = label_name.replace(" ", "").replace("_", "")
                     named_name = None
-                    if normalized == "skull":
+                    if normalized in ("skull", "teethupper"):
                         named_name = "Skull"
-                    elif normalized == "mandible":
+                    elif normalized in ("mandible", "teethlower"):
                         named_name = "Mandible"
                     elif normalized.startswith("vertebraec") and normalized[-1:] in "1234567":
                         named_name = "C" + normalized[-1]
