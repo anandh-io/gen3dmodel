@@ -59,6 +59,26 @@ UI_STYLE += "\nQLabel#VolumeInfo { background: #F0F1F3; border: none; border-rad
 ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel v2.0</b> - Developed by Anandh S, IIT Madras.</p>
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
 
+NUMERIC_RANGES = {
+    "HU_MIN": (-2000, 1000, 10),
+    "POSTERIOR_CUT_DEPTH_MM": (0, 500, 1),
+    "AUTO_V2_JOINT_SMOOTHING": (0, 1, 0.05),
+    "AUTO_V2_DISPLAY_SMOOTHING": (0, 1, 0.05),
+    "HOLLOW_THICKNESS_MM": (0.1, 30, 0.5),
+    "OPENING_MM": (0, 30, 0.5),
+    "CLOSING_MM": (0, 30, 0.5),
+    "GAUSSIAN_SIGMA_MM": (0, 20, 0.5),
+    "SKIN_LAYER_VOXELS": (1, 10, 1),
+    "SKIN_OPENING_CLOSE_RADIUS_MM": (0, 30, 0.5),
+    "BONE_SMOOTHING_KERNEL_MM": (0, 20, 0.5),
+    "AIR_LATERAL_MARGIN_MM": (0, 50, 0.5),
+    "AIR_PADDING_MM": (0, 50, 0.5),
+    "AIR_LENGTH_FROM_TOP_MM": (0, 600, 5),
+    "AIR_MAX_HU": (-2000, 500, 10),
+    "AIR_OPENING_CLOSE_MM": (0, 50, 0.5),
+    "AIR_MIN_ISLAND_VOXELS": (0, 1000000000, 100),
+}
+
 
 class TaskSelector(qt.QToolButton):
     def __init__(self, values):
@@ -284,6 +304,23 @@ class Panel(qt.QWidget):
             elif field["type"] == "boolean":
                 control = qt.QCheckBox()
                 control.checked = value
+            elif ("number" in (field["type"] if isinstance(field["type"], list) else [field["type"]])
+                  or field["type"] == "integer") and not isinstance(field["type"], list):
+                minimum, maximum, step = NUMERIC_RANGES.get(
+                    name, (-1000000, 1000000, 1 if field["type"] == "integer" else 0.1)
+                )
+                if field["type"] == "integer":
+                    control = qt.QSpinBox()
+                    control.setRange(int(minimum), int(maximum))
+                    control.setSingleStep(int(step))
+                    control.setValue(int(value))
+                else:
+                    control = qt.QDoubleSpinBox()
+                    control.setRange(float(minimum), float(maximum))
+                    control.setSingleStep(float(step))
+                    control.setDecimals(3)
+                    control.setValue(float(value))
+                control.setButtonSymbols(qt.QAbstractSpinBox.UpDownArrows)
             else:
                 control = qt.QLineEdit(value if field["type"] == "string" else json.dumps(value))
                 if isinstance(field["type"], list) and "null" in field["type"]:
@@ -417,10 +454,14 @@ class Panel(qt.QWidget):
             dialog.setWindowIcon(icon)
             logo.setPixmap(icon.pixmap(32, 32))
         header_layout.addWidget(logo)
-        heading = qt.QLabel("Gen3DModel v2.0")
+        heading = qt.QLabel("Gen3DModel")
         heading.setStyleSheet("font-size: 17px; font-weight: bold;")
         header_layout.addWidget(heading)
         header_layout.addStretch(1)
+        version = qt.QLabel("v2.0")
+        version.setStyleSheet("font-size: 10px; color: palette(mid); font-weight: normal;")
+        version.setAlignment(qt.Qt.AlignRight | qt.Qt.AlignBottom)
+        header_layout.addWidget(version)
         form.addRow(header)
         form.addRow(qt.QLabel("Export Dataset"))
         folder_row = qt.QWidget()
@@ -590,6 +631,21 @@ class Panel(qt.QWidget):
             selector.set_gtv_source(None)
             selector.setToolTip(str(error))
 
+    def _is_numeric_field(self, name):
+        field_type = METADATA["configuration_schema"]["properties"][name]["type"]
+        return not isinstance(field_type, list) and field_type in ("integer", "number")
+
+    def _get_field_value(self, name):
+        control = self.fields[name]
+        return control.value if self._is_numeric_field(name) else control.text
+
+    def _set_field_value(self, name, value):
+        control = self.fields[name]
+        if self._is_numeric_field(name):
+            control.value = value
+        else:
+            control.text = value if isinstance(value, str) else json.dumps(value)
+
     def operation_changed(self, *args):
         enhancement = self.operation.currentIndex == 1
         for name, row in self.basicRows.items():
@@ -615,9 +671,15 @@ class Panel(qt.QWidget):
             }}
         previous = getattr(self, "_body_mode", None)
         if previous is not None and previous != mode:
-            self._body_profiles[previous] = {k: self.fields[k].text for k in keys}
+            self._body_profiles[previous] = {k: self._get_field_value(k) for k in keys}
             for key, value in self._body_profiles[mode].items():
-                self.fields[key].text = value if isinstance(value, str) else json.dumps(value)
+                self._set_field_value(key, value)
+        elif previous is None:
+            # Apply the selected profile on first load/reset. Without this,
+            # Auto-v2 was selected in the dropdown but the visible fields
+            # still showed the legacy Auto-v1 values.
+            for key, value in self._body_profiles[mode].items():
+                self._set_field_value(key, value)
         self._body_mode = mode
         applicable = {
             "HU_MIN": mode in (0, 2),
@@ -646,6 +708,8 @@ class Panel(qt.QWidget):
                 control.currentIndex = field["enum"].index(value)
             elif field["type"] == "boolean":
                 control.checked = value
+            elif self._is_numeric_field(name):
+                control.value = value
             else:
                 control.text = value if field["type"] == "string" else json.dumps(value)
         self._loading_body_values = False
@@ -819,6 +883,8 @@ class Panel(qt.QWidget):
                 value = field["enum"][control.currentIndex]
             elif field["type"] == "boolean":
                 value = bool(control.checked)
+            elif self._is_numeric_field(name):
+                value = int(control.value) if field["type"] == "integer" else float(control.value)
             else:
                 value = control.text if field["type"] == "string" else json.loads(control.text)
             values[name] = value

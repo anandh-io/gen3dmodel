@@ -200,7 +200,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
         logo.setPixmap(icon.pixmap(36, 36))
         brand_layout.addWidget(logo)
-        title = qt.QLabel("Gen3DModel v2.0")
+        title = qt.QLabel("Gen3DModel")
         title.setObjectName("Gen3DTitle")
         font = title.font
         font.setBold(True)
@@ -208,7 +208,16 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         title.font = font
         heading = qt.QVBoxLayout()
         heading.setSpacing(1)
-        heading.addWidget(title)
+        title_row = qt.QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(4)
+        title_row.addWidget(title)
+        title_row.addStretch(1)
+        version = qt.QLabel("v2.0")
+        version.setStyleSheet("font-size: 10px; color: palette(mid); font-weight: normal;")
+        version.setAlignment(qt.Qt.AlignRight | qt.Qt.AlignBottom)
+        title_row.addWidget(version)
+        heading.addLayout(title_row)
         subtitle = qt.QLabel("CT Auto Segmentation Pipeline")
         subtitle.setObjectName("Gen3DSubtitle")
         subtitle.wordWrap = False
