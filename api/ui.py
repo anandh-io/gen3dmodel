@@ -91,23 +91,23 @@ ACKNOWLEDGEMENT_TEXT = """<p><b>%s</b> - Developed by Anandh S, IIT Madras.</p>
 ACKNOWLEDGEMENT_TEXT = ACKNOWLEDGEMENT_TEXT % DISPLAY_NAME
 
 NUMERIC_RANGES = {
-    "HU_MIN": (-2000, 1000, 10),
+    "HU_MIN": (-2000, 1000, 1),
     "POSTERIOR_CUT_DEPTH_MM": (0, 500, 1),
-    "AUTO_V2_JOINT_SMOOTHING": (0, 1, 0.05),
-    "AUTO_V2_DISPLAY_SMOOTHING": (0, 1, 0.05),
-    "HOLLOW_THICKNESS_MM": (0.1, 30, 0.5),
-    "OPENING_MM": (0, 30, 0.5),
-    "CLOSING_MM": (0, 30, 0.5),
-    "GAUSSIAN_SIGMA_MM": (0, 20, 0.5),
+    "AUTO_V2_JOINT_SMOOTHING": (0, 1, 0.1),
+    "AUTO_V2_DISPLAY_SMOOTHING": (0, 1, 0.1),
+    "HOLLOW_THICKNESS_MM": (0.1, 30, 0.1),
+    "OPENING_MM": (0, 30, 0.1),
+    "CLOSING_MM": (0, 30, 0.1),
+    "GAUSSIAN_SIGMA_MM": (0, 20, 0.1),
     "SKIN_LAYER_VOXELS": (1, 10, 1),
-    "SKIN_OPENING_CLOSE_RADIUS_MM": (0, 30, 0.5),
-    "BONE_SMOOTHING_KERNEL_MM": (0, 20, 0.5),
-    "AIR_LATERAL_MARGIN_MM": (0, 50, 0.5),
-    "AIR_PADDING_MM": (0, 50, 0.5),
-    "AIR_LENGTH_FROM_TOP_MM": (0, 600, 5),
-    "AIR_MAX_HU": (-2000, 500, 10),
-    "AIR_OPENING_CLOSE_MM": (0, 50, 0.5),
-    "AIR_MIN_ISLAND_VOXELS": (0, 1000000000, 100),
+    "SKIN_OPENING_CLOSE_RADIUS_MM": (0, 30, 0.1),
+    "BONE_SMOOTHING_KERNEL_MM": (0, 20, 0.1),
+    "AIR_LATERAL_MARGIN_MM": (0, 50, 0.1),
+    "AIR_PADDING_MM": (0, 50, 0.1),
+    "AIR_LENGTH_FROM_TOP_MM": (0, 600, 1),
+    "AIR_MAX_HU": (-2000, 500, 1),
+    "AIR_OPENING_CLOSE_MM": (0, 50, 0.1),
+    "AIR_MIN_ISLAND_VOXELS": (0, 1000000000, 1),
 }
 
 
@@ -764,7 +764,9 @@ class Panel(qt.QWidget):
         slider, minimum, maximum = self.rangeSliders[name]
         position = self._slider_position(self._get_field_value(name) if value is None else value, minimum, maximum)
         if slider.value != position:
+            blocked = slider.blockSignals(True)
             slider.value = position
+            slider.blockSignals(blocked)
 
     def operation_changed(self, *args):
         enhancement = self.operation.currentIndex == 1
