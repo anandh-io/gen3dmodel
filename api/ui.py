@@ -373,6 +373,9 @@ class Panel(qt.QWidget):
                     control.setValue(float(value))
                     self._trim_numeric_decimals(control, value)
                 control.setButtonSymbols(qt.QAbstractSpinBox.UpDownArrows)
+                editor = control.lineEdit()
+                if editor is not None:
+                    editor.setStyleSheet("QLineEdit { background: #FFFFFF; border: none; color: #243447; }")
                 control.setToolTip("Range: %s to %s; step %s" % (minimum, maximum, step))
             else:
                 control = qt.QLineEdit(value if field["type"] == "string" else json.dumps(value))
