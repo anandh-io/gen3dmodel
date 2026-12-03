@@ -97,6 +97,11 @@ def create_bone_from_totalsegmentator(
         )
         if label_name is None:
             continue
+        # The general `total` task has a broad skull mask that can include jaw
+        # voxels. Craniofacial separation must come exclusively from the
+        # dedicated craniofacial_structures task below.
+        if label_name in {"skull", "mandible", "teeth_upper", "teeth_lower"}:
+            continue
         source_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
             total_segmentation, source_id, volume
         ).astype(bool)
@@ -159,7 +164,7 @@ def create_bone_from_totalsegmentator(
         ),
     }
     required_nonzero = {
-        "craniofacial_structures": {"skull", "mandible"},  # Teeth may legitimately have zero voxels.
+        "craniofacial_structures": {"skull"},  # Teeth/jaw may be absent at the scan boundary.
         "headneck_bones_vessels": jugular_label_names,
         # Optional specialist outputs may be absent from a patient's field of
         # view; the core eye/parotid labels remain the required checkpoint.
@@ -296,17 +301,19 @@ def create_bone_from_totalsegmentator(
 
     # These labels are supplied by different tasks. Check the combined result
     # only after every task has had a chance to contribute its predictions.
-    # Skull and mandible must be present/nonempty; teeth may be missing or empty.
+    # Skull must be present/nonempty; teeth/jaw may be absent at the scan boundary.
     # Missing teeth in the anatomy must not reject otherwise valid predictions.
     missing_teeth = {"teeth_upper", "teeth_lower"} - craniofacial_present
     if missing_teeth:
         print("Optional teeth outputs missing: %s; continuing Bone without them." % ", ".join(sorted(missing_teeth)))
-    missing_craniofacial = ({"skull", "mandible"} - craniofacial_present) | ({"skull", "mandible"} - craniofacial_found)
+    missing_craniofacial = ({"skull"} - craniofacial_present) | ({"skull"} - craniofacial_found)
     if missing_craniofacial:
         raise RuntimeError(
             "craniofacial_structures did not produce required Bone labels: %s"
             % ", ".join(sorted(missing_craniofacial))
         )
+    if "mandible" not in craniofacial_found:
+        print("Optional mandible output was empty or unavailable; continuing without a jaw mask.")
     missing_eyes = eye_label_names - eye_labels_found
     if missing_eyes:
         raise RuntimeError(
@@ -330,6 +337,11 @@ def create_bone_from_totalsegmentator(
         raise RuntimeError(
             "No Bone voxels were produced. Check TotalSegmentator outputs."
         )
+
+    # Some craniofacial model outputs include jaw voxels in the skull mask.
+    # Keep the final classes mutually exclusive: Mandible owns all jaw voxels,
+    # and Skull contains only the remaining cranial voxels.
+    named_bone_masks["Skull"] &= ~named_bone_masks["Mandible"]
 
     bone_id = add_final_segment("Bone", bone_mask, (0.83, 0.83, 0.83), visible=True)
     for name, mask in named_bone_masks.items():
