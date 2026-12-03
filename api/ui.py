@@ -329,11 +329,17 @@ class Panel(qt.QWidget):
                     name, (-1000000, 1000000, 1 if field["type"] == "integer" else 0.1)
                 )
                 if field["type"] == "integer":
-                    control = qt.QLineEdit(str(int(value)))
-                    control.setValidator(qt.QIntValidator(int(minimum), int(maximum), control))
+                    control = qt.QSpinBox()
+                    control.setRange(int(minimum), int(maximum))
+                    control.setSingleStep(int(step))
+                    control.setValue(int(value))
                 else:
-                    control = qt.QLineEdit(self._format_number(value))
-                    control.setValidator(qt.QDoubleValidator(float(minimum), float(maximum), 6, control))
+                    control = qt.QDoubleSpinBox()
+                    control.setRange(float(minimum), float(maximum))
+                    control.setSingleStep(float(step))
+                    control.setDecimals(3)
+                    control.setValue(float(value))
+                control.setButtonSymbols(qt.QAbstractSpinBox.UpDownArrows)
                 control.setToolTip("Range: %s to %s; step %s" % (minimum, maximum, step))
             else:
                 control = qt.QLineEdit(value if field["type"] == "string" else json.dumps(value))
@@ -390,7 +396,8 @@ class Panel(qt.QWidget):
                 row_control = range_row
                 self.rangeSliders[name] = (slider, minimum, maximum)
                 slider.connect("valueChanged(int)", lambda position, key=name: self._slider_changed(key, position))
-                control.connect("editingFinished()", lambda key=name: self._control_changed(key))
+                signal = "valueChanged(int)" if field["type"] == "integer" else "valueChanged(double)"
+                control.connect(signal, lambda value, key=name: self._control_changed(key, value))
                 form.addRow(label, row_control)
             if field["x-ui"]["advanced"]:
                 self.configRows[name] = (label, row_control)
@@ -680,18 +687,12 @@ class Panel(qt.QWidget):
 
     def _get_field_value(self, name):
         control = self.fields[name]
-        if not self._is_numeric_field(name):
-            return control.text
-        field_type = METADATA["configuration_schema"]["properties"][name]["type"]
-        try:
-            return int(float(control.text)) if field_type == "integer" else float(control.text)
-        except (TypeError, ValueError):
-            return 0 if field_type == "integer" else 0.0
+        return control.value if self._is_numeric_field(name) else control.text
 
     def _set_field_value(self, name, value):
         control = self.fields[name]
         if self._is_numeric_field(name):
-            control.text = self._format_number(value)
+            control.value = value
         else:
             control.text = value if isinstance(value, str) else json.dumps(value)
 
@@ -707,11 +708,13 @@ class Panel(qt.QWidget):
         field_type = METADATA["configuration_schema"]["properties"][name]["type"]
         if field_type == "integer":
             value = int(round(value))
-        self._set_field_value(name, value)
+        control = self.fields[name]
+        if control.value != value:
+            control.value = value
 
-    def _control_changed(self, name):
+    def _control_changed(self, name, value=None):
         slider, minimum, maximum = self.rangeSliders[name]
-        position = self._slider_position(self._get_field_value(name), minimum, maximum)
+        position = self._slider_position(self._get_field_value(name) if value is None else value, minimum, maximum)
         if slider.value != position:
             slider.value = position
 
