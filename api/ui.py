@@ -274,6 +274,7 @@ class Panel(qt.QWidget):
         settings_columns_layout.addWidget(buttons, 0, qt.Qt.AlignTop)
         settings_section_form.addRow(settings_columns)
         self.basicRows = {}
+        self.rangeSliders = {}
         advanced_form = group("Advanced settings")
         self.groups["Advanced settings"].collapsed = True
         labels = {"target": "Reference CT", "speed": "Processing quality",
@@ -355,13 +356,35 @@ class Panel(qt.QWidget):
                 task_layout.setContentsMargins(0, 0, 0, 0)
                 task_layout.addWidget(control, 1)
                 form.addRow(label, task_field)
-            else:
+            elif not self._is_numeric_field(name):
                 form.addRow(label, control)
+            row_control = control
+            if self._is_numeric_field(name):
+                minimum, maximum, _step = NUMERIC_RANGES.get(
+                    name, (-1000000, 1000000, 1 if field["type"] == "integer" else 0.1)
+                )
+                range_row = qt.QWidget()
+                range_layout = qt.QHBoxLayout(range_row)
+                range_layout.setContentsMargins(0, 0, 0, 0)
+                range_layout.setSpacing(6)
+                slider = qt.QSlider(qt.Qt.Horizontal)
+                slider.setRange(0, 1000)
+                slider.setValue(self._slider_position(control.value, minimum, maximum))
+                slider.setToolTip("Drag to adjust; enter an exact value in the box.")
+                range_layout.addWidget(slider, 1)
+                control.setMinimumWidth(88)
+                range_layout.addWidget(control)
+                row_control = range_row
+                self.rangeSliders[name] = (slider, minimum, maximum)
+                slider.connect("valueChanged(int)", lambda position, key=name: self._slider_changed(key, position))
+                signal = "valueChanged(int)" if field["type"] == "integer" else "valueChanged(double)"
+                control.connect(signal, lambda value, key=name: self._control_changed(key, value))
+                form.addRow(label, row_control)
             if field["x-ui"]["advanced"]:
-                self.configRows[name] = (label, control)
+                self.configRows[name] = (label, row_control)
             if not field["x-ui"]["advanced"]:
                 self.basicRows[name] = ((control,) if name == "higher_order_resampling"
-                                        else (label, task_field) if name == "tasks" else (label, control))
+                                        else (label, task_field) if name == "tasks" else (label, row_control))
         input_form.addRow(self.inputInfo)
         button_layout = qt.QVBoxLayout(buttons)
         button_layout.setContentsMargins(0, 0, 0, 0)
@@ -645,6 +668,28 @@ class Panel(qt.QWidget):
             control.value = value
         else:
             control.text = value if isinstance(value, str) else json.dumps(value)
+
+    @staticmethod
+    def _slider_position(value, minimum, maximum):
+        if maximum <= minimum:
+            return 0
+        return max(0, min(1000, int(round((float(value) - minimum) * 1000.0 / (maximum - minimum)))))
+
+    def _slider_changed(self, name, position):
+        slider, minimum, maximum = self.rangeSliders[name]
+        value = minimum + (maximum - minimum) * float(position) / 1000.0
+        field_type = METADATA["configuration_schema"]["properties"][name]["type"]
+        if field_type == "integer":
+            value = int(round(value))
+        control = self.fields[name]
+        if control.value != value:
+            control.value = value
+
+    def _control_changed(self, name, value):
+        slider, minimum, maximum = self.rangeSliders[name]
+        position = self._slider_position(value, minimum, maximum)
+        if slider.value != position:
+            slider.value = position
 
     def operation_changed(self, *args):
         enhancement = self.operation.currentIndex == 1
