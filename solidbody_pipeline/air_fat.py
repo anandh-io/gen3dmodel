@@ -105,7 +105,8 @@ def create_air_mask(
     return air_mask, island_count
 
 
-def trim_lateral_air(air_mask, solid_body_mask, ijk_to_ras, margin_mm):
+def trim_lateral_air(air_mask, solid_body_mask, ijk_to_ras, margin_mm,
+                     seed_mask=None, max_seed_distance_mm=None):
     """Keep Air inside a directional clearance along patient left/right."""
     if margin_mm <= 0:
         return air_mask
@@ -122,7 +123,36 @@ def trim_lateral_air(air_mask, solid_body_mask, ijk_to_ras, margin_mm):
     footprint = np.zeros(tuple(2 * extent + 1), dtype=bool)
     footprint[tuple((offsets + extent).T)] = True
     interior = ndi.binary_erosion(solid_body_mask, structure=footprint)
-    return air_mask & interior
+    trimmed = air_mask & interior
+    if seed_mask is None or max_seed_distance_mm is None or max_seed_distance_mm <= 0:
+        return trimmed
+
+    # Keep threshold-derived air near the central airway seed. This removes
+    # lateral shoulder pockets that happen to have air-like HU values.
+    seed_indices = np.nonzero(seed_mask)
+    if len(seed_indices[0]) == 0:
+        return trimmed
+    seed_i = seed_indices[2].astype(np.float32)
+    seed_j = seed_indices[1].astype(np.float32)
+    seed_k = seed_indices[0].astype(np.float32)
+    center_x = float(np.median(
+        ijk_to_ras.GetElement(0, 0) * seed_i
+        + ijk_to_ras.GetElement(0, 1) * seed_j
+        + ijk_to_ras.GetElement(0, 2) * seed_k
+        + ijk_to_ras.GetElement(0, 3)
+    ))
+    i_grid = np.arange(air_mask.shape[2], dtype=np.float32)[None, :]
+    j_grid = np.arange(air_mask.shape[1], dtype=np.float32)[:, None]
+    corridor = np.empty(air_mask.shape, dtype=bool)
+    for k in range(air_mask.shape[0]):
+        x = (
+            ijk_to_ras.GetElement(0, 0) * i_grid
+            + ijk_to_ras.GetElement(0, 1) * j_grid
+            + ijk_to_ras.GetElement(0, 2) * k
+            + ijk_to_ras.GetElement(0, 3)
+        )
+        corridor[k] = np.abs(x - center_x) <= float(max_seed_distance_mm)
+    return trimmed & corridor
 
 
 def create_fat_mask(solid_body_mask, occupied_mask):

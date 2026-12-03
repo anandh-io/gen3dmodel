@@ -26,6 +26,8 @@ AIR_MAX_HU = -150.0             # Includes partial-volume air at cavity boundari
 AIR_OPENING_CLOSE_MM = 15.0     # Closes nasal/oral openings before filling air cavities.
 AIR_MIN_ISLAND_VOXELS = 1000     # Air only: remove connected islands smaller than this; 0 disables.
 AIR_LATERAL_MARGIN_MM = 5.0    # Clearance from the outer body along patient left/right.
+# Maximum lateral distance from the segmented central airway for CT-derived Air.
+AIR_MAX_LATERAL_DISTANCE_MM = 90.0
 AIR_PROFILE_VERSION = "internal-cavity-v10-lateral-margin"
 TS_QUALITY = "normal"
 TS_CPU_ONLY = False

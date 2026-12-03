@@ -24,6 +24,7 @@ from .config import (
     AIR_OPENING_CLOSE_MM,
     AIR_PADDING_MM,
     AIR_LATERAL_MARGIN_MM,
+    AIR_MAX_LATERAL_DISTANCE_MM,
     AIR_PROFILE_VERSION,
     BODY_NAME,
     CLOSING_MM,
@@ -902,7 +903,9 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 air_mask &= solid_body_mask
 
                 air_mask = trim_lateral_air(
-                    air_mask, solid_body_mask, ijk_to_ras, AIR_LATERAL_MARGIN_MM
+                    air_mask, solid_body_mask, ijk_to_ras, AIR_LATERAL_MARGIN_MM,
+                    seed_mask=trachea_air_mask,
+                    max_seed_distance_mm=AIR_MAX_LATERAL_DISTANCE_MM,
                 )
                 air_id = segmentation_object.AddEmptySegment(
                     AIR_LABEL_NAME, AIR_LABEL_NAME, SEGMENT_COLORS[AIR_LABEL_NAME]
