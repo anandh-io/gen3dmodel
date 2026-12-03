@@ -151,7 +151,14 @@ def trim_lateral_air(air_mask, solid_body_mask, ijk_to_ras, margin_mm,
             + ijk_to_ras.GetElement(0, 3)
         )
         corridor[k] = np.abs(x - center_x) <= float(max_seed_distance_mm)
-    return trimmed & corridor
+    safe_air = trimmed & corridor
+    # Fill enclosed gaps inside the selected central cavity region slice by
+    # slice, so partially thresholded sinus/oral/nasal cavities are complete.
+    safe_air = np.stack(
+        [ndi.binary_fill_holes(slice_mask) for slice_mask in safe_air],
+        axis=0,
+    )
+    return safe_air & solid_body_mask
 
 
 def create_fat_mask(solid_body_mask, occupied_mask):
