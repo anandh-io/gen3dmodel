@@ -48,6 +48,7 @@ _DEFINITIONS = {
     "BONE_SMOOTHING_KERNEL_MM": ("number", "bone", "Retained for compatibility with saved settings. Bone smoothing is disabled.", {"deprecated": True}),
     "BONE_POSTERIOR_CUT_RAS_Y_MM": (["number", "null"], "bone", "Retained for compatibility with saved settings. Bone clipping is disabled.", {"deprecated": True}),
     "AIR_LATERAL_MARGIN_MM": ("number", "air", "Left/right clearance from the outer body in mm. Zero disables it.", {"minimum": 0}),
+    "AIR_MAX_LATERAL_DISTANCE_MM": ("number", "air", "Half-width of the central left/right Air corridor around the trachea, in mm.", {"minimum": 1}),
     "AIR_PADDING_MM": ("number", "air", "Body-boundary clearance in mm; runtime clamps negative values to zero.", {}),
     "AIR_LENGTH_FROM_TOP_MM": ("number", "air", "Inferior air extent measured from superior body in mm.", {}),
     "AIR_MAX_HU": ("number", "air", "Maximum HU for air candidates.", {}),

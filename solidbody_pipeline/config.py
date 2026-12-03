@@ -24,7 +24,7 @@ AIR_PADDING_MM = 2.5            # About one voxel of clearance at 2.5-mm CT spac
 AIR_LENGTH_FROM_TOP_MM = 300.0  # Air spans from the superior end down this far (adjust to neck end).
 AIR_MAX_HU = -150.0             # Includes partial-volume air at cavity boundaries.
 AIR_OPENING_CLOSE_MM = 15.0     # Closes nasal/oral openings before filling air cavities.
-AIR_MIN_ISLAND_VOXELS = 1000     # Air only: remove connected islands smaller than this; 0 disables.
+AIR_MIN_ISLAND_VOXELS = 0        # Preserve all Air islands; 0 disables island removal.
 AIR_LATERAL_MARGIN_MM = 5.0    # Clearance from the outer body along patient left/right.
 # Maximum lateral distance from the segmented central airway for CT-derived Air.
 AIR_MAX_LATERAL_DISTANCE_MM = 90.0
