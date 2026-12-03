@@ -32,8 +32,15 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     if not priority or priority[0] not in (BODY_NAME, "Body"):
         raise RuntimeError("Priority must put Body first.")
     # Internal tissue ordering remains configurable within these fixed stages.
-    priority = ([body_name] + (["GTV"] if "GTV" in priority else []) + (["Bone"] if "Bone" in priority else [])
-                + [name for name in priority if name not in (BODY_NAME, "Body", "GTV", "Bone", "Air", FAT_LABEL_NAME, "Other")]
+    # Keep dedicated craniofacial bone classes ahead of the generic Bone mask;
+    # otherwise the generic prediction consumes their voxels and Skull/Mandible
+    # appear as disconnected remnants.
+    named_bone_classes = {"Skull", "Mandible", "C1", "C2", "C3", "C4", "C5", "C6", "C7"}
+    priority = ([body_name] + (["GTV"] if "GTV" in priority else [])
+                + [name for name in priority if name in named_bone_classes]
+                + (["Bone"] if "Bone" in priority else [])
+                + [name for name in priority if name not in (BODY_NAME, "Body", "GTV", "Bone", "Air", FAT_LABEL_NAME, "Other")
+                   and name not in named_bone_classes]
                 + (["Air"] if "Air" in priority else [])
                 + ([fat_name] if fat_name is not None else []))
     domain = interior | skin
