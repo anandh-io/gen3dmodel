@@ -874,6 +874,31 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     pending_trachea_mask if pending_trachea_mask is not None
                     else np.zeros(ct.shape, dtype=bool)
                 )
+                if pending_trachea_mask is None:
+                    # Air may be selected independently of Bone/Tissues. In
+                    # that case explicitly run the TotalSegmentator `total`
+                    # task for its trachea label instead of silently falling
+                    # back to HU thresholding alone.
+                    updateProgress("Preparing TotalSegmentator trachea Air...", stage=7, title="Trachea Air")
+                    trachea_segmentation = run_total_task(
+                        slicer, volume, "total", ["trachea"], updateProgress,
+                        total_quality, TS_CPU_ONLY,
+                        higher_order_resampling=higher_order_resampling,
+                        required_nonzero_labels=["trachea"],
+                    )
+                    try:
+                        trachea_seg = trachea_segmentation.GetSegmentation()
+                        trachea_id = trachea_seg.GetSegmentIdBySegmentName("trachea")
+                        if not trachea_id:
+                            trachea_id = trachea_seg.GetNthSegmentID(0)
+                        trachea_air_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                            trachea_segmentation, trachea_id, volume
+                        ).astype(bool)
+                    finally:
+                        if slicer.mrmlScene.GetNodeByID(trachea_segmentation.GetID()):
+                            slicer.mrmlScene.RemoveNode(trachea_segmentation)
+                        del trachea_segmentation
+                        gc.collect()
                 if previous_air_id:
                     segmentation_object.RemoveSegment(previous_air_id)
                 occupied_before_air = np.zeros(ct.shape, dtype=bool)
