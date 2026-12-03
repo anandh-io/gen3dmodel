@@ -34,6 +34,7 @@ QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid pal
     border-radius: 6px; background: palette(base); color: palette(text); }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
 QSpinBox, QDoubleSpinBox { min-height: 26px; }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 20px; }
 ctkCollapsibleButton { background: transparent; border: none; border-top: 1px solid palette(mid);
     border-radius: 0px; padding: 4px 0px; font-weight: bold; }
 QGroupBox { border: none; border-top: 2px solid palette(mid); border-radius: 0px; margin-top: 12px; padding-top: 6px; }

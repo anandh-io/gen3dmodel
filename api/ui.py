@@ -28,6 +28,7 @@ QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid pal
     border-radius: 6px; background: palette(base); color: palette(text); }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
 QSpinBox, QDoubleSpinBox { min-height: 26px; }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 20px; }
 ctkCollapsibleButton { background: transparent; border: none; border-top: 1px solid palette(mid);
     border-radius: 0px; padding: 4px 0px; font-weight: bold; }
 QGroupBox { border: none; border-top: 2px solid palette(mid); border-radius: 0px; margin-top: 12px; padding-top: 6px; }
@@ -85,6 +86,13 @@ NUMERIC_RANGES = {
     "AIR_OPENING_CLOSE_MM": (0, 50, 0.5),
     "AIR_MIN_ISLAND_VOXELS": (0, 1000000000, 100),
 }
+
+
+class TrimmedDoubleSpinBox(qt.QDoubleSpinBox):
+    """Double spinbox that keeps precision but omits cosmetic trailing zeros."""
+    def textFromValue(self, value):
+        text = ("%.6f" % float(value)).rstrip("0").rstrip(".")
+        return text if text not in ("", "-0") else "0"
 
 
 class TaskSelector(qt.QToolButton):
@@ -335,10 +343,10 @@ class Panel(qt.QWidget):
                     control.setSingleStep(int(step))
                     control.setValue(int(value))
                 else:
-                    control = qt.QDoubleSpinBox()
+                    control = TrimmedDoubleSpinBox()
                     control.setRange(float(minimum), float(maximum))
                     control.setSingleStep(float(step))
-                    control.setDecimals(3)
+                    control.setDecimals(6)
                     control.setValue(float(value))
                     self._trim_numeric_decimals(control, value)
                 control.setButtonSymbols(qt.QAbstractSpinBox.UpDownArrows)
@@ -393,7 +401,7 @@ class Panel(qt.QWidget):
                 slider.setValue(self._slider_position(self._get_field_value(name), minimum, maximum))
                 slider.setToolTip("Drag to adjust; enter an exact value in the box.")
                 range_layout.addWidget(slider, 1)
-                control.setMinimumWidth(88)
+                control.setMinimumWidth(96)
                 range_layout.addWidget(control)
                 row_control = range_row
                 self.rangeSliders[name] = (slider, minimum, maximum)
