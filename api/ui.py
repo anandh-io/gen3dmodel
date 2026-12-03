@@ -27,6 +27,7 @@ QPushButton:disabled { color: palette(mid); }
 QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid palette(mid);
     border-radius: 6px; background: palette(base); color: palette(text); }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
+QSpinBox, QDoubleSpinBox { min-height: 26px; }
 ctkCollapsibleButton { background: transparent; border: none; border-top: 1px solid palette(mid);
     border-radius: 0px; padding: 4px 0px; font-weight: bold; }
 QGroupBox { border: none; border-top: 2px solid palette(mid); border-radius: 0px; margin-top: 12px; padding-top: 6px; }
@@ -339,6 +340,7 @@ class Panel(qt.QWidget):
                     control.setSingleStep(float(step))
                     control.setDecimals(3)
                     control.setValue(float(value))
+                    self._trim_numeric_decimals(control, value)
                 control.setButtonSymbols(qt.QAbstractSpinBox.UpDownArrows)
                 control.setToolTip("Range: %s to %s; step %s" % (minimum, maximum, step))
             else:
@@ -685,6 +687,14 @@ class Panel(qt.QWidget):
         text = ("%.6f" % float(value)).rstrip("0").rstrip(".")
         return text if text not in ("", "-0") else "0"
 
+    @staticmethod
+    def _trim_numeric_decimals(control, value):
+        """Show only the precision needed by the current value."""
+        text = ("%.6f" % float(value)).rstrip("0").rstrip(".")
+        line_edit = control.lineEdit()
+        if line_edit is not None:
+            line_edit.setText(text or "0")
+
     def _get_field_value(self, name):
         control = self.fields[name]
         return control.value if self._is_numeric_field(name) else control.text
@@ -693,6 +703,8 @@ class Panel(qt.QWidget):
         control = self.fields[name]
         if self._is_numeric_field(name):
             control.value = value
+            if isinstance(control, qt.QDoubleSpinBox):
+                self._trim_numeric_decimals(control, value)
         else:
             control.text = value if isinstance(value, str) else json.dumps(value)
 
@@ -711,6 +723,8 @@ class Panel(qt.QWidget):
         control = self.fields[name]
         if control.value != value:
             control.value = value
+            if isinstance(control, qt.QDoubleSpinBox):
+                self._trim_numeric_decimals(control, value)
 
     def _control_changed(self, name, value=None):
         slider, minimum, maximum = self.rangeSliders[name]
