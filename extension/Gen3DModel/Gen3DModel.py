@@ -33,16 +33,6 @@ QPushButton:disabled { color: palette(mid); }
 QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid palette(mid);
     border-radius: 6px; background: palette(base); color: palette(text); }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
-QSpinBox, QDoubleSpinBox { min-height: 26px; padding: 1px 23px 1px 6px;
-    border: 1px solid palette(mid); border-radius: 5px; background: palette(base); color: palette(text); }
-QSpinBox:hover, QDoubleSpinBox:hover { border-color: #6EA8E6; }
-QSpinBox:focus, QDoubleSpinBox:focus { border: 1px solid #1976D2; }
-QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
-    subcontrol-origin: border; width: 20px; border-left: 1px solid palette(midlight); background: palette(alternate-base); }
-QSpinBox::up-button, QDoubleSpinBox::up-button { subcontrol-position: top right; height: 13px; }
-QSpinBox::down-button, QDoubleSpinBox::down-button { subcontrol-position: bottom right; height: 13px; }
-QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
-    width: 8px; height: 8px; }
 QSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {
     background: #DCEBFA; }
 ctkCollapsibleButton { background: transparent; border: none; border-top: 1px solid palette(mid);
