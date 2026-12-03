@@ -6,6 +6,11 @@ import ctk
 import slicer
 from urllib.parse import urlencode
 
+NAME = "Gen3DModel"
+VERSION = 2.0
+DISPLAY_NAME = "%s v%.1f" % (NAME, VERSION)
+AI_TITLE = NAME + " AI v%.1f" % VERSION
+
 UI_STYLE = """
 QWidget { font-size: 12px; }
 QFrame#Gen3DHeader { background: palette(base); border: 1px solid palette(mid); border-radius: 6px; }
@@ -56,8 +61,9 @@ _arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="12" heigh
 UI_STYLE = UI_STYLE.replace("GEN3D_ARROW_PATH", _arrow_file.as_posix())
 UI_STYLE += "\nQLabel#VolumeInfo { background: #F0F1F3; border: none; border-radius: 4px; color: #30343B; padding: 5px 7px; font-size: 11px; font-weight: normal; }\n"
 
-ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel v2.0</b> - Developed by Anandh S, IIT Madras.</p>
+ACKNOWLEDGEMENT_TEXT = """<p><b>%s</b> - Developed by Anandh S, IIT Madras.</p>
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
+ACKNOWLEDGEMENT_TEXT = ACKNOWLEDGEMENT_TEXT % DISPLAY_NAME
 
 NUMERIC_RANGES = {
     "HU_MIN": (-2000, 1000, 10),
@@ -278,9 +284,21 @@ class Panel(qt.QWidget):
         advanced_form = group("Advanced settings")
         self.groups["Advanced settings"].collapsed = True
         labels = {"target": "Reference CT", "speed": "Processing quality",
+                  "HU_MIN": "HU min", "POSTERIOR_CUT_DEPTH_MM": "Posterior cut (mm)",
                   "AUTO_V2_JOINT_SMOOTHING": "Joint smoothing",
-                  "AUTO_V2_DISPLAY_SMOOTHING": "3D display smoothing",
-                  "HOLLOW_THICKNESS_MM": "Outward shell thickness (mm)",
+                  "AUTO_V2_DISPLAY_SMOOTHING": "3D smoothing",
+                  "HOLLOW_THICKNESS_MM": "Shell thickness (mm)",
+                  "OPENING_MM": "Opening (mm)", "CLOSING_MM": "Closing (mm)",
+                  "GAUSSIAN_SIGMA_MM": "Gaussian (mm)", "SKIN_LAYER_VOXELS": "Skin layers",
+                  "SKIN_OPENING_CLOSE_RADIUS_MM": "Skin close (mm)",
+                  "BONE_TOTALSEG_DEVICE": "Inference device",
+                  "BONE_SMOOTHING_KERNEL_MM": "Bone smooth (mm)",
+                  "BONE_POSTERIOR_CUT_RAS_Y_MM": "Bone cut (RAS Y)",
+                  "AIR_LATERAL_MARGIN_MM": "Lateral margin (mm)",
+                  "AIR_PADDING_MM": "Air padding (mm)",
+                  "AIR_LENGTH_FROM_TOP_MM": "Air length (mm)",
+                  "AIR_MAX_HU": "Air max HU", "AIR_OPENING_CLOSE_MM": "Air close (mm)",
+                  "AIR_MIN_ISLAND_VOXELS": "Min air island", "TS_CPU_ONLY": "CPU only",
                   "outer_body": "Outer body", "higher_order_resampling": "Higher-order resampling"}
         choices = {"target": ["Original CT", "Original CT (2.5 alias)", "1 mm interpolated", "0.5 mm interpolated"],
                    "speed": ["Normal", "Fast", "Fastest"],
@@ -311,17 +329,12 @@ class Panel(qt.QWidget):
                     name, (-1000000, 1000000, 1 if field["type"] == "integer" else 0.1)
                 )
                 if field["type"] == "integer":
-                    control = qt.QSpinBox()
-                    control.setRange(int(minimum), int(maximum))
-                    control.setSingleStep(int(step))
-                    control.setValue(int(value))
+                    control = qt.QLineEdit(str(int(value)))
+                    control.setValidator(qt.QIntValidator(int(minimum), int(maximum), control))
                 else:
-                    control = qt.QDoubleSpinBox()
-                    control.setRange(float(minimum), float(maximum))
-                    control.setSingleStep(float(step))
-                    control.setDecimals(3)
-                    control.setValue(float(value))
-                control.setButtonSymbols(qt.QAbstractSpinBox.UpDownArrows)
+                    control = qt.QLineEdit(self._format_number(value))
+                    control.setValidator(qt.QDoubleValidator(float(minimum), float(maximum), 6, control))
+                control.setToolTip("Range: %s to %s; step %s" % (minimum, maximum, step))
             else:
                 control = qt.QLineEdit(value if field["type"] == "string" else json.dumps(value))
                 if isinstance(field["type"], list) and "null" in field["type"]:
@@ -369,7 +382,7 @@ class Panel(qt.QWidget):
                 range_layout.setSpacing(6)
                 slider = qt.QSlider(qt.Qt.Horizontal)
                 slider.setRange(0, 1000)
-                slider.setValue(self._slider_position(control.value, minimum, maximum))
+                slider.setValue(self._slider_position(self._get_field_value(name), minimum, maximum))
                 slider.setToolTip("Drag to adjust; enter an exact value in the box.")
                 range_layout.addWidget(slider, 1)
                 control.setMinimumWidth(88)
@@ -377,8 +390,7 @@ class Panel(qt.QWidget):
                 row_control = range_row
                 self.rangeSliders[name] = (slider, minimum, maximum)
                 slider.connect("valueChanged(int)", lambda position, key=name: self._slider_changed(key, position))
-                signal = "valueChanged(int)" if field["type"] == "integer" else "valueChanged(double)"
-                control.connect(signal, lambda value, key=name: self._control_changed(key, value))
+                control.connect("editingFinished()", lambda key=name: self._control_changed(key))
                 form.addRow(label, row_control)
             if field["x-ui"]["advanced"]:
                 self.configRows[name] = (label, row_control)
@@ -460,7 +472,7 @@ class Panel(qt.QWidget):
 
     def export_dataset_dialog(self):
         dialog = qt.QDialog(self)
-        dialog.setWindowTitle("Gen3DModel — Export Dataset")
+        dialog.setWindowTitle(DISPLAY_NAME + " — Export Dataset")
         dialog.setMinimumWidth(460)
         dialog.setStyleSheet(UI_STYLE)
         form = qt.QFormLayout(dialog)
@@ -477,11 +489,11 @@ class Panel(qt.QWidget):
             dialog.setWindowIcon(icon)
             logo.setPixmap(icon.pixmap(32, 32))
         header_layout.addWidget(logo)
-        heading = qt.QLabel("Gen3DModel")
+        heading = qt.QLabel(NAME)
         heading.setStyleSheet("font-size: 17px; font-weight: bold;")
         header_layout.addWidget(heading)
         header_layout.addStretch(1)
-        version = qt.QLabel("v2.0")
+        version = qt.QLabel("v%.1f" % VERSION)
         version.setStyleSheet("font-size: 10px; color: palette(mid); font-weight: normal;")
         version.setAlignment(qt.Qt.AlignRight | qt.Qt.AlignBottom)
         header_layout.addWidget(version)
@@ -563,7 +575,7 @@ class Panel(qt.QWidget):
         def show_export_report(success, summary, details):
             dialog.setEnabled(True)
             message = qt.QMessageBox(dialog)
-            message.setWindowTitle("Gen3DModel")
+            message.setWindowTitle(DISPLAY_NAME)
             message.setStyleSheet(UI_STYLE)
             if hasattr(self.host, "popup_icon"):
                 message.setWindowIcon(self.host.popup_icon())
@@ -661,14 +673,25 @@ class Panel(qt.QWidget):
         field_type = field["type"]
         return not isinstance(field_type, list) and field_type in ("integer", "number")
 
+    @staticmethod
+    def _format_number(value):
+        text = ("%.6f" % float(value)).rstrip("0").rstrip(".")
+        return text if text not in ("", "-0") else "0"
+
     def _get_field_value(self, name):
         control = self.fields[name]
-        return control.value if self._is_numeric_field(name) else control.text
+        if not self._is_numeric_field(name):
+            return control.text
+        field_type = METADATA["configuration_schema"]["properties"][name]["type"]
+        try:
+            return int(float(control.text)) if field_type == "integer" else float(control.text)
+        except (TypeError, ValueError):
+            return 0 if field_type == "integer" else 0.0
 
     def _set_field_value(self, name, value):
         control = self.fields[name]
         if self._is_numeric_field(name):
-            control.value = value
+            control.text = self._format_number(value)
         else:
             control.text = value if isinstance(value, str) else json.dumps(value)
 
@@ -684,13 +707,11 @@ class Panel(qt.QWidget):
         field_type = METADATA["configuration_schema"]["properties"][name]["type"]
         if field_type == "integer":
             value = int(round(value))
-        control = self.fields[name]
-        if control.value != value:
-            control.value = value
+        self._set_field_value(name, value)
 
-    def _control_changed(self, name, value):
+    def _control_changed(self, name):
         slider, minimum, maximum = self.rangeSliders[name]
-        position = self._slider_position(value, minimum, maximum)
+        position = self._slider_position(self._get_field_value(name), minimum, maximum)
         if slider.value != position:
             slider.value = position
 
@@ -757,7 +778,7 @@ class Panel(qt.QWidget):
             elif field["type"] == "boolean":
                 control.checked = value
             elif self._is_numeric_field(name):
-                control.value = value
+                self._set_field_value(name, value)
             else:
                 control.text = value if field["type"] == "string" else json.dumps(value)
         self._loading_body_values = False
@@ -932,7 +953,7 @@ class Panel(qt.QWidget):
             elif field["type"] == "boolean":
                 value = bool(control.checked)
             elif self._is_numeric_field(name):
-                value = int(control.value) if field["type"] == "integer" else float(control.value)
+                value = self._get_field_value(name)
             else:
                 value = control.text if field["type"] == "string" else json.loads(control.text)
             values[name] = value
@@ -972,7 +993,7 @@ class Panel(qt.QWidget):
                 "Requesting segmentation code...", "", 0, 0, slicer.util.mainWindow()
             )
             self.processingProgress.setObjectName("Gen3DModelProcessingProgress")
-            self.processingProgress.setWindowTitle("Gen3DModel")
+            self.processingProgress.setWindowTitle(AI_TITLE)
             self.processingProgress.setCancelButton(None)
             self.processingProgress.setMinimumDuration(0)
             self.processingProgress.setAutoClose(False)
@@ -1019,7 +1040,7 @@ class Panel(qt.QWidget):
                 raise ValueError("Choose target 1 or 0.5 for interpolation")
             self.selected = self.select_input("original")
             self.enhancementProgress = qt.QProgressDialog("Preparing CT enhancement…", "", 0, 0, self)
-            self.enhancementProgress.setWindowTitle("Gen3DModel — CT Enhancement")
+            self.enhancementProgress.setWindowTitle(AI_TITLE + " — CT Enhancement")
             self.enhancementProgress.setCancelButton(None)
             self.enhancementProgress.setMinimumDuration(0)
             self.enhancementProgress.setAutoClose(False)
@@ -1047,7 +1068,7 @@ class Panel(qt.QWidget):
     def complete_enhancement(self, script):
         try:
             if getattr(self, "enhancementProgress", None) is not None:
-                self.enhancementProgress.setLabelText("Gen3DModel\n\nCreating the enhanced CT. Please wait…")
+                self.enhancementProgress.setLabelText(NAME + "\n\nCreating the enhanced CT. Please wait…")
                 slicer.app.processEvents()
             if self.selected.GetScene() != slicer.mrmlScene:
                 raise ValueError("Selected CT was removed during the request")

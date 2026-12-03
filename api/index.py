@@ -12,12 +12,12 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, HTTPBasic, HTTPBasicCredentials
 
 from api.configuration import ConfigurationInvalid, SCHEMA_VERSION, metadata, request_schema, resolve_configuration
-from solidbody_pipeline.config import INTERNAL_MAPPING_VERSION
+from solidbody_pipeline.config import INTERNAL_MAPPING_VERSION, NAME, VERSION
 from api.artifacts import (PIPELINE_MODULES, artifact, build_configured_script,
                            module_sources,
                            build_pipeline_script, build_ct_enhancement_script)
 
-app = FastAPI(title="SolidBody API", version="2.0.0")
+app = FastAPI(title=NAME + " API", version="%.1f" % VERSION)
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -70,8 +70,8 @@ def get_version():
         "".join(name + "\n" + sources[name] for name in PIPELINE_MODULES).encode("utf-8")
     ).hexdigest()
     return {
-        "api": "Gen3DModel",
-        "api_version": "2.0.0",
+        "api": NAME,
+        "api_version": "%.1f" % VERSION,
         "pipeline": "solidbody",
         "schema_version": SCHEMA_VERSION,
         "schema_revision": current_metadata["schema_revision"],

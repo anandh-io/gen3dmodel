@@ -13,6 +13,7 @@ from scipy import ndimage
 from vtk.util.numpy_support import vtk_to_numpy
 
 from .slicer_support import get_active_ct
+from .config import AI_TITLE
 
 
 OUTPUT_NAME = "CT_Interpolated_0_5mm"
@@ -798,7 +799,7 @@ def run_ct_interpolation(
         0,
         slicer.util.mainWindow(),
     )
-    progress.setWindowTitle("Gen3DModel")
+    progress.setWindowTitle(AI_TITLE)
     progress.setCancelButton(None)
     progress.setMinimumDuration(0)
     progress.setAutoClose(False)

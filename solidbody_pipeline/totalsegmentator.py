@@ -15,7 +15,7 @@ import time
 import numpy as np
 
 from .progress import TaskLogProgress, stop_process_tree
-from .config import CONFIGURATION_IDENTITY
+from .config import AI_TITLE, CONFIGURATION_IDENTITY
 
 
 _INPUT_FINGERPRINTS = {}
@@ -380,7 +380,7 @@ def _run_cli_task(
             len(expected_labels),
         )
     )
-    update_progress("Running TotalSegmentator task %s..." % task_name)
+    update_progress("Running %s task %s..." % (AI_TITLE, task_name))
     process = None
     exit_code = None
     task_error = None
@@ -542,7 +542,7 @@ def run_total_task(
     if start_task is not None:
         start_task(task_name)
     else:
-        update_progress("Preparing TotalSegmentator task %s..." % task_name)
+        update_progress("Preparing %s task %s..." % (AI_TITLE, task_name))
     expected_labels = _expected_labels(task_name)
     labels_to_import = (
         expected_labels if subset_labels is None else list(subset_labels)

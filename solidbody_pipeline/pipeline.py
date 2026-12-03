@@ -15,6 +15,8 @@ import json
 
 from .config import (
     CONFIGURATION_IDENTITY,
+    AI_TITLE,
+    DISPLAY_NAME,
     AIR_LABEL_NAME,
     AIR_LENGTH_FROM_TOP_MM,
     AIR_MAX_HU,
@@ -81,7 +83,7 @@ def _body_segment_id(segmentation):
 
 def confirm_continue_stop(message):
     popup = qt.QMessageBox(slicer.util.mainWindow())
-    popup.setWindowTitle("Gen3DModel")
+    popup.setWindowTitle(AI_TITLE)
     popup.setIcon(qt.QMessageBox.Question)
     popup.setText(message)
     popup.setWindowModality(qt.Qt.ApplicationModal)
@@ -110,7 +112,7 @@ def run_pipeline(outer_body=2, target="original", speed="normal", higher_order_r
         if progress is None:
             progress = qt.QProgressDialog("Preparing segmentation...", "", 0, 0, slicer.util.mainWindow())
             progress.setObjectName("Gen3DModelProcessingProgress")
-            progress.setWindowTitle("Gen3DModel")
+            progress.setWindowTitle(AI_TITLE)
             progress.setCancelButton(None)
             progress.setMinimumDuration(0)
             progress.setAutoClose(False)
@@ -201,9 +203,9 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         tasks, existing_names_for_plan, tissue_names,
         lambda task, names: slicer.util.confirmYesNoDisplay(
             "%s already exists (%s).\n\nUpdate this task? Yes replaces its segments; No skips it."
-            % (task.title(), ", ".join(names)), "Gen3DModel"))
+            % (task.title(), ", ".join(names)), DISPLAY_NAME))
     if not run_tasks:
-        slicer.util.infoDisplay("All selected tasks already exist and were skipped. No changes were made.", "Gen3DModel")
+        slicer.util.infoDisplay("All selected tasks already exist and were skipped. No changes were made.", DISPLAY_NAME)
         return
     if existing_segmentation is not None and existing_segmentation.GetAttribute(
         "SolidBody.PipelineStage"
@@ -247,7 +249,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
     print("Gen3DModel startup total: %.3f s" % (time.monotonic() - preflight_started), flush=True)
     progressDialog = startup_progress
     progressDialog.setRange(0, 9)
-    progressDialog.setWindowTitle("Gen3DModel")
+    progressDialog.setWindowTitle(AI_TITLE)
     progressDialog.setCancelButton(None)
     progressDialog.setMinimumDuration(0)
     progressDialog.setAutoClose(False)
@@ -358,7 +360,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             "head_glands_cavities": (6, "Head glands, eyes and cavities"),
         }
         stage, title = task_stages.get(task_name, (progress_state["stage"], progress_state["title"]))
-        updateProgress("Preparing TotalSegmentator task: %s" % task_name, stage=stage, title=title)
+        updateProgress("Preparing %s task: %s" % (AI_TITLE, task_name), stage=stage, title=title)
 
     updateProgress.start_task = start_task_progress
     updateProgress.check_cancelled = cancellation.check

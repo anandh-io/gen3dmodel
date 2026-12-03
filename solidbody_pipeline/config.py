@@ -1,5 +1,11 @@
 """User-adjustable parameters and shared segment names."""
 
+# Product identity shared by the pipeline and generated API artifact.
+NAME = "Gen3DModel"
+VERSION = 2.0
+DISPLAY_NAME = "%s v%.1f" % (NAME, VERSION)
+AI_TITLE = "%s AI v%.1f" % (NAME, VERSION)
+
 # -------------------------- Adjust these values ---------------------------
 HU_MIN = -240
 POSTERIOR_CUT_DEPTH_MM = 145.0  # Existing value retained; increase to cut farther toward the patient.

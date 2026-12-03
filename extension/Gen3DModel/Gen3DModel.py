@@ -13,6 +13,10 @@ import slicer
 from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadableModuleWidget
 
 BASE_URL = "https://scripts-iitmed.vercel.app"
+NAME = "Gen3DModel"
+VERSION = 2.0
+DISPLAY_NAME = "%s v%.1f" % (NAME, VERSION)
+AI_TITLE = NAME + " AI v%.1f" % VERSION
 UI_STYLE = """
 QWidget { font-size: 12px; }
 QFrame#Gen3DHeader { background: palette(base); border: 1px solid palette(mid); border-radius: 6px; }
@@ -63,8 +67,9 @@ _arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="12" heigh
 UI_STYLE = UI_STYLE.replace("GEN3D_ARROW_PATH", _arrow_file.as_posix())
 UI_STYLE += "\nQLabel#VolumeInfo { background: #F0F1F3; border: none; border-radius: 4px; color: #30343B; padding: 5px 7px; font-size: 11px; font-weight: normal; }\n"
 
-ACKNOWLEDGEMENT_TEXT = """<p><b>Gen3DModel v2.0</b> - Developed by Anandh S, IIT Madras.</p>
+ACKNOWLEDGEMENT_TEXT = """<p><b>%s</b> - Developed by Anandh S, IIT Madras.</p>
 <p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
+ACKNOWLEDGEMENT_TEXT = ACKNOWLEDGEMENT_TEXT % DISPLAY_NAME
 
 
 class SessionToken:
@@ -123,7 +128,7 @@ def execute_artifact(response):
 class Gen3DModel(ScriptedLoadableModule):
     def __init__(self, parent):
         super().__init__(parent)
-        parent.title = "Gen3DModel"
+        parent.title = NAME
         parent.icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
         parent.categories = ["Segmentation"]
         parent.contributors = ["Anandh S (IIT Madras)"]
@@ -152,10 +157,10 @@ class Gen3DModel(ScriptedLoadableModule):
         if any(action.objectName == "Gen3DModelOpenAction"
                for action in toolbar.actions()):
             return
-        action = qt.QAction(self.parent.icon, "Gen3DModel", toolbar)
+        action = qt.QAction(self.parent.icon, NAME, toolbar)
         action.setObjectName("Gen3DModelOpenAction")
-        action.setToolTip("Open Gen3DModel")
-        action.connect("triggered()", lambda: slicer.util.selectModule("Gen3DModel"))
+        action.setToolTip("Open " + NAME)
+        action.connect("triggered()", lambda: slicer.util.selectModule(NAME))
         # Place before the Modules label at the start of the selector toolbar.
         actions = list(toolbar.actions())
         toolbar.insertAction(actions[0] if actions else None, action)
@@ -200,7 +205,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DModel.png"))
         logo.setPixmap(icon.pixmap(36, 36))
         brand_layout.addWidget(logo)
-        title = qt.QLabel("Gen3DModel")
+        title = qt.QLabel(NAME)
         title.setObjectName("Gen3DTitle")
         font = title.font
         font.setBold(True)
@@ -213,7 +218,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         title_row.setSpacing(4)
         title_row.addWidget(title)
         title_row.addStretch(1)
-        version = qt.QLabel("v2.0")
+        version = qt.QLabel("v%.1f" % VERSION)
         version.setStyleSheet("font-size: 10px; color: palette(mid); font-weight: normal;")
         version.setAlignment(qt.Qt.AlignRight | qt.Qt.AlignBottom)
         title_row.addWidget(version)
@@ -240,7 +245,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             button.setParent(self.parent)
             button.hide()
         self.layout.addWidget(self.status)
-        self.loading = qt.QLabel("◌  Loading Gen3DModel…")
+        self.loading = qt.QLabel("◌  Loading " + NAME + "…")
         self.loading.setAlignment(qt.Qt.AlignCenter)
         self.loading.setContentsMargins(8, 8, 8, 8)
         self.loading.setStyleSheet("QLabel { color: palette(mid); font-size: 12px; }")
@@ -295,7 +300,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 continue
             if not popup.property("Gen3DModelThemed"):
                 popup.setWindowIcon(self.popup_icon())
-                popup.setWindowTitle("Gen3DModel")
+                popup.setWindowTitle(AI_TITLE)
                 popup.setStyleSheet(self.parent.styleSheet)
                 popup.setProperty("Gen3DModelThemed", True)
 
@@ -316,7 +321,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
 
     def animate_loading(self):
         frames = ("◐", "◓", "◑", "◒")
-        self.loading.setText(frames[self.loadingFrame % len(frames)] + "  Loading Gen3DModel…")
+        self.loading.setText(frames[self.loadingFrame % len(frames)] + "  Loading " + NAME + "…")
         self.loadingFrame += 1
 
     def request(self, path, payload, done):
@@ -459,7 +464,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 self.loading.hide()
                 self.loadingTimer.stop()
                 if self.panel is None:
-                    self.status.text = "UI could not be loaded. Select another module, then return to Gen3DModel to retry."
+                    self.status.text = "UI could not be loaded. Select another module, then return to " + NAME + " to retry."
                     self.status.show()
             self.loadButton.enabled = True
             self.runButton.enabled = self.panel is not None
