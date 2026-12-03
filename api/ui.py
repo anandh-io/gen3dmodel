@@ -28,13 +28,13 @@ QLineEdit, QComboBox { min-height: 22px; padding: 1px 6px; border: 1px solid pal
     border-radius: 6px; background: palette(base); color: palette(text); }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #1976D2; }
 QSpinBox, QDoubleSpinBox { min-height: 26px; padding: 1px 23px 1px 6px;
-    border: 1px solid palette(mid); border-radius: 5px; background: palette(base); color: palette(text); }
+    border: 1px solid palette(mid); border-radius: 6px; background: palette(base); color: palette(text); }
 QSpinBox:hover, QDoubleSpinBox:hover { border-color: #6EA8E6; }
 QSpinBox:focus, QDoubleSpinBox:focus { border: 1px solid #1976D2; }
 QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
-    subcontrol-origin: border; width: 20px; border-left: 1px solid palette(midlight); background: palette(alternate-base); }
-QSpinBox::up-button, QDoubleSpinBox::up-button { subcontrol-position: top right; height: 13px; }
-QSpinBox::down-button, QDoubleSpinBox::down-button { subcontrol-position: bottom right; height: 13px; }
+    subcontrol-origin: border; width: 24px; border: none; background: #E7EEFA; }
+QSpinBox::up-button, QDoubleSpinBox::up-button { subcontrol-position: top right; height: 50%; border-top-right-radius: 5px; }
+QSpinBox::down-button, QDoubleSpinBox::down-button { subcontrol-position: bottom right; height: 50%; border-bottom-right-radius: 5px; }
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
     width: 8px; height: 8px; }
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url("GEN3D_UP_ARROW_PATH"); }
@@ -73,9 +73,9 @@ from pathlib import Path as _UIPath
 _arrow_file = _UIPath(_ui_tempfile.gettempdir()) / "gen3dmodel-dropdown-chevron-v1.svg"
 _arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8" viewBox="0 0 12 8"><path d="M2 2 L6 6 L10 2" fill="none" stroke="#1976D2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>', encoding="utf-8")
 _up_arrow_file = _UIPath(_ui_tempfile.gettempdir()) / "gen3dmodel-spin-up-v1.svg"
-_up_arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><path d="M1 6 L4 2 L7 6 Z" fill="#1976D2"/></svg>', encoding="utf-8")
+_up_arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 8 8"><path d="M1 6 L4 2 L7 6 Z" fill="#1976D2"/></svg>', encoding="utf-8")
 _down_arrow_file = _UIPath(_ui_tempfile.gettempdir()) / "gen3dmodel-spin-down-v1.svg"
-_down_arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><path d="M1 2 L4 6 L7 2 Z" fill="#1976D2"/></svg>', encoding="utf-8")
+_down_arrow_file.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 8 8"><path d="M1 2 L4 6 L7 2 Z" fill="#1976D2"/></svg>', encoding="utf-8")
 UI_STYLE = UI_STYLE.replace("GEN3D_ARROW_PATH", _arrow_file.as_posix())
 UI_STYLE = UI_STYLE.replace("GEN3D_UP_ARROW_PATH", _up_arrow_file.as_posix())
 UI_STYLE = UI_STYLE.replace("GEN3D_DOWN_ARROW_PATH", _down_arrow_file.as_posix())
