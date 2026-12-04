@@ -21,13 +21,13 @@ BONE_TOTALSEG_DEVICE = "gpu"    # Change to "cpu" if GPU processing is unavailab
 BONE_SMOOTHING_KERNEL_MM = 0.0  # Preserve Bone labels as produced by TotalSegmentator.
 BONE_POSTERIOR_CUT_RAS_Y_MM = None  # Leave None to retain all segmented bone.
 AIR_PADDING_MM = 2.5            # About one voxel of clearance at 2.5-mm CT spacing.
-AIR_LENGTH_FROM_TOP_MM = 300.0  # Air spans from the superior end down this far (adjust to neck end).
+AIR_LENGTH_FROM_TOP_MM = 245.0  # Air spans from the superior end down this far (adjust to neck end).
 AIR_MAX_HU = -150.0             # Includes partial-volume air at cavity boundaries.
 AIR_OPENING_CLOSE_MM = 15.0     # Closes nasal/oral openings before filling air cavities.
-AIR_MIN_ISLAND_VOXELS = 0        # Preserve all Air islands; 0 disables island removal.
+AIR_MIN_ISLAND_VOXELS = 1000     # Remove connected Air islands smaller than this count.
 AIR_LATERAL_MARGIN_MM = 5.0    # Clearance from the outer body along patient left/right.
 # Maximum lateral distance from the segmented central airway for CT-derived Air.
-AIR_MAX_LATERAL_DISTANCE_MM = 90.0
+AIR_MAX_LATERAL_DISTANCE_MM = 40.0
 AIR_PROFILE_VERSION = "internal-cavity-v10-lateral-margin"
 TS_QUALITY = "normal"
 TS_CPU_ONLY = False
