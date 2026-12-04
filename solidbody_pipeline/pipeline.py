@@ -25,6 +25,7 @@ from .config import (
     AIR_PADDING_MM,
     AIR_LATERAL_MARGIN_MM,
     AIR_MAX_LATERAL_DISTANCE_MM,
+    MIN_ISLAND_VOXELS,
     AIR_PROFILE_VERSION,
     BODY_NAME,
     CLOSING_MM,
@@ -769,6 +770,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 read_mask, write_mask, names, VOXEL_CLASS_PRIORITY, solid_body_mask, final_body,
                 fill_gaps=fill_gaps, diagnostic_name=REMOVED_NAME, update=updateProgress,
                 air_minimum_size_voxels=AIR_MIN_ISLAND_VOXELS if fill_gaps or air_cleanup else 0,
+                minimum_island_voxels=MIN_ISLAND_VOXELS,
                 locked_names=protected_names,
             )
             segmentation.SetAttribute("SolidBody.VoxelPartitionAudit", json.dumps(report, sort_keys=True))

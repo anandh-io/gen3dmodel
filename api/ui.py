@@ -109,6 +109,7 @@ NUMERIC_RANGES = {
     "AIR_MAX_HU": (-2000, 500, 1),
     "AIR_OPENING_CLOSE_MM": (0, 50, 0.1),
     "AIR_MIN_ISLAND_VOXELS": (0, 1000000000, 1),
+    "MIN_ISLAND_VOXELS": (0, 100000000, 100),
 }
 
 
@@ -332,7 +333,8 @@ class Panel(qt.QWidget):
                   "AIR_PADDING_MM": "Air padding (mm)",
                   "AIR_LENGTH_FROM_TOP_MM": "Air length (mm)",
                   "AIR_MAX_HU": "Air max HU", "AIR_OPENING_CLOSE_MM": "Air close (mm)",
-                  "AIR_MIN_ISLAND_VOXELS": "Min air island", "TS_CPU_ONLY": "CPU only",
+                  "AIR_MIN_ISLAND_VOXELS": "Min air island", "MIN_ISLAND_VOXELS": "Common min island",
+                  "TS_CPU_ONLY": "CPU only",
                   "outer_body": "Outer body", "higher_order_resampling": "Higher-order resampling"}
         choices = {"target": ["Original CT", "Original CT (2.5 alias)", "1 mm interpolated", "0.5 mm interpolated"],
                    "speed": ["Normal", "Fast", "Fastest"],

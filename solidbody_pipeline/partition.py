@@ -2,13 +2,14 @@
 
 import numpy as np
 import hashlib
+from scipy import ndimage as ndi
 from .config import BODY_NAME, FAT_LABEL_NAME, REMOVED_NAME
 from .air_fat import remove_small_air_islands
 
 
 def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
                      fill_gaps=True, diagnostic_name=REMOVED_NAME, update=None,
-                     air_minimum_size_voxels=0, locked_names=()):
+                     air_minimum_size_voxels=0, minimum_island_voxels=0, locked_names=()):
     """Stream one class at a time; higher-priority classes claim voxels first.
 
     The domain is the pre-shell body interior plus outward skin. Residual
@@ -19,6 +20,20 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         raise ValueError("Skin and interior reference grids differ.")
     if len(names) != len(set(names)) or len(priority) != len(set(priority)):
         raise RuntimeError("Class names and priority entries must be unique.")
+    if minimum_island_voxels < 0:
+        raise ValueError("Common minimum island size must be nonnegative.")
+
+    def remove_small_components(mask, minimum):
+        if minimum <= 1:
+            return mask, 0, 0
+        labels, count = ndi.label(mask, structure=ndi.generate_binary_structure(3, 1))
+        if count == 0:
+            return mask, 0, 0
+        sizes = np.bincount(labels.ravel())
+        keep = sizes >= int(minimum)
+        keep[0] = False
+        small = (sizes[1:] > 0) & (sizes[1:] < int(minimum))
+        return keep[labels], int(np.count_nonzero(small)), int(sizes[1:][small].sum())
     if "GTV" in names and "GTV" not in priority:
         priority = [priority[0], "GTV"] + list(priority[1:])
     unknown = set(names) - set(priority) - {diagnostic_name}
@@ -113,6 +128,11 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         removed_islands = removed_air_voxels = 0
         if name == "Air":
             clean, removed_islands, removed_air_voxels = remove_small_air_islands(clean, air_minimum_size_voxels)
+        common_removed_islands = common_removed_voxels = 0
+        if name != diagnostic_name:
+            clean, common_removed_islands, common_removed_voxels = remove_small_components(
+                clean, minimum_island_voxels
+            )
         filled = 0
         if name == fat_name and fill_gaps:
             gaps = interior & ~claimed & ~clean
@@ -124,7 +144,9 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
                                    "overlapping_candidates": overlap, "residual_fill_added": filled,
                                    "outside_candidates_removed": int(np.count_nonzero(mask & ~domain)) if not without_body else 0,
                                    "small_air_islands_removed": removed_islands,
-                                   "small_air_voxels_removed": removed_air_voxels}
+                                   "small_air_voxels_removed": removed_air_voxels,
+                                   "common_small_islands_removed": common_removed_islands,
+                                   "common_small_voxels_removed": common_removed_voxels}
 
     # Keep removed-bed/support as a diagnostic outside the final solid domain.
     if diagnostic_name in names and diagnostic_name not in locked:

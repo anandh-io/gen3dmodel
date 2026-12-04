@@ -54,6 +54,7 @@ _DEFINITIONS = {
     "AIR_MAX_HU": ("number", "air", "Maximum HU for air candidates.", {}),
     "AIR_OPENING_CLOSE_MM": ("number", "air", "Air opening closure radius in mm; negatives clamp to zero.", {}),
     "AIR_MIN_ISLAND_VOXELS": ("integer", "air", "Remove six-connected Air islands strictly smaller than this count; zero disables.", {"minimum": 0}),
+    "MIN_ISLAND_VOXELS": ("integer", "ownership", "Common minimum connected-component size for all generated segments; zero disables.", {"minimum": 0}),
     "TS_CPU_ONLY": ("boolean", "inference", "CPU-only flag for total inference; does not control specialists or AI body.", {}),
     "SEGMENTATION_NAME": ("string", "output", "Local output segmentation name prefix, not a filesystem path.", {}),
     "VOXEL_CLASS_PRIORITY": ("array", "ownership", "Every defined class exactly once, with Body first and Air last.", {"items": {"type": "string", "enum": _DEFAULTS["VOXEL_CLASS_PRIORITY"]}, "uniqueItems": True, "minItems": len(_DEFAULTS["VOXEL_CLASS_PRIORITY"]), "maxItems": len(_DEFAULTS["VOXEL_CLASS_PRIORITY"]), "prefixItems": [{"const": "Body"}] + [{} for _ in range(len(_DEFAULTS["VOXEL_CLASS_PRIORITY"]) - 2)] + [{"const": "Air"}]}),
