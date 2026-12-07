@@ -5,6 +5,7 @@ large model package is not installed.  The Full Body run gives a clear
 dependency error instead of silently substituting TotalSegmentator labels.
 """
 import gc
+import json
 import shutil
 import sys
 import tempfile
@@ -40,12 +41,13 @@ def assert_moose_available():
     """Fail before TotalSegmentator inference if the required runtime is absent."""
     try:
         import moosez
-        from moosez import resources
+        import moosez.models as resources
     except Exception:
         _dependency_error()
+    model_catalog = getattr(resources, "MODELS", getattr(resources, "MODEL_METADATA", {}))
     for model_name in ("clin_ct_vertebrae", "clin_ct_ribs"):
         if model_name not in getattr(resources, "AVAILABLE_MODELS", ()) \
-                or model_name not in getattr(resources, "MODELS", {}):
+                or model_name not in model_catalog:
             raise RuntimeError("Installed MOOSE does not provide model %s." % model_name)
     return getattr(moosez, "__version__", "installed")
 
@@ -57,6 +59,28 @@ def _find_outputs(root, model):
             candidates.append(path)
     preferred = [p for p in candidates if model.lower() in str(p).lower()]
     return preferred or candidates
+
+
+def _verify_installed_mapping(root, expected_names):
+    """Read the mapping JSON emitted by each installed MOOSE model."""
+    observed = {}
+    for path in Path(root).rglob("*organ_indices.json"):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for intensity, item in data.get("organ_indices", {}).items():
+            if isinstance(item, dict) and item.get("name"):
+                observed[item["name"]] = int(intensity)
+    # MOOSE's published configuration uses ``vertebra_C1`` while the
+    # extension's existing TotalSegmentator-compatible class names use
+    # ``vertebrae_C1``.  Treat that spelling difference as an explicit alias;
+    # all other names must match exactly.
+    normalized = dict(observed)
+    for name, value in observed.items():
+        if name.startswith("vertebra_"):
+            normalized["vertebrae_" + name[len("vertebra_"):]] = value
+    missing = sorted(set(expected_names) - set(normalized))
+    if missing:
+        raise RuntimeError("Installed MOOSE label mapping is missing: %s" % ", ".join(missing))
+    return observed
 
 
 def _load_multilabel(path, slicer, volume, shape):
@@ -85,7 +109,7 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
     """Run both MOOSE models and return only approved anatomical masks."""
     try:
         import moosez
-        from moosez import resources
+        import moosez.models as resources
     except Exception:
         _dependency_error()
     assert_moose_available()
@@ -111,7 +135,11 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
         # model cache; this keeps Slicer's Qt process responsive and isolated.
         code = (
             "from moosez import moose; import sys; "
-            "moose(sys.argv[1], ['clin_ct_vertebrae','clin_ct_ribs'], sys.argv[2], sys.argv[3])"
+            "outputs, models = moose(input_data=sys.argv[1], "
+            "model_names=['clin_ct_vertebrae','clin_ct_ribs'], "
+            "output_dir=sys.argv[2], accelerator=sys.argv[3]); "
+            "[m.organ_indices_to_json(sys.argv[2]) for m in models]; "
+            "print('MOOSE completed: %d outputs, %d models' % (len(outputs), len(models)))"
         )
         executable = sys.executable
         completed = slicer.util.launchConsoleProcess(
@@ -130,6 +158,9 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
                 error_text = bytes(completed.readAllStandardError()).decode("utf-8", "replace")
                 raise RuntimeError("MOOSE inference failed: %s" % error_text[-1000:])
         outputs = {}
+        _verify_installed_mapping(
+            output_root, list(VERTEBRA_LABELS.values()) + list(RIB_LABELS.values())
+        )
         for model in models:
             found = _find_outputs(output_root, model)
             if not found:

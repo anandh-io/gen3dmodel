@@ -526,9 +526,21 @@ class Panel(qt.QWidget):
 
     def check_dependencies(self):
         """Check model runtimes and install only the missing MOOSE package."""
-        required = [("TotalSegmentator", "totalsegmentator", "2.0.0"),
-                    ("MOOSE (moosez)", "moosez", "3.2.0"),
-                    ("nibabel", "nibabel", "3.0.0"), ("PyTorch", "torch", "2.0.0")]
+        # Runtime imports used by the bundled pipeline and both inference
+        # engines.  Slicer/Qt/VTK are provided by Slicer itself and are not
+        # pip-installed here.
+        required = [
+            ("TotalSegmentator", "totalsegmentator", "2.0.0"),
+            ("MOOSE (moosez)", "moosez", "3.2.0"),
+            ("nnU-Net v2", "nnunetv2", "2.0.0"),
+            ("PyTorch", "torch", "2.0.0"),
+            ("TorchVision", "torchvision", None),
+            ("NumPy", "numpy", "1.23.0"),
+            ("SciPy", "scipy", "1.8.0"),
+            ("nibabel", "nibabel", "3.0.0"),
+            ("SimpleITK", "SimpleITK", "2.0.0"),
+            ("pydicom", "pydicom", "2.0.0"),
+        ]
         missing = []
         installed = []
         install_specs = []
@@ -550,35 +562,80 @@ class Panel(qt.QWidget):
                 missing.append(title)
                 install_specs.append("moosez==3.2.2" if module == "moosez" else module)
         if not missing:
-            qt.QMessageBox.information(self, DISPLAY_NAME, "All dependencies are installed and up to date.")
+            dialog = qt.QDialog(self)
+            dialog.setWindowTitle(DISPLAY_NAME + " — Dependencies")
+            dialog.setMinimumWidth(430)
+            dialog.setStyleSheet(UI_STYLE)
+            layout = qt.QVBoxLayout(dialog)
+            layout.setContentsMargins(16, 14, 16, 14)
+            title = qt.QLabel("Dependencies verified")
+            title.setStyleSheet("font-size: 16px; font-weight: bold;")
+            layout.addWidget(title)
+            summary = qt.QLabel("All required Gen3DModel pipeline dependencies are installed and compatible.")
+            summary.wordWrap = True
+            layout.addWidget(summary)
+            details = qt.QLabel("\n".join("✓ " + item for item in installed))
+            details.setStyleSheet("color: #2E7D32; padding: 6px 2px;")
+            details.wordWrap = True
+            layout.addWidget(details)
+            close_button = qt.QPushButton("Close")
+            close_button.setFixedHeight(28)
+            close_button.connect("clicked()", dialog.close)
+            layout.addWidget(close_button, 0, qt.Qt.AlignRight)
+            dialog.exec_()
             self.status.text = "Dependencies verified."
             return
-        popup = qt.QMessageBox(self)
+        popup = qt.QDialog(self)
         popup.setWindowTitle(DISPLAY_NAME + " — Dependencies")
-        popup.setIcon(qt.QMessageBox.Warning)
-        popup.setText("Missing or incompatible dependencies:")
+        popup.setMinimumWidth(460)
+        popup.setStyleSheet(UI_STYLE)
+        popup_layout = qt.QVBoxLayout(popup)
+        popup_layout.setContentsMargins(16, 14, 16, 14)
+        popup_title = qt.QLabel("Dependency check")
+        popup_title.setStyleSheet("font-size: 16px; font-weight: bold;")
+        popup_layout.addWidget(popup_title)
+        popup_layout.addWidget(qt.QLabel("The following packages need to be installed or updated:"))
         details = ["• " + item for item in missing]
         if installed:
             details += ["", "Already compatible (will be reused):"]
-            details += ["• " + item for item in installed]
-        popup.setInformativeText("\n".join(details))
-        install_button = popup.addButton("Install", qt.QMessageBox.AcceptRole)
-        popup.addButton("Cancel", qt.QMessageBox.RejectRole)
-        popup.exec_()
-        if popup.clickedButton() != install_button:
+            details += ["✓ " + item for item in installed]
+        dependency_list = qt.QLabel("\n".join(details))
+        dependency_list.setStyleSheet("background: palette(alternate-base); border-left: 3px solid #1976D2; padding: 8px;")
+        dependency_list.wordWrap = True
+        popup_layout.addWidget(dependency_list)
+        action_row = qt.QHBoxLayout()
+        action_row.addStretch(1)
+        install_button = qt.QPushButton("Install")
+        install_button.setFixedSize(110, 30)
+        install_button.setStyleSheet("QPushButton { background: #1976D2; color: white; font-weight: bold; border: none; border-radius: 6px; } QPushButton:hover { background: #1565C0; }")
+        cancel_button = qt.QPushButton("Cancel")
+        cancel_button.setFixedSize(110, 30)
+        action_row.addWidget(install_button)
+        action_row.addWidget(cancel_button)
+        popup_layout.addLayout(action_row)
+        install_button.connect("clicked()", popup.accept)
+        cancel_button.connect("clicked()", popup.reject)
+        if popup.exec_() != qt.QDialog.Accepted:
             return
         self.dependenciesButton.enabled = False
-        progress = qt.QProgressDialog("Preparing dependency installation…", "", 0, 0, self)
+        progress = qt.QDialog(self)
         progress.setWindowTitle(DISPLAY_NAME + " — Installing dependencies")
-        progress.setCancelButton(None)
-        progress.setMinimumDuration(0)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
-        progress.setWindowModality(qt.Qt.ApplicationModal)
         progress.setMinimumWidth(430)
+        progress.setWindowModality(qt.Qt.ApplicationModal)
         progress.setStyleSheet(UI_STYLE)
         if hasattr(self.host, "popup_icon"):
             progress.setWindowIcon(self.host.popup_icon())
+        progress_layout = qt.QVBoxLayout(progress)
+        progress_layout.setContentsMargins(16, 14, 16, 14)
+        progress_title = qt.QLabel("Installing dependencies")
+        progress_title.setStyleSheet("font-size: 16px; font-weight: bold;")
+        progress_layout.addWidget(progress_title)
+        progress_label = qt.QLabel("Preparing dependency installation…")
+        progress_label.wordWrap = True
+        progress_layout.addWidget(progress_label)
+        progress_bar = qt.QProgressBar()
+        progress_bar.setRange(0, 0)
+        progress_layout.addWidget(progress_bar)
         progress.show()
         try:
             self.status.text = "Installing missing dependencies…"
@@ -597,20 +654,20 @@ class Panel(qt.QWidget):
                     output = bytes(process.readAll()).decode("utf-8", "replace").strip()
                     if output:
                         last_output = output.splitlines()[-1][-180:]
-                        progress.setLabelText("Installing missing dependencies…\n" + last_output)
+                        progress_label.text = "Installing missing dependencies…\n" + last_output
                 except Exception:
                     pass
             try:
                 output = bytes(process.readAll()).decode("utf-8", "replace").strip()
                 if output:
-                    progress.setLabelText("Installation output:\n" + output.splitlines()[-1][-180:])
+                    progress_label.text = "Installation output:\n" + output.splitlines()[-1][-180:]
             except Exception:
                 pass
             slicer.app.processEvents()
             code = process.exitCode()
             if code != 0:
                 raise RuntimeError("pip exited with code %s" % code)
-            progress.setLabelText("Installation completed. Verifying dependencies…")
+            progress_label.text = "Installation completed. Verifying dependencies…"
             slicer.app.processEvents()
             qt.QMessageBox.information(self, DISPLAY_NAME, "Missing dependencies were installed successfully. Restart Slicer before Full Body segmentation.")
             self.status.text = "Dependencies installed; restart Slicer."
