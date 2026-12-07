@@ -121,6 +121,8 @@ SEGMENT_COLORS = {
     'InternalJugular_R': (0.65, 0.15, 0.25),
     'Skull': (0.78, 0.78, 0.82),
     'Mandible': (0.68, 0.68, 0.73),
+    'sternum': (0.72, 0.72, 0.75),
+    'costal_cartilages': (0.78, 0.67, 0.52),
     'CricoidCartilage': (0.92, 0.58, 0.32),
     'Submandibular_L': (0.38, 0.75, 0.45),
     'Submandibular_R': (0.25, 0.62, 0.35),

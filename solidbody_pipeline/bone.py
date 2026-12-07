@@ -361,7 +361,20 @@ def create_bone_from_totalsegmentator(
         add_final_segment(name, mask, (0.75, 0.75, 0.78), visible=True)
     for name, mask in sorted(moose_masks.items()):
         if np.any(mask):
-            add_final_segment(name, mask, (0.58, 0.62, 0.72), visible=True)
+            # Keep individual MOOSE structures visually distinct: vertebrae
+            # use light grey shades, while left/right ribs use separate light
+            # blue/purple families instead of one shared bone color.
+            if name.startswith("vertebrae_"):
+                number = int(name.split("_")[-1][1:]) if name.split("_")[-1][1:].isdigit() else 0
+                shade = 0.68 + (number % 5) * 0.035
+                moose_color = (shade, shade, min(0.92, shade + 0.03))
+            elif name.startswith("rib_left_"):
+                number = int(name.rsplit("_", 1)[-1])
+                moose_color = (0.42, 0.68 + (number % 4) * 0.035, 0.82)
+            else:
+                number = int(name.rsplit("_", 1)[-1]) if name.rsplit("_", 1)[-1].isdigit() else 0
+                moose_color = (0.62 + (number % 4) * 0.035, 0.52, 0.78)
+            add_final_segment(name, mask, moose_color, visible=True)
     add_final_segment("Eye_L", eyes_mask["left"], (0.35, 0.82, 0.92))
     add_final_segment("Eye_R", eyes_mask["right"], (0.25, 0.65, 0.85))
     add_final_segment("Parotid_L", parotid_mask["left"], (0.95, 0.65, 0.35))
