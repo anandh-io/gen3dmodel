@@ -39,12 +39,16 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     unknown = set(names) - set(priority) - {diagnostic_name}
     if unknown:
         raise RuntimeError("No voxel priority defined for classes: %s" % ", ".join(sorted(unknown)))
-    body_name = BODY_NAME if BODY_NAME in names else ("Body" if "Body" in names else BODY_NAME)
+    # Legacy results used BodyShell; treat it as the Body class for ownership
+    # checks so existing scenes remain resumable.
+    body_name = (BODY_NAME if BODY_NAME in names else
+                 ("BodyShell" if "BodyShell" in names else BODY_NAME))
     fat_name = FAT_LABEL_NAME if FAT_LABEL_NAME in names else ("Other" if "Other" in names else None)
     without_body = body_name not in names
     if without_body and (fill_gaps or np.any(skin) or set(names) - {"Bone", "GTV", diagnostic_name}):
         raise RuntimeError("Body is required for this operation.")
-    if not priority or priority[0] not in (BODY_NAME, "Body"):
+    if not priority or (body_name == "BodyShell" and priority[0] not in (BODY_NAME, "Body", "BodyShell")) \
+            or (body_name != "BodyShell" and priority[0] not in (BODY_NAME, "Body")):
         raise RuntimeError("Priority must put Body first.")
     # Internal tissue ordering remains configurable within these fixed stages.
     # Keep dedicated craniofacial bone classes ahead of the generic Bone mask;
@@ -54,7 +58,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     priority = ([body_name] + (["GTV"] if "GTV" in priority else [])
                 + [name for name in priority if name in named_bone_classes]
                 + (["Bone"] if "Bone" in priority else [])
-                + [name for name in priority if name not in (BODY_NAME, "Body", "GTV", "Bone", "Air", FAT_LABEL_NAME, "Other")
+                + [name for name in priority if name not in (BODY_NAME, "Body", "BodyShell", "GTV", "Bone", "Air", FAT_LABEL_NAME, "Other")
                    and name not in named_bone_classes]
                 + (["Air"] if "Air" in priority else [])
                 + ([fat_name] if fat_name is not None else []))
