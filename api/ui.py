@@ -89,7 +89,7 @@ UI_STYLE = UI_STYLE.replace("GEN3D_DOWN_ARROW_PATH", _down_arrow_file.as_posix()
 UI_STYLE += "\nQLabel#VolumeInfo { background: #F0F1F3; border: none; border-radius: 4px; color: #30343B; padding: 5px 7px; font-size: 11px; font-weight: normal; }\n"
 
 ACKNOWLEDGEMENT_TEXT = """<p><b>%s</b> - Developed by Anandh S, IIT Madras.</p>
-<p>Built for CT processing and 3D segmentation in 3D Slicer, using TotalSegmentator for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and TotalSegmentator for their open-source tools.</p>"""
+<p>Built for CT processing and 3D segmentation in 3D Slicer, using the Core library and Skeleton library for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and the open-source libraries used by this extension.</p>"""
 ACKNOWLEDGEMENT_TEXT = ACKNOWLEDGEMENT_TEXT % DISPLAY_NAME
 
 NUMERIC_RANGES = {
@@ -451,7 +451,7 @@ class Panel(qt.QWidget):
         button_layout.setContentsMargins(0, 0, 0, 0)
         self.dependenciesButton = qt.QPushButton("Check Dependencies")
         self.dependenciesButton.setFixedSize(130, 30)
-        self.dependenciesButton.toolTip = "Check TotalSegmentator, MOOSE and runtime dependencies"
+        self.dependenciesButton.toolTip = "Check Core library, Skeleton library and runtime dependencies"
         self.dependenciesButton.connect("clicked()", self.check_dependencies)
         button_layout.addWidget(self.dependenciesButton)
         for title, callback in [("Reset defaults", self.reset), ("Save…", self.save_configuration),
@@ -525,13 +525,13 @@ class Panel(qt.QWidget):
             self.host.load_ui()
 
     def check_dependencies(self):
-        """Check model runtimes and install only the missing MOOSE package."""
+        """Check model runtimes and install only missing dependencies."""
         # Runtime imports used by the bundled pipeline and both inference
         # engines.  Slicer/Qt/VTK are provided by Slicer itself and are not
         # pip-installed here.
         required = [
-            ("TotalSegmentator", "totalsegmentator", "2.0.0"),
-            ("MOOSE (moosez)", "moosez", "3.2.0"),
+            ("Core library", "totalsegmentator", "2.0.0"),
+            ("Skeleton library", "moosez", "3.2.0"),
             ("nnU-Net v2", "nnunetv2", "2.0.0"),
             ("PyTorch", "torch", "2.0.0"),
             ("TorchVision", "torchvision", None),
@@ -542,7 +542,6 @@ class Panel(qt.QWidget):
             ("pydicom", "pydicom", "2.0.0"),
         ]
         missing = []
-        installed = []
         install_specs = []
         try:
             from importlib import metadata as package_metadata
@@ -556,8 +555,6 @@ class Panel(qt.QWidget):
                 if minimum and tuple(int(p) for p in version.split(".")[:2]) < tuple(int(p) for p in minimum.split(".")[:2]):
                     missing.append("%s (installed %s; requires >=%s)" % (title, version, minimum))
                     install_specs.append("moosez==3.2.2" if module == "moosez" else module)
-                else:
-                    installed.append("%s %s" % (title, version))
             except Exception:
                 missing.append(title)
                 install_specs.append("moosez==3.2.2" if module == "moosez" else module)
@@ -574,10 +571,9 @@ class Panel(qt.QWidget):
             summary = qt.QLabel("All required Gen3DModel pipeline dependencies are installed and compatible.")
             summary.wordWrap = True
             layout.addWidget(summary)
-            details = qt.QLabel("\n".join("✓ " + item for item in installed))
-            details.setStyleSheet("color: #2E7D32; padding: 6px 2px;")
-            details.wordWrap = True
-            layout.addWidget(details)
+            verified = qt.QLabel("No installation is required.")
+            verified.setStyleSheet("color: #2E7D32; padding: 6px 2px;")
+            layout.addWidget(verified)
             close_button = qt.QPushButton("Close")
             close_button.setFixedHeight(28)
             close_button.connect("clicked()", dialog.close)
@@ -596,9 +592,6 @@ class Panel(qt.QWidget):
         popup_layout.addWidget(popup_title)
         popup_layout.addWidget(qt.QLabel("The following packages need to be installed or updated:"))
         details = ["• " + item for item in missing]
-        if installed:
-            details += ["", "Already compatible (will be reused):"]
-            details += ["✓ " + item for item in installed]
         dependency_list = qt.QLabel("\n".join(details))
         dependency_list.setStyleSheet("background: palette(alternate-base); border-left: 3px solid #1976D2; padding: 8px;")
         dependency_list.wordWrap = True
