@@ -356,24 +356,39 @@ def create_bone_from_totalsegmentator(
     # and Skull contains only the remaining cranial voxels.
     named_bone_masks["Skull"] &= ~named_bone_masks["Mandible"]
 
-    bone_id = add_final_segment("Bone", bone_mask, (0.83, 0.83, 0.83), visible=True)
+    # Keep every bone family in a medium-to-dark gray range.  The shades are
+    # intentionally distinct but avoid near-white colors that make adjacent
+    # structures difficult to identify in the 3-D view.
+    bone_id = add_final_segment("Bone", bone_mask, (0.42, 0.42, 0.45), visible=True)
     for name, mask in named_bone_masks.items():
-        add_final_segment(name, mask, (0.75, 0.75, 0.78), visible=True)
+        if name == "Skull":
+            named_color = (0.58, 0.58, 0.61)
+        elif name == "Mandible":
+            named_color = (0.48, 0.48, 0.51)
+        else:
+            named_color = (0.52, 0.52, 0.55)
+        add_final_segment(name, mask, named_color, visible=True)
     for name, mask in sorted(moose_masks.items()):
         if np.any(mask):
-            # Keep individual MOOSE structures visually distinct: vertebrae
-            # use light grey shades, while left/right ribs use separate light
-            # blue/purple families instead of one shared bone color.
+            # Keep individual MOOSE structures visually distinct using only
+            # medium-to-dark gray shades. Cervical, thoracic/lumbar and the
+            # left/right rib families remain independently identifiable.
             if name.startswith("vertebrae_"):
-                number = int(name.split("_")[-1][1:]) if name.split("_")[-1][1:].isdigit() else 0
-                shade = 0.68 + (number % 5) * 0.035
-                moose_color = (shade, shade, min(0.92, shade + 0.03))
+                level = name.split("_")[-1]
+                number = int(level[1:]) if level[1:].isdigit() else 0
+                if level.startswith("C"):
+                    shade = 0.43 + (number % 4) * 0.025
+                else:
+                    shade = 0.50 + (number % 5) * 0.025
+                moose_color = (shade, shade, min(0.68, shade + 0.025))
             elif name.startswith("rib_left_"):
                 number = int(name.rsplit("_", 1)[-1])
-                moose_color = (0.42, 0.68 + (number % 4) * 0.035, 0.82)
+                shade = 0.44 + (number % 4) * 0.02
+                moose_color = (shade, shade, min(0.60, shade + 0.025))
             else:
                 number = int(name.rsplit("_", 1)[-1]) if name.rsplit("_", 1)[-1].isdigit() else 0
-                moose_color = (0.62 + (number % 4) * 0.035, 0.52, 0.78)
+                shade = 0.53 + (number % 4) * 0.02
+                moose_color = (shade, shade, min(0.68, shade + 0.025))
             add_final_segment(name, mask, moose_color, visible=True)
     add_final_segment("Eye_L", eyes_mask["left"], (0.35, 0.82, 0.92))
     add_final_segment("Eye_R", eyes_mask["right"], (0.25, 0.65, 0.85))

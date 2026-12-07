@@ -106,11 +106,16 @@ AIR_LABEL_NAME = "Air"
 SEGMENT_COLORS = {
     'Air': (0.4196078431372549, 0.8392156862745098, 0.8196078431372549),  # #6bd6d1
     'Body': (0.8, 0.48627450980392156, 0.3215686274509804),  # #cc7c52
-    'Bone': (0.7490196078431373, 0.7490196078431373, 0.7490196078431373),  # #bfbfbf
+    'Bone': (0.42, 0.42, 0.45),
     'Brain': (0.6666666666666666, 0.5450980392156862, 0.8313725490196079),  # #aa8bd4
     'SpinalCord': (0.5450980392156862, 0.4313725490196078, 0.7843137254901961),
     'Eyes': (0.4823529411764706, 0.7490196078431373, 0.4470588235294118),  # #7bbf72
     'Lung': (0.45098039215686275, 0.6862745098039216, 0.8862745098039215),  # #73afe2
+    'lung_upper_lobe_left': (0.34, 0.58, 0.70),
+    'lung_lower_lobe_left': (0.38, 0.63, 0.74),
+    'lung_upper_lobe_right': (0.30, 0.54, 0.66),
+    'lung_middle_lobe_right': (0.42, 0.66, 0.76),
+    'lung_lower_lobe_right': (0.36, 0.60, 0.71),
     'Thyroid': (0.9019607843137255, 0.803921568627451, 0.38823529411764707),  # #e6cd63
     'GTV': (0.7803921568627451, 0.30980392156862746, 0.615686274509804),  # #c74f9d
     'Eye_L': (0.35, 0.82, 0.92),
@@ -119,10 +124,12 @@ SEGMENT_COLORS = {
     'Parotid_R': (0.85, 0.45, 0.25),
     'InternalJugular_L': (0.85, 0.25, 0.35),
     'InternalJugular_R': (0.65, 0.15, 0.25),
-    'Skull': (0.78, 0.78, 0.82),
-    'Mandible': (0.68, 0.68, 0.73),
-    'sternum': (0.72, 0.72, 0.75),
-    'costal_cartilages': (0.78, 0.67, 0.52),
+    'InternalCarotid_L': (0.88, 0.34, 0.26),
+    'InternalCarotid_R': (0.68, 0.24, 0.20),
+    'Skull': (0.58, 0.58, 0.61),
+    'Mandible': (0.48, 0.48, 0.51),
+    'sternum': (0.56, 0.56, 0.59),
+    'costal_cartilages': (0.62, 0.62, 0.65),
     'CricoidCartilage': (0.92, 0.58, 0.32),
     'Submandibular_L': (0.38, 0.75, 0.45),
     'Submandibular_R': (0.25, 0.62, 0.35),
@@ -130,8 +137,43 @@ SEGMENT_COLORS = {
     'SubclavianArtery_R': (0.72, 0.16, 0.16),
     'CommonCarotidArtery_L': (0.98, 0.38, 0.22),
     'CommonCarotidArtery_R': (0.78, 0.20, 0.12),
+    'heart': (0.78, 0.22, 0.28),
+    'aorta': (0.90, 0.30, 0.24),
+    'pulmonary_vein': (0.72, 0.28, 0.38),
+    'brachiocephalic_trunk': (0.96, 0.40, 0.20),
+    'brachiocephalic_vein_left': (0.58, 0.28, 0.54),
+    'brachiocephalic_vein_right': (0.48, 0.24, 0.48),
+    'superior_vena_cava': (0.40, 0.42, 0.76),
+    'inferior_vena_cava': (0.34, 0.36, 0.66),
+    'atrial_appendage_left': (0.84, 0.34, 0.34),
     'Support': (0.5294117647058824, 0.5843137254901961, 0.6470588235294118),  # #8795a5
 }
+
+
+def segment_color(name):
+    """Return a stable family color for labels not listed explicitly above."""
+    label = str(name).lower()
+    # Bone family: medium/dark grays only.
+    if (label.startswith(("vertebrae_", "rib_", "humerus_", "scapula_", "clavicula_", "femur_", "hip_"))
+            or label in {"sacrum", "vertebrae_s1"}):
+        if label.startswith("rib_left_"):
+            shade = 0.44 + (sum(ord(c) for c in label) % 4) * 0.02
+        elif label.startswith("rib_right_"):
+            shade = 0.53 + (sum(ord(c) for c in label) % 4) * 0.02
+        else:
+            shade = 0.48 + (sum(ord(c) for c in label) % 6) * 0.025
+        return (shade, shade, min(0.68, shade + 0.025))
+    # Lung family: blue-gray shades distinct from Air/cavity cyan.
+    if label.startswith("lung_"):
+        shade = 0.30 + (sum(ord(c) for c in label) % 5) * 0.025
+        return (shade, 0.54 + (sum(ord(c) for c in label) % 4) * 0.025,
+                0.66 + (sum(ord(c) for c in label) % 4) * 0.02)
+    # Blood-vessel family: red/orange/purple shades, distinct from organs.
+    if any(token in label for token in ("artery", "carotid", "vein", "vena", "aorta", "brachiocephalic", "atrial")):
+        shade = 0.48 + (sum(ord(c) for c in label) % 5) * 0.07
+        return (min(0.98, shade + 0.25), 0.18 + (sum(ord(c) for c in label) % 4) * 0.04,
+                0.20 + (sum(ord(c) for c in label) % 3) * 0.06)
+    return (0.62, 0.50, 0.38)
 EYE_SOURCE_LABELS = {"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}
 INTERNAL_MAPPING_VERSION = "han3d-headneck-29-classes-cervical-vessels-v1"
 

@@ -44,6 +44,7 @@ from .config import (
     REMOVED_NAME,
     SEGMENTATION_NAME,
     SEGMENT_COLORS,
+    segment_color,
     TOTAL_INDIVIDUAL_LABELS,
     MOOSE_EXCLUSIVE_LABELS,
     TS_CPU_ONLY,
@@ -921,7 +922,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                         ).astype(bool)
                         if np.any(source_mask):
                             _add_final_segment(individual_name, source_mask,
-                                               SEGMENT_COLORS.get(individual_name, (0.65, 0.55, 0.45)),
+                                               SEGMENT_COLORS.get(individual_name, segment_color(individual_name)),
                                                visible=True)
                         del source_mask
                 finally:
@@ -1167,8 +1168,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         for segment_index in range(segmentation.GetSegmentation().GetNumberOfSegments()):
             segment_id = segmentation.GetSegmentation().GetNthSegmentID(segment_index)
             segment = segmentation.GetSegmentation().GetSegment(segment_id)
-            if segment.GetName() in SEGMENT_COLORS:
-                segment.SetColor(*SEGMENT_COLORS[segment.GetName()])
+            segment.SetColor(*SEGMENT_COLORS.get(segment.GetName(), segment_color(segment.GetName())))
             if segment.GetName() not in protected_names:
                 display_node.SetSegmentVisibility(segment_id, segment_id != removed_id)
         if existing_segmentation is None:
