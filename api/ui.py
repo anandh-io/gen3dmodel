@@ -530,6 +530,7 @@ class Panel(qt.QWidget):
                     ("MOOSE (moosez)", "moosez", "3.2.0"),
                     ("nibabel", "nibabel", "3.0.0"), ("PyTorch", "torch", "2.0.0")]
         missing = []
+        installed = []
         install_specs = []
         try:
             from importlib import metadata as package_metadata
@@ -543,6 +544,8 @@ class Panel(qt.QWidget):
                 if minimum and tuple(int(p) for p in version.split(".")[:2]) < tuple(int(p) for p in minimum.split(".")[:2]):
                     missing.append("%s (installed %s; requires >=%s)" % (title, version, minimum))
                     install_specs.append("moosez==3.2.2" if module == "moosez" else module)
+                else:
+                    installed.append("%s %s" % (title, version))
             except Exception:
                 missing.append(title)
                 install_specs.append("moosez==3.2.2" if module == "moosez" else module)
@@ -554,33 +557,63 @@ class Panel(qt.QWidget):
         popup.setWindowTitle(DISPLAY_NAME + " — Dependencies")
         popup.setIcon(qt.QMessageBox.Warning)
         popup.setText("Missing or incompatible dependencies:")
-        popup.setInformativeText("\n".join("• " + item for item in missing))
+        details = ["• " + item for item in missing]
+        if installed:
+            details += ["", "Already compatible (will be reused):"]
+            details += ["• " + item for item in installed]
+        popup.setInformativeText("\n".join(details))
         install_button = popup.addButton("Install", qt.QMessageBox.AcceptRole)
         popup.addButton("Cancel", qt.QMessageBox.RejectRole)
         popup.exec_()
         if popup.clickedButton() != install_button:
             return
         self.dependenciesButton.enabled = False
+        progress = qt.QProgressDialog("Preparing dependency installation…", "", 0, 0, self)
+        progress.setWindowTitle(DISPLAY_NAME + " — Installing dependencies")
+        progress.setCancelButton(None)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.setWindowModality(qt.Qt.ApplicationModal)
+        progress.setMinimumWidth(430)
+        progress.setStyleSheet(UI_STYLE)
+        if hasattr(self.host, "popup_icon"):
+            progress.setWindowIcon(self.host.popup_icon())
+        progress.show()
         try:
-            self.status.text = "Installing MOOSE dependencies…"
+            self.status.text = "Installing missing dependencies…"
             slicer.app.processEvents()
             process = slicer.util.launchConsoleProcess([
                 sys.executable, "-m", "pip", "install", *sorted(set(install_specs)),
                 "--disable-pip-version-check", "--no-input",
             ])
             if hasattr(process, "waitForFinished"):
-                process.waitForFinished(-1)
+                last_output = ""
+                while not process.waitForFinished(250):
+                    slicer.app.processEvents()
+                    try:
+                        output = bytes(process.readAllStandardOutput()).decode("utf-8", "replace").strip()
+                        if output:
+                            last_output = output.splitlines()[-1][-180:]
+                            progress.setLabelText("Installing missing dependencies…\n" + last_output)
+                    except Exception:
+                        pass
+                slicer.app.processEvents()
                 code = process.exitCode()
             else:
                 code = 0
             if code != 0:
                 raise RuntimeError("pip exited with code %s" % code)
-            qt.QMessageBox.information(self, DISPLAY_NAME, "MOOSE was installed. Restart Slicer before Full Body segmentation.")
+            progress.setLabelText("Installation completed. Verifying dependencies…")
+            slicer.app.processEvents()
+            qt.QMessageBox.information(self, DISPLAY_NAME, "Missing dependencies were installed successfully. Restart Slicer before Full Body segmentation.")
             self.status.text = "Dependencies installed; restart Slicer."
         except Exception as error:
             qt.QMessageBox.critical(self, DISPLAY_NAME, "Dependency installation failed:\n%s" % error)
             self.status.text = "Dependency installation failed."
         finally:
+            progress.close()
+            progress.deleteLater()
             self.dependenciesButton.enabled = True
 
     def export_dataset_dialog(self):
