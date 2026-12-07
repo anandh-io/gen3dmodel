@@ -43,6 +43,7 @@ REMOVED_NAME = "Support"
 INTERNAL_LABEL_NAMES = [
     "Brain", "SpinalCord", "Lung", "Thyroid", "Bone", "Skull", "Mandible",
     "C1", "C2", "C3", "C4", "C5", "C6", "C7", "Eye_L", "Eye_R",
+    "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R",
     "Submandibular_L", "Submandibular_R", "Parotid_L", "Parotid_R",
     "InternalJugular_L", "InternalJugular_R", "CricoidCartilage",
     "SubclavianArtery_L", "SubclavianArtery_R",
@@ -122,6 +123,10 @@ SEGMENT_COLORS = {
     'GTV': (0.7803921568627451, 0.30980392156862746, 0.615686274509804),  # #c74f9d
     'Eye_L': (0.35, 0.82, 0.92),
     'Eye_R': (0.25, 0.65, 0.85),
+    'EyeLens_L': (0.28, 0.74, 0.78),
+    'EyeLens_R': (0.22, 0.60, 0.68),
+    'OpticNerve_L': (0.38, 0.70, 0.86),
+    'OpticNerve_R': (0.30, 0.56, 0.76),
     'Parotid_L': (0.9490196078431372, 0.6509803921568628, 0.34509803921568627),  # #f2a658
     'Parotid_R': (0.85, 0.45, 0.25),
     'InternalJugular_L': (0.85, 0.25, 0.35),
@@ -180,7 +185,10 @@ def segment_color(name):
         return (min(0.98, shade + 0.25), 0.18 + (sum(ord(c) for c in label) % 4) * 0.04,
                 0.20 + (sum(ord(c) for c in label) % 3) * 0.06)
     return (0.62, 0.50, 0.38)
-EYE_SOURCE_LABELS = {"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}
+EYE_SOURCE_LABELS = {
+    "eye_left", "eye_right", "eye_lens_left", "eye_lens_right",
+    "optic_nerve_left", "optic_nerve_right",
+}
 INTERNAL_MAPPING_VERSION = "han3d-headneck-29-classes-cervical-vessels-v1"
 
 # Set by configured API artifacts before dependent modules import constants.

@@ -148,6 +148,10 @@ def create_bone_from_totalsegmentator(
     gc.collect()
 
     eyes_mask = {"left": np.zeros(ct.shape, dtype=bool), "right": np.zeros(ct.shape, dtype=bool)}
+    eye_component_masks = {
+        name: np.zeros(ct.shape, dtype=bool)
+        for name in eye_label_names
+    }
     parotid_mask = {"left": np.zeros(ct.shape, dtype=bool), "right": np.zeros(ct.shape, dtype=bool)}
     jugular_veins_mask = {"left": np.zeros(ct.shape, dtype=bool), "right": np.zeros(ct.shape, dtype=bool)}
     craniofacial_found = set()
@@ -184,7 +188,8 @@ def create_bone_from_totalsegmentator(
         "headneck_bones_vessels": jugular_label_names,
         # Optional specialist outputs may be absent from a patient's field of
         # view; the core eye/parotid labels remain the required checkpoint.
-        "head_glands_cavities": eye_label_names | {"parotid_gland_left", "parotid_gland_right"},
+        "head_glands_cavities": {"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}
+        | {"parotid_gland_left", "parotid_gland_right"},
     }
     for task_name in task_names:
         update_progress("Preparing anatomical task %s..." % task_name)
@@ -283,8 +288,10 @@ def create_bone_from_totalsegmentator(
                 eye_side = side_for_label(label_name, "eye")
                 if eye_side is None and label_name in ("optic_nerve_left", "optic_nerve_right"):
                     eye_side = "left" if label_name.endswith("left") else "right"
-                if eye_side is not None:
-                    eyes_mask[eye_side] |= label_mask
+                if label_name in eye_label_names:
+                    eye_component_masks[label_name] |= label_mask
+                    if label_name in ("eye_left", "eye_right"):
+                        eyes_mask[eye_side] |= label_mask
                 elif parotid_label_side is not None:
                     parotid_mask[parotid_label_side] |= label_mask
                 elif label_name in jugular_label_names:
@@ -342,7 +349,8 @@ def create_bone_from_totalsegmentator(
         )
     if "mandible" not in craniofacial_found:
         print("Optional mandible output was empty or unavailable; continuing without a jaw mask.")
-    missing_eyes = eye_label_names - eye_labels_found
+    required_eye_labels = {"eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right"}
+    missing_eyes = required_eye_labels - eye_labels_found
     if missing_eyes:
         raise RuntimeError(
             "head_glands_cavities did not produce required eye labels: %s"
@@ -406,8 +414,21 @@ def create_bone_from_totalsegmentator(
                 right_rib_palette = ((0.549, 0.573, 0.675), (0.596, 0.624, 0.722), (0.667, 0.596, 0.663), (0.698, 0.745, 0.710))
                 moose_color = right_rib_palette[number % len(right_rib_palette)]
             add_final_segment(name, mask, moose_color, visible=True)
-    add_final_segment("Eye_L", eyes_mask["left"], (0.35, 0.82, 0.92))
-    add_final_segment("Eye_R", eyes_mask["right"], (0.25, 0.65, 0.85))
+    eye_output_names = {
+        "eye_left": ("Eye_L", (0.35, 0.82, 0.92)),
+        "eye_right": ("Eye_R", (0.25, 0.65, 0.85)),
+        "eye_lens_left": ("EyeLens_L", (0.28, 0.74, 0.78)),
+        "eye_lens_right": ("EyeLens_R", (0.22, 0.60, 0.68)),
+        "optic_nerve_left": ("OpticNerve_L", (0.38, 0.70, 0.86)),
+        "optic_nerve_right": ("OpticNerve_R", (0.30, 0.56, 0.76)),
+    }
+    for source_name, (output_name, output_color) in eye_output_names.items():
+        component_mask = eye_component_masks[source_name]
+        if np.any(component_mask):
+            add_final_segment(output_name, component_mask, output_color, visible=True)
+    optional_eye_labels = eye_label_names - required_eye_labels - eye_labels_found
+    if optional_eye_labels:
+        print("Optional eye components unavailable; continuing without: %s" % ", ".join(sorted(optional_eye_labels)))
     add_final_segment("Parotid_L", parotid_mask["left"], (0.95, 0.65, 0.35))
     add_final_segment("Parotid_R", parotid_mask["right"], (0.85, 0.45, 0.25))
     add_final_segment("InternalJugular_L", jugular_veins_mask["left"], (0.85, 0.25, 0.35))
