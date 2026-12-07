@@ -746,11 +746,18 @@ class Panel(qt.QWidget):
         folder_row = qt.QWidget()
         folder_layout = qt.QHBoxLayout(folder_row)
         folder_layout.setContentsMargins(0, 0, 0, 0)
-        folder = qt.QLineEdit(str(slicer.app.settings().value("Gen3DModel/DatasetRoot", "")))
+        folder = qt.QLineEdit(str(getattr(self, "export_folder", "") or
+                                  slicer.app.settings().value("Gen3DModel/DatasetRoot", "")))
         folder.setPlaceholderText("Main dataset folder — created if missing")
         browse = qt.QPushButton("Browse…")
         folder_layout.addWidget(folder)
         folder_layout.addWidget(browse)
+        if getattr(self, "export_folder", ""):
+            # Export-tab workflow selects the destination before opening the
+            # dataset dialog; keep that path fixed here to avoid a second
+            # folder-selection step.
+            folder.setReadOnly(True)
+            browse.hide()
         def select_folder():
             selected = qt.QFileDialog.getExistingDirectory(dialog, "Select HeadNeck_Research", folder.text)
             if selected:

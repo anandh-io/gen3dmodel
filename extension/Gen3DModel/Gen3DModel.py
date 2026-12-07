@@ -10,6 +10,7 @@ from urllib.error import HTTPError
 import qt
 import ctk
 import slicer
+import vtk
 from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadableModuleWidget
 
 BASE_URL = "https://scripts-iitmed.vercel.app"
@@ -232,7 +233,36 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         brand_layout.addLayout(heading)
         brand_layout.addStretch(1)
         self.layout.addWidget(brand)
-        self.layout.addWidget(acknowledgement)
+        # Keep the extension compact and make the three main workflows
+        # directly reachable without opening another Slicer module.
+        self.tabs = qt.QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.setTabPosition(qt.QTabWidget.North)
+        self.pipelinePage = qt.QWidget()
+        self.pipelineLayout = qt.QVBoxLayout(self.pipelinePage)
+        self.pipelineLayout.setContentsMargins(0, 0, 0, 0)
+        self.pipelineLayout.setSpacing(4)
+        self.pipelineLayout.addWidget(acknowledgement)
+        self.pipelineScroll = qt.QScrollArea()
+        self.pipelineScroll.setWidgetResizable(True)
+        self.pipelineScroll.setFrameShape(qt.QFrame.NoFrame)
+        self.pipelineContent = qt.QWidget()
+        self.pipelineContentLayout = qt.QVBoxLayout(self.pipelineContent)
+        self.pipelineContentLayout.setContentsMargins(0, 0, 0, 0)
+        self.pipelineContentLayout.setSpacing(0)
+        self.pipelineScroll.setWidget(self.pipelineContent)
+        self.pipelineLayout.addWidget(self.pipelineScroll, 1)
+        self.tabs.addTab(self.pipelinePage, "Pipeline")
+        self.editorPage = qt.QWidget()
+        self.editorLayout = qt.QVBoxLayout(self.editorPage)
+        self.editorLayout.setContentsMargins(0, 0, 0, 0)
+        self.tabs.addTab(self.editorPage, "Editor")
+        self.exportPage = qt.QWidget()
+        self.exportLayout = qt.QVBoxLayout(self.exportPage)
+        self.exportLayout.setContentsMargins(8, 8, 8, 8)
+        self.exportLayout.setSpacing(8)
+        self.tabs.addTab(self.exportPage, "Export")
+        self.layout.addWidget(self.tabs, 1)
         self.acknowledgement = acknowledgement
         self.importButton = qt.QPushButton("Import CT")
         self.importButton.setMinimumHeight(36)
@@ -268,6 +298,181 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.popupTimer.setInterval(100)
         self.popupTimer.connect("timeout()", self.theme_popups)
         self.popupTimer.start()
+
+    def _build_editor_page(self, panel):
+        """Embed Slicer's Segment Editor widget in the Editor tab."""
+        if getattr(self, "embeddedEditor", None) is None:
+            try:
+                self.embeddedEditor = slicer.qMRMLSegmentEditorWidget()
+                self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
+                self.embeddedEditor.setMinimumHeight(320)
+                self.editorLayout.addWidget(self.embeddedEditor)
+            except Exception as error:
+                self.embeddedEditor = None
+                message = qt.QLabel("Segment Editor is unavailable in this Slicer build.\n%s" % error)
+                message.wordWrap = True
+                self.editorLayout.addWidget(message)
+        if self.embeddedEditor is not None:
+            try:
+                segmentation = panel.segmentation_for_3d() if panel is not None else None
+                ct = panel.input.currentNode() if panel is not None and hasattr(panel, "input") else None
+                self.embeddedEditor.setSegmentationNode(segmentation)
+                self.embeddedEditor.setSourceVolumeNode(ct)
+            except Exception:
+                pass
+
+    def _selected_export_segments(self, panel):
+        segmentation = panel.segmentation_for_3d() if panel is not None else None
+        if segmentation is None:
+            return []
+        names = []
+        ids = self._segment_ids(segmentation)
+        for segment_id in ids:
+            segment = segmentation.GetSegmentation().GetSegment(segment_id)
+            if segment is not None:
+                names.append((segment.GetName(), segment_id))
+        return names
+
+    @staticmethod
+    def _segment_ids(segmentation):
+        array = vtk.vtkStringArray()
+        segmentation.GetSegmentation().GetSegmentIDs(array)
+        return [array.GetValue(i) for i in range(array.GetNumberOfValues())]
+
+    def _build_export_page(self, panel):
+        """Create lightweight Scene/STL/Dataset export controls."""
+        if getattr(self, "exportBuilt", False):
+            self.exportPanel = panel
+            self._refresh_export_segments(panel)
+            return
+        self.exportBuilt = True
+        self.exportPanel = panel
+        heading = qt.QLabel("Export")
+        heading.setStyleSheet("font-size: 16px; font-weight: bold;")
+        self.exportLayout.addWidget(heading)
+        hint = qt.QLabel("Choose an export type and select the destination before applying.")
+        hint.wordWrap = True
+        self.exportLayout.addWidget(hint)
+        type_row = qt.QHBoxLayout()
+        type_row.addWidget(qt.QLabel("Type"))
+        self.exportType = qt.QComboBox()
+        self.exportType.addItems(["Scene", "STLs", "Dataset"])
+        type_row.addWidget(self.exportType, 1)
+        self.exportLayout.addLayout(type_row)
+        path_row = qt.QHBoxLayout()
+        path_row.addWidget(qt.QLabel("Path"))
+        self.exportPath = qt.QLineEdit(str(slicer.app.settings().value("Gen3DModel/ExportRoot", "")))
+        self.exportPath.setPlaceholderText("Select an export folder")
+        path_row.addWidget(self.exportPath, 1)
+        browse = qt.QPushButton("Select…")
+        browse.connect("clicked()", self._select_export_path)
+        path_row.addWidget(browse)
+        self.exportLayout.addLayout(path_row)
+        self.stlContainer = qt.QWidget()
+        self.stlRow = qt.QHBoxLayout(self.stlContainer)
+        self.stlRow.setContentsMargins(0, 0, 0, 0)
+        self.stlRow.addWidget(qt.QLabel("Segments"))
+        self.stlSelector = qt.QToolButton()
+        self.stlSelector.setText("All visible segments")
+        self.stlSelector.setPopupMode(qt.QToolButton.InstantPopup)
+        self.stlSelector.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
+        self.stlMenu = qt.QMenu(self.stlSelector)
+        self.stlChecks = {}
+        self.stlSelector.setMenu(self.stlMenu)
+        self.stlRow.addWidget(self.stlSelector, 1)
+        self.exportLayout.addWidget(self.stlContainer)
+        self.exportApply = qt.QPushButton("Apply")
+        self.exportApply.setMinimumHeight(30)
+        self.exportApply.setStyleSheet("QPushButton { background:#1976D2; color:white; font-weight:bold; border:none; border-radius:6px; } QPushButton:hover { background:#1565C0; }")
+        self.exportApply.connect("clicked()", lambda: self._apply_export(self.exportPanel))
+        self.exportLayout.addWidget(self.exportApply)
+        self.exportLayout.addStretch(1)
+        self.exportType.connect("currentIndexChanged(int)", self._export_type_changed)
+        self._export_type_changed()
+        self._refresh_export_segments(panel)
+
+    def _select_export_path(self):
+        selected = qt.QFileDialog.getExistingDirectory(self, "Select export folder", self.exportPath.text)
+        if selected:
+            self.exportPath.text = selected
+            slicer.app.settings().setValue("Gen3DModel/ExportRoot", selected)
+
+    def _export_type_changed(self):
+        if hasattr(self, "stlContainer"):
+            self.stlContainer.setEnabled(self.exportType.currentText == "STLs")
+
+    def _refresh_export_segments(self, panel):
+        if not hasattr(self, "stlMenu"):
+            return
+        for action in list(self.stlMenu.actions()):
+            self.stlMenu.removeAction(action)
+        self.stlChecks = {}
+        all_box = qt.QCheckBox("All visible segments", self.stlMenu)
+        all_box.checked = True
+        all_action = qt.QWidgetAction(self.stlMenu)
+        all_action.setDefaultWidget(all_box)
+        self.stlMenu.addAction(all_action)
+        self.stlChecks["__all__"] = all_box
+        for name, segment_id in self._selected_export_segments(panel):
+            box = qt.QCheckBox(name, self.stlMenu)
+            box.checked = False
+            action = qt.QWidgetAction(self.stlMenu)
+            action.setDefaultWidget(box)
+            self.stlMenu.addAction(action)
+            self.stlChecks[segment_id] = box
+            box.connect("toggled(bool)", lambda checked, sid=segment_id: self._stl_segment_toggled(sid, checked))
+        all_box.connect("toggled(bool)", self._stl_all_toggled)
+
+    def _stl_all_toggled(self, checked):
+        if checked:
+            for sid, box in self.stlChecks.items():
+                if sid != "__all__":
+                    box.blockSignals(True); box.checked = False; box.blockSignals(False)
+            self.stlSelector.text = "All visible segments"
+
+    def _stl_segment_toggled(self, sid, checked):
+        if checked:
+            self.stlChecks["__all__"].blockSignals(True)
+            self.stlChecks["__all__"].checked = False
+            self.stlChecks["__all__"].blockSignals(False)
+        selected = [box.text for key, box in self.stlChecks.items() if key != "__all__" and box.checked]
+        self.stlSelector.text = ", ".join(selected) if selected else "All visible segments"
+
+    def _apply_export(self, panel):
+        folder = self.exportPath.text.strip()
+        if not folder:
+            slicer.util.errorDisplay("Select an export folder first.", windowTitle=DISPLAY_NAME)
+            return
+        try:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            export_type = self.exportType.currentText
+            if export_type == "Dataset":
+                panel.export_folder = folder
+                panel.export_dataset_dialog()
+                return
+            if export_type == "Scene":
+                scene_name = "Gen3DModel_scene.mrb"
+                slicer.util.saveScene(str(Path(folder) / scene_name))
+                slicer.util.infoDisplay("Scene exported to:\n%s" % (Path(folder) / scene_name), windowTitle=DISPLAY_NAME)
+                return
+            segmentation = panel.segmentation_for_3d()
+            if segmentation is None:
+                raise RuntimeError("No completed segmentation is available for STL export.")
+            selected = [sid for sid, box in self.stlChecks.items() if sid != "__all__" and box.checked]
+            if not selected:
+                selected = self._segment_ids(segmentation)
+            out_dir = Path(folder) / "STLs"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            logic = slicer.modules.segmentations.logic()
+            try:
+                ok = logic.ExportSegmentsClosedSurfaceRepresentationToFiles(str(out_dir), segmentation, selected, True, "")
+            except TypeError:
+                ok = logic.ExportSegmentsClosedSurfaceRepresentationToFiles(str(out_dir), segmentation, selected)
+            if ok is False:
+                raise RuntimeError("Slicer could not export the selected STL segments.")
+            slicer.util.infoDisplay("STLs exported to:\n%s" % out_dir, windowTitle=DISPLAY_NAME)
+        except Exception as error:
+            slicer.util.errorDisplay(str(error), windowTitle=DISPLAY_NAME)
 
     def enter(self):
         self.moduleActive = True
@@ -370,7 +575,7 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         panel = namespace["create_panel"](self)
         if self.panel is not None:
             self.panel.hide()
-            self.layout.removeWidget(self.panel)
+            self.pipelineContentLayout.removeWidget(self.panel)
             self.panel.deleteLater()
         self.panel = panel
         # Older hosted panels have no Apply button; supply it locally too.
@@ -420,7 +625,16 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             if panel.input.currentNode() is None and panel.input.nodeCount > 0:
                 panel.input.setCurrentNode(panel.input.nodeFromIndex(0))
             panel.input_changed()
-        self.layout.addWidget(panel)
+        # The remote panel remains the Pipeline page.  Editor and Export are
+        # local convenience pages and do not change the processing workflow.
+        self.pipelineContentLayout.addWidget(panel)
+        # Export actions live in the dedicated Export tab.  Keep the panel's
+        # legacy button available to older hosted panels, but avoid presenting
+        # two competing entry points in the current UI.
+        if hasattr(panel, "exportDataset"):
+            panel.exportDataset.hide()
+        self._build_editor_page(panel)
+        self._build_export_page(panel)
         if hasattr(panel, "update_3d_controls"):
             panel.update_3d_controls()
         self.status.text = "Connected. UI and settings loaded."

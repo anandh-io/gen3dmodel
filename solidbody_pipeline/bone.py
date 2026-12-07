@@ -9,6 +9,7 @@ from .config import (
     BONE_TOOL,
     EYE_SOURCE_LABELS,
     MOOSE_EXCLUSIVE_LABELS,
+    segment_color,
     TOTAL_INDIVIDUAL_LABELS,
 )
 from .totalsegmentator import run_total_task
