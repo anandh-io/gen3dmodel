@@ -50,7 +50,7 @@ INTERNAL_LABEL_NAMES = [
 # TotalSegmentator labels retained as individual outputs. Skull/Mandible are
 # intentionally excluded here and remain owned by craniofacial_structures.
 TOTAL_INDIVIDUAL_LABELS = [
-    "sacrum", "vertebrae_S1", "sternum", "costal_cartilages",
+    "sacrum", "vertebrae_S1", "sternum",
     "vertebrae_C1", "vertebrae_C2", "vertebrae_C3", "vertebrae_C4", "vertebrae_C5", "vertebrae_C6", "vertebrae_C7",
     "vertebrae_T1", "vertebrae_T2", "vertebrae_T3", "vertebrae_T4", "vertebrae_T5", "vertebrae_T6", "vertebrae_T7", "vertebrae_T8", "vertebrae_T9", "vertebrae_T10", "vertebrae_T11", "vertebrae_T12",
     "vertebrae_L1", "vertebrae_L2", "vertebrae_L3", "vertebrae_L4", "vertebrae_L5",
@@ -67,6 +67,7 @@ TOTAL_INDIVIDUAL_LABELS = [
 # MOOSE owns vertebrae and ribs in the Full Body workflow.  These
 # labels are excluded from TotalSegmentator imports to prevent duplicates.
 MOOSE_EXCLUSIVE_LABELS = [
+    "sternum",
     "vertebrae_C1", "vertebrae_C2", "vertebrae_C3", "vertebrae_C4",
     "vertebrae_C5", "vertebrae_C6", "vertebrae_C7",
     "vertebrae_T1", "vertebrae_T2", "vertebrae_T3", "vertebrae_T4",
@@ -89,7 +90,7 @@ VOXEL_CLASS_PRIORITY = [
     "Submandibular_R", "Parotid_L", "Parotid_R", "InternalJugular_L",
     "InternalJugular_R", "CricoidCartilage", "SubclavianArtery_L", "SubclavianArtery_R",
     "CommonCarotidArtery_L", "CommonCarotidArtery_R", "Thyroid", "Lung",
-    "sacrum", "vertebrae_S1", "sternum", "costal_cartilages",
+    "sacrum", "vertebrae_S1", "sternum",
     "vertebrae_C1", "vertebrae_C2", "vertebrae_C3", "vertebrae_C4", "vertebrae_C5", "vertebrae_C6", "vertebrae_C7",
     "vertebrae_T1", "vertebrae_T2", "vertebrae_T3", "vertebrae_T4", "vertebrae_T5", "vertebrae_T6", "vertebrae_T7", "vertebrae_T8", "vertebrae_T9", "vertebrae_T10", "vertebrae_T11", "vertebrae_T12",
     "vertebrae_L1", "vertebrae_L2", "vertebrae_L3", "vertebrae_L4", "vertebrae_L5",
@@ -129,7 +130,6 @@ SEGMENT_COLORS = {
     'Skull': (0.745, 0.749, 0.773),  # #BEBFC5
     'Mandible': (0.698, 0.745, 0.710),  # #B2BEB5
     'sternum': (0.667, 0.596, 0.663),  # #AA98A9
-    'costal_cartilages': (0.596, 0.506, 0.482),  # #98817B
     'CricoidCartilage': (0.92, 0.58, 0.32),
     'Submandibular_L': (0.38, 0.75, 0.45),
     'Submandibular_R': (0.25, 0.62, 0.35),

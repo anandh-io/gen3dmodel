@@ -28,7 +28,7 @@ VERTEBRA_LABELS = {
 RIB_LABELS = {i: "rib_left_%d" % i for i in range(1, 14)}
 RIB_LABELS.update({13 + i: "rib_right_%d" % i for i in range(1, 14)})
 RIB_LABELS[27] = "sternum"
-MOOSE_RIB_OUTPUT_LABELS = {key: value for key, value in RIB_LABELS.items() if value != "sternum"}
+MOOSE_RIB_OUTPUT_LABELS = dict(RIB_LABELS)
 
 
 def _qt_text(value):
@@ -154,9 +154,9 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
     except Exception:
         _dependency_error()
     assert_moose_available()
-    if len(VERTEBRA_LABELS) != 25 or len(MOOSE_RIB_OUTPUT_LABELS) != 26:
+    if len(VERTEBRA_LABELS) != 25 or len(MOOSE_RIB_OUTPUT_LABELS) != 27:
         raise RuntimeError("Internal MOOSE label map is incomplete.")
-    print("MOOSE %s model configuration verified: clin_ct_vertebrae (25 retained labels), clin_ct_ribs (26 retained rib labels); sternum comes from Core library."
+    print("MOOSE %s model configuration verified: clin_ct_vertebrae (25 retained labels), clin_ct_ribs (27 retained labels including sternum)."
           % getattr(moosez, "__version__", "installed"))
 
     import nibabel  # noqa: F401  # validated by Check Dependencies
