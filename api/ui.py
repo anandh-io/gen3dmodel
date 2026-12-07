@@ -543,6 +543,7 @@ class Panel(qt.QWidget):
         ]
         missing = []
         install_specs = []
+        weights_missing = False
         try:
             from importlib import metadata as package_metadata
         except Exception:
@@ -558,6 +559,20 @@ class Panel(qt.QWidget):
             except Exception:
                 missing.append(title)
                 install_specs.append("moosez==3.2.2" if module == "moosez" else module)
+        try:
+            import moosez.models as moose_models
+            import moosez.system as moose_system
+            cache_root = _UIPath(moose_system.MODELS_DIRECTORY_PATH)
+            weights_missing = any(
+                not (cache_root / moose_models.MODEL_METADATA[name]["folder_name"]).exists()
+                for name in ("clin_ct_vertebrae", "clin_ct_ribs")
+            )
+            if weights_missing:
+                missing.append("Skeleton model weights")
+        except Exception:
+            # If the package is unavailable, the package itself is already in
+            # the missing list and will be installed first.
+            weights_missing = True
         if not missing:
             dialog = qt.QDialog(self)
             dialog.setWindowTitle(DISPLAY_NAME + " — Dependencies")
@@ -633,33 +648,58 @@ class Panel(qt.QWidget):
         try:
             self.status.text = "Installing missing dependencies…"
             slicer.app.processEvents()
-            process = qt.QProcess(self)
-            process.setProcessChannelMode(qt.QProcess.MergedChannels)
-            arguments = ["-m", "pip", "install"] + sorted(set(install_specs)) + [
-                "--disable-pip-version-check", "--no-input"]
-            process.start(sys.executable, arguments)
-            if not process.waitForStarted(5000):
-                raise RuntimeError("Could not start Slicer's Python installer.")
-            last_output = ""
-            while not process.waitForFinished(250):
-                slicer.app.processEvents()
+            code = 0
+            if install_specs:
+                process = qt.QProcess(self)
+                process.setProcessChannelMode(qt.QProcess.MergedChannels)
+                arguments = ["-m", "pip", "install"] + sorted(set(install_specs)) + [
+                    "--disable-pip-version-check", "--no-input"]
+                process.start(sys.executable, arguments)
+                if not process.waitForStarted(5000):
+                    raise RuntimeError("Could not start Slicer's Python installer.")
+                last_output = ""
+                while not process.waitForFinished(250):
+                    slicer.app.processEvents()
+                    try:
+                        output = bytes(process.readAll()).decode("utf-8", "replace").strip()
+                        if output:
+                            last_output = output.splitlines()[-1][-180:]
+                            progress_label.text = "Installing missing dependencies…\n" + last_output
+                    except Exception:
+                        pass
                 try:
                     output = bytes(process.readAll()).decode("utf-8", "replace").strip()
                     if output:
-                        last_output = output.splitlines()[-1][-180:]
-                        progress_label.text = "Installing missing dependencies…\n" + last_output
+                        progress_label.text = "Installation output:\n" + output.splitlines()[-1][-180:]
                 except Exception:
                     pass
-            try:
-                output = bytes(process.readAll()).decode("utf-8", "replace").strip()
-                if output:
-                    progress_label.text = "Installation output:\n" + output.splitlines()[-1][-180:]
-            except Exception:
-                pass
-            slicer.app.processEvents()
-            code = process.exitCode()
+                slicer.app.processEvents()
+                code = process.exitCode()
             if code != 0:
                 raise RuntimeError("pip exited with code %s" % code)
+            if weights_missing:
+                progress_label.text = "Downloading Skeleton model weights…"
+                slicer.app.processEvents()
+                weight_process = qt.QProcess(self)
+                weight_process.setProcessChannelMode(qt.QProcess.MergedChannels)
+                weight_code = (
+                    "from moosez.models import Model; from moosez.system import OutputManager; "
+                    "o=OutputManager(False,False); "
+                    "[Model(n,o) for n in ['clin_ct_vertebrae','clin_ct_ribs']]"
+                )
+                weight_process.start(sys.executable, ["-c", weight_code])
+                if not weight_process.waitForStarted(5000):
+                    raise RuntimeError("Could not start the model-weight downloader.")
+                while not weight_process.waitForFinished(250):
+                    slicer.app.processEvents()
+                    try:
+                        output = bytes(weight_process.readAll()).decode("utf-8", "replace").strip()
+                        if output:
+                            progress_label.text = "Downloading Skeleton model weights…\n" + output.splitlines()[-1][-180:]
+                    except Exception:
+                        pass
+                if weight_process.exitCode() != 0:
+                    raise RuntimeError("Model-weight download exited with code %s" % weight_process.exitCode())
             progress_label.text = "Installation completed. Verifying dependencies…"
             slicer.app.processEvents()
             qt.QMessageBox.information(self, DISPLAY_NAME, "Missing dependencies were installed successfully. Restart Slicer before Full Body segmentation.")
