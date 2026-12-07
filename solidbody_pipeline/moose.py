@@ -139,6 +139,8 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
     output_root = work / "output"
     output_root.mkdir()
     try:
+        print("MOOSE audit: work=%s" % work, flush=True)
+        print("MOOSE audit: accelerator=%s; models=%s" % (device, ["clin_ct_vertebrae", "clin_ct_ribs"]), flush=True)
         if not slicer.util.saveNode(volume, str(input_path)):
             raise RuntimeError("Could not export the selected CT for MOOSE.")
         accelerator = "cuda" if str(device).lower() != "cpu" else "cpu"
@@ -163,6 +165,8 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
         completed = slicer.util.launchConsoleProcess(
             [executable, "-c", code, str(input_path), str(output_root), accelerator]
         )
+        print("MOOSE audit: child_started=%s input=%s output=%s" %
+              (completed is not None, input_path, output_root), flush=True)
         if completed is not None and hasattr(completed, "waitForFinished"):
             try:
                 while not completed.waitForFinished(250):
@@ -174,11 +178,16 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
                 raise
             if hasattr(completed, "exitCode") and completed.exitCode() != 0:
                 error_text = bytes(completed.readAllStandardError()).decode("utf-8", "replace")
+                print("MOOSE audit: exit=%s stderr=%s" % (completed.exitCode(), error_text[-2000:]), flush=True)
                 raise RuntimeError("MOOSE inference failed: %s" % error_text[-1000:])
+            print("MOOSE audit: exit=%s" % (completed.exitCode() if hasattr(completed, "exitCode") else "unknown"), flush=True)
+        files = sorted(str(path) for path in output_root.rglob("*") if path.is_file())
+        print("MOOSE audit: files=%s" % (files or "<none>"), flush=True)
         outputs = {}
         manifest_path = output_root / "output_manifest.json"
         if manifest_path.exists():
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            print("MOOSE audit: manifest=%s" % manifest, flush=True)
             for model_name, output_path in zip(manifest.get("models", []), manifest.get("outputs", [])):
                 if model_name in models and Path(output_path).exists():
                     outputs[model_name] = Path(output_path)
@@ -191,6 +200,7 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
                 continue
             found = _find_outputs(output_root, model)
             if not found:
+                print("MOOSE audit: no output for %s; files=%s" % (model, files), flush=True)
                 raise RuntimeError("MOOSE did not produce output for %s." % model)
             # Current MOOSE writes one multilabel NIfTI per model.  Supporting
             # per-label files as well makes this robust across model releases.
