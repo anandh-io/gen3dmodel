@@ -155,6 +155,8 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
             "[m.organ_indices_to_json(sys.argv[2]) for m in models]; "
             "json.dump({m.model_identifier:{str(k):v for k,v in m.organ_indices.items()} for m in models}, "
             "open(sys.argv[2] + '/model_mappings.json','w')); "
+            "json.dump({'outputs':[str(x) for x in outputs], 'models':[m.model_identifier for m in models]}, "
+            "open(sys.argv[2] + '/output_manifest.json','w')); "
             "print('MOOSE completed: %d outputs, %d models' % (len(outputs), len(models)))"
         )
         executable = sys.executable
@@ -174,10 +176,19 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
                 error_text = bytes(completed.readAllStandardError()).decode("utf-8", "replace")
                 raise RuntimeError("MOOSE inference failed: %s" % error_text[-1000:])
         outputs = {}
+        manifest_path = output_root / "output_manifest.json"
+        if manifest_path.exists():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for model_name, output_path in zip(manifest.get("models", []), manifest.get("outputs", [])):
+                if model_name in models and Path(output_path).exists():
+                    outputs[model_name] = Path(output_path)
         _verify_installed_mapping(
             output_root, list(VERTEBRA_LABELS.values()) + list(RIB_LABELS.values())
         )
         for model in models:
+            if model in outputs:
+                outputs[model] = _load_multilabel(outputs[model], slicer, volume, ct.shape)
+                continue
             found = _find_outputs(output_root, model)
             if not found:
                 raise RuntimeError("MOOSE did not produce output for %s." % model)

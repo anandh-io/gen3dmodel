@@ -430,13 +430,13 @@ class Panel(qt.QWidget):
                 range_layout.setSpacing(6)
                 slider = qt.QSlider(qt.Qt.Horizontal)
                 slider.setRange(0, 1000)
-                slider.setValue(self._slider_position(self._get_field_value(name), minimum, maximum))
+                slider.setValue(self._slider_position(self._get_field_value(name), minimum, maximum, step))
                 slider.setToolTip("Drag to adjust; enter an exact value in the box.")
                 range_layout.addWidget(slider, 1)
                 control.setMinimumWidth(96)
                 range_layout.addWidget(control)
                 row_control = range_row
-                self.rangeSliders[name] = (slider, minimum, maximum)
+                self.rangeSliders[name] = (slider, minimum, maximum, step)
                 slider.connect("valueChanged(int)", lambda position, key=name: self._slider_changed(key, position))
                 signal = "valueChanged(int)" if field["type"] == "integer" else "valueChanged(double)"
                 control.connect(signal, lambda value, key=name: self._control_changed(key, value))
@@ -902,17 +902,27 @@ class Panel(qt.QWidget):
             control.text = value if isinstance(value, str) else json.dumps(value)
 
     @staticmethod
-    def _slider_position(value, minimum, maximum):
+    def _snap_numeric(value, minimum, maximum, step):
+        value = max(float(minimum), min(float(maximum), float(value)))
+        if step and step > 0:
+            value = float(minimum) + round((value - float(minimum)) / float(step)) * float(step)
+        value = max(float(minimum), min(float(maximum), value))
+        return int(round(value)) if float(step).is_integer() else round(value, 10)
+
+    @classmethod
+    def _slider_position(cls, value, minimum, maximum, step=0.1):
         if maximum <= minimum:
             return 0
+        value = cls._snap_numeric(value, minimum, maximum, step)
         return max(0, min(1000, int(round((float(value) - minimum) * 1000.0 / (maximum - minimum)))))
 
     def _slider_changed(self, name, position):
-        slider, minimum, maximum = self.rangeSliders[name]
+        slider, minimum, maximum, step = self.rangeSliders[name]
         value = minimum + (maximum - minimum) * float(position) / 1000.0
         field_type = METADATA["configuration_schema"]["properties"][name]["type"]
+        value = self._snap_numeric(value, minimum, maximum, step)
         if field_type == "integer":
-            value = int(round(value))
+            value = int(value)
         control = self.fields[name]
         if control.value != value:
             control.value = value
@@ -920,8 +930,8 @@ class Panel(qt.QWidget):
                 self._trim_numeric_decimals(control, value)
 
     def _control_changed(self, name, value=None):
-        slider, minimum, maximum = self.rangeSliders[name]
-        position = self._slider_position(self._get_field_value(name) if value is None else value, minimum, maximum)
+        slider, minimum, maximum, step = self.rangeSliders[name]
+        position = self._slider_position(self._get_field_value(name) if value is None else value, minimum, maximum, step)
         if slider.value != position:
             blocked = slider.blockSignals(True)
             slider.value = position
