@@ -583,25 +583,31 @@ class Panel(qt.QWidget):
         try:
             self.status.text = "Installing missing dependencies…"
             slicer.app.processEvents()
-            process = slicer.util.launchConsoleProcess([
-                sys.executable, "-m", "pip", "install", *sorted(set(install_specs)),
-                "--disable-pip-version-check", "--no-input",
-            ])
-            if hasattr(process, "waitForFinished"):
-                last_output = ""
-                while not process.waitForFinished(250):
-                    slicer.app.processEvents()
-                    try:
-                        output = bytes(process.readAllStandardOutput()).decode("utf-8", "replace").strip()
-                        if output:
-                            last_output = output.splitlines()[-1][-180:]
-                            progress.setLabelText("Installing missing dependencies…\n" + last_output)
-                    except Exception:
-                        pass
+            process = qt.QProcess(self)
+            process.setProcessChannelMode(qt.QProcess.MergedChannels)
+            arguments = ["-m", "pip", "install"] + sorted(set(install_specs)) + [
+                "--disable-pip-version-check", "--no-input"]
+            process.start(sys.executable, arguments)
+            if not process.waitForStarted(5000):
+                raise RuntimeError("Could not start Slicer's Python installer.")
+            last_output = ""
+            while not process.waitForFinished(250):
                 slicer.app.processEvents()
-                code = process.exitCode()
-            else:
-                code = 0
+                try:
+                    output = bytes(process.readAll()).decode("utf-8", "replace").strip()
+                    if output:
+                        last_output = output.splitlines()[-1][-180:]
+                        progress.setLabelText("Installing missing dependencies…\n" + last_output)
+                except Exception:
+                    pass
+            try:
+                output = bytes(process.readAll()).decode("utf-8", "replace").strip()
+                if output:
+                    progress.setLabelText("Installation output:\n" + output.splitlines()[-1][-180:])
+            except Exception:
+                pass
+            slicer.app.processEvents()
+            code = process.exitCode()
             if code != 0:
                 raise RuntimeError("pip exited with code %s" % code)
             progress.setLabelText("Installation completed. Verifying dependencies…")
