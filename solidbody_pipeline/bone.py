@@ -7,9 +7,11 @@ import numpy as np
 from .config import (
     BONE_TOTALSEG_DEVICE,
     EYE_SOURCE_LABELS,
+    MOOSE_EXCLUSIVE_LABELS,
     TOTAL_INDIVIDUAL_LABELS,
 )
 from .totalsegmentator import run_total_task
+from .moose import run_moose_tasks
 
 
 def create_bone_from_totalsegmentator(
@@ -102,7 +104,8 @@ def create_bone_from_totalsegmentator(
         # voxels. Craniofacial separation must come exclusively from the
         # dedicated craniofacial_structures task below.
         if label_name in {"skull", "mandible", "teeth_upper", "teeth_lower"} \
-                or label_name in {item.lower() for item in TOTAL_INDIVIDUAL_LABELS}:
+                or label_name in {item.lower() for item in TOTAL_INDIVIDUAL_LABELS} \
+                or label_name in {item.lower() for item in MOOSE_EXCLUSIVE_LABELS}:
             continue
         source_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
             total_segmentation, source_id, volume
@@ -301,6 +304,14 @@ def create_bone_from_totalsegmentator(
             gc.collect()
             raise
 
+    # Vertebrae, ribs, and sternum are supplied exclusively by MOOSE.  The
+    # model configuration is checked by run_moose_tasks before any masks are
+    # committed, so TotalSegmentator cannot create duplicate structures.
+    moose_masks = run_moose_tasks(
+        slicer, volume, ct, update_progress,
+        device="cpu" if BONE_TOTALSEG_DEVICE == "cpu" else "gpu",
+    )
+
     # These labels are supplied by different tasks. Check the combined result
     # only after every task has had a chance to contribute its predictions.
     # Skull must be present/nonempty; teeth/jaw may be absent at the scan boundary.
@@ -348,6 +359,9 @@ def create_bone_from_totalsegmentator(
     bone_id = add_final_segment("Bone", bone_mask, (0.83, 0.83, 0.83), visible=True)
     for name, mask in named_bone_masks.items():
         add_final_segment(name, mask, (0.75, 0.75, 0.78), visible=True)
+    for name, mask in sorted(moose_masks.items()):
+        if np.any(mask):
+            add_final_segment(name, mask, (0.58, 0.62, 0.72), visible=True)
     add_final_segment("Eye_L", eyes_mask["left"], (0.35, 0.82, 0.92))
     add_final_segment("Eye_R", eyes_mask["right"], (0.25, 0.65, 0.85))
     add_final_segment("Parotid_L", parotid_mask["left"], (0.95, 0.65, 0.35))

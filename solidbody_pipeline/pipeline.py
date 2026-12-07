@@ -45,12 +45,14 @@ from .config import (
     SEGMENTATION_NAME,
     SEGMENT_COLORS,
     TOTAL_INDIVIDUAL_LABELS,
+    MOOSE_EXCLUSIVE_LABELS,
     TS_CPU_ONLY,
     TS_GROUP_NAMES,
     VOXEL_CLASS_PRIORITY,
 )
 from .air_fat import create_air_mask, create_fat_mask, trim_lateral_air
 from .bone import create_bone_from_totalsegmentator
+from .moose import assert_moose_available
 from .body import (
     create_manual_outer_body,
     create_auto_v2_outer_body,
@@ -845,7 +847,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     for segment_index in range(total_seg.GetNumberOfSegments()):
                         source_id = total_seg.GetNthSegmentID(segment_index)
                         individual_name = group_total_label(source_id)
-                        if individual_name not in TOTAL_INDIVIDUAL_LABELS:
+                        if (individual_name not in TOTAL_INDIVIDUAL_LABELS
+                                or individual_name in MOOSE_EXCLUSIVE_LABELS):
                             continue
                         source_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                             total_segmentation, source_id, volume
@@ -1027,6 +1030,9 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             segmentation.GetDisplayNode().SetSegmentVisibility(tumor_id, True)
             segmentation.SetAttribute("SolidBody.GTVSource", json.dumps(source))
         if "bone" in run_tasks or "tissues" in run_tasks:
+            # Fail before starting TotalSegmentator if the required MOOSE
+            # runtime/models are not installed.
+            assert_moose_available()
             seg = segmentation.GetSegmentation()
             replace_names = ([] if "bone" not in run_tasks else sorted(task_outputs["bone"])) + ([] if "tissues" not in run_tasks else tissue_names)
             for name in replace_names:
