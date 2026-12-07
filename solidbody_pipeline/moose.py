@@ -40,6 +40,7 @@ def _dependency_error():
 def assert_moose_available():
     """Fail before TotalSegmentator inference if the required runtime is absent."""
     try:
+        import qt
         import moosez
         import moosez.models as resources
     except Exception:
@@ -121,6 +122,7 @@ def _load_multilabel(path, slicer, volume, shape):
 
 def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
     """Run both MOOSE models and return only approved anatomical masks."""
+    import qt
     try:
         import moosez
         import moosez.models as resources
@@ -162,25 +164,26 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
             "print('MOOSE completed: %d outputs, %d models' % (len(outputs), len(models)))"
         )
         executable = sys.executable
-        completed = slicer.util.launchConsoleProcess(
-            [executable, "-c", code, str(input_path), str(output_root), accelerator]
-        )
+        completed = qt.QProcess()
+        completed.setProcessChannelMode(qt.QProcess.MergedChannels)
+        completed.start(executable, ["-c", code, str(input_path), str(output_root), accelerator])
+        if not completed.waitForStarted(5000):
+            raise RuntimeError("MOOSE child process could not be started.")
         print("MOOSE audit: child_started=%s input=%s output=%s" %
               (completed is not None, input_path, output_root), flush=True)
-        if completed is not None and hasattr(completed, "waitForFinished"):
-            try:
-                while not completed.waitForFinished(250):
-                    slicer.app.processEvents()
-                    getattr(update_progress, "check_cancelled", lambda: None)()
-            except Exception:
-                if hasattr(completed, "kill"):
-                    completed.kill()
-                raise
-            if hasattr(completed, "exitCode") and completed.exitCode() != 0:
-                error_text = bytes(completed.readAllStandardError()).decode("utf-8", "replace")
-                print("MOOSE audit: exit=%s stderr=%s" % (completed.exitCode(), error_text[-2000:]), flush=True)
-                raise RuntimeError("MOOSE inference failed: %s" % error_text[-1000:])
-            print("MOOSE audit: exit=%s" % (completed.exitCode() if hasattr(completed, "exitCode") else "unknown"), flush=True)
+        try:
+            while not completed.waitForFinished(250):
+                slicer.app.processEvents()
+                getattr(update_progress, "check_cancelled", lambda: None)()
+        except Exception:
+            completed.kill()
+            raise
+        child_output = bytes(completed.readAll()).decode("utf-8", "replace")
+        if completed.exitCode() != 0:
+            print("MOOSE audit: exit=%s output=%s" % (completed.exitCode(), child_output[-2000:]), flush=True)
+            raise RuntimeError("MOOSE inference failed (exit %s): %s" %
+                               (completed.exitCode(), child_output[-1000:]))
+        print("MOOSE audit: exit=0 child_output=%s" % child_output[-1000:], flush=True)
         files = sorted(str(path) for path in output_root.rglob("*") if path.is_file())
         print("MOOSE audit: files=%s" % (files or "<none>"), flush=True)
         outputs = {}
