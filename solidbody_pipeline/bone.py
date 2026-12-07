@@ -83,6 +83,7 @@ def create_bone_from_totalsegmentator(
     bone_mask = np.zeros(ct.shape, dtype=bool)
     named_bone_masks = {name: np.zeros(ct.shape, dtype=bool) for name in ("Skull", "Mandible", "C1", "C2", "C3", "C4", "C5", "C6", "C7")}
     core_bone_masks = {name: np.zeros(ct.shape, dtype=bool) for name in MOOSE_EXCLUSIVE_LABELS}
+    core_bone_names = {name.lower(): name for name in MOOSE_EXCLUSIVE_LABELS}
     specialist_masks = {name: np.zeros(ct.shape, dtype=bool) for name in specialist_sources.values()}
     labels_used = set()
     total_seg = total_segmentation.GetSegmentation()
@@ -113,8 +114,9 @@ def create_bone_from_totalsegmentator(
             source_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                 total_segmentation, source_id, volume
             ).astype(bool)
-            core_bone_masks[label_name] |= source_mask
-            labels_used.add(label_name)
+            canonical_name = core_bone_names[label_name]
+            core_bone_masks[canonical_name] |= source_mask
+            labels_used.add(canonical_name)
             continue
         source_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
             total_segmentation, source_id, volume
