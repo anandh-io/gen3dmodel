@@ -327,6 +327,7 @@ class Panel(qt.QWidget):
                   "OPENING_MM": "Opening (mm)", "CLOSING_MM": "Closing (mm)",
                   "GAUSSIAN_SIGMA_MM": "Gaussian (mm)", "SKIN_LAYER_VOXELS": "Skin layers",
                   "SKIN_OPENING_CLOSE_RADIUS_MM": "Skin close (mm)",
+                  "BONE_TOOL": "Bone tool",
                   "BONE_TOTALSEG_DEVICE": "Inference device",
                   "BONE_SMOOTHING_KERNEL_MM": "Bone smooth (mm)",
                   "BONE_POSTERIOR_CUT_RAS_Y_MM": "Bone cut (RAS Y)",
@@ -340,7 +341,8 @@ class Panel(qt.QWidget):
                   "outer_body": "Outer body", "higher_order_resampling": "Higher-order resampling"}
         choices = {"target": ["Original CT", "Original CT (2.5 alias)", "1 mm interpolated", "0.5 mm interpolated"],
                    "speed": ["Normal", "Fast", "Fastest"],
-                   "outer_body": ["Auto-v1", "Auto-v2", "Model-v1"]}
+                   "outer_body": ["Auto-v1", "Auto-v2", "Model-v1"],
+                   "BONE_TOOL": ["Skeleton library", "Core library"]}
         self.advancedRows = []
         self.configRows = {}
         section_forms = {}

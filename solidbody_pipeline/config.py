@@ -18,6 +18,7 @@ AUTO_V2_DISPLAY_SMOOTHING = 0.60
 SKIN_LAYER_VOXELS = 1          # Fixed outer skin thickness in voxel layers (not millimeters).
 SKIN_OPENING_CLOSE_RADIUS_MM = 10.0  # Seal mouth/nasal openings before extracting the external skin.
 BONE_TOTALSEG_DEVICE = "gpu"    # Change to "cpu" if GPU processing is unavailable.
+BONE_TOOL = "skeleton"           # "skeleton" = MOOSE; "core" = TotalSegmentator fallback.
 BONE_SMOOTHING_KERNEL_MM = 0.0  # Preserve Bone labels as produced by TotalSegmentator.
 BONE_POSTERIOR_CUT_RAS_Y_MM = None  # Leave None to retain all segmented bone.
 AIR_PADDING_MM = 2.5            # About one voxel of clearance at 2.5-mm CT spacing.

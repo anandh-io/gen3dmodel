@@ -45,6 +45,7 @@ _DEFINITIONS = {
     "SKIN_LAYER_VOXELS": ("integer", "skin", "Outward skin thickness in voxel layers.", {"minimum": 1}),
     "SKIN_OPENING_CLOSE_RADIUS_MM": ("number", "skin", "External-envelope opening closure radius in mm.", {"minimum": 0}),
     "BONE_TOTALSEG_DEVICE": ("string", "bone", "Specialist inference device. API restricts choices to supported CPU/GPU branches.", {"enum": ["gpu", "cpu"]}),
+    "BONE_TOOL": ("string", "bone", "Bone source: Skeleton library (MOOSE) or Core library (TotalSegmentator fallback).", {"enum": ["skeleton", "core"]}),
     "BONE_SMOOTHING_KERNEL_MM": ("number", "bone", "Retained for compatibility with saved settings. Bone smoothing is disabled.", {"deprecated": True}),
     "BONE_POSTERIOR_CUT_RAS_Y_MM": (["number", "null"], "bone", "Retained for compatibility with saved settings. Bone clipping is disabled.", {"deprecated": True}),
     "AIR_LATERAL_MARGIN_MM": ("number", "air", "Left/right clearance from the outer body in mm. Zero disables it.", {"minimum": 0}),

@@ -32,6 +32,7 @@ from .config import (
     HOLLOW_THICKNESS_MM,
     AUTO_V2_JOINT_SMOOTHING,
     AUTO_V2_DISPLAY_SMOOTHING,
+    BONE_TOOL,
     FAT_LABEL_NAME,
     GAUSSIAN_SIGMA_MM,
     SKIN_LAYER_VOXELS,
@@ -1051,9 +1052,11 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             segmentation.GetDisplayNode().SetSegmentVisibility(tumor_id, True)
             segmentation.SetAttribute("SolidBody.GTVSource", json.dumps(source))
         if "bone" in run_tasks or "tissues" in run_tasks:
-            # Fail before starting TotalSegmentator if the required MOOSE
-            # runtime/models are not installed.
-            assert_moose_available()
+            # Fail before starting inference only when the Skeleton library
+            # is selected. Core library mode deliberately preserves the
+            # TotalSegmentator fallback and does not require MOOSE.
+            if BONE_TOOL == "skeleton":
+                assert_moose_available()
             seg = segmentation.GetSegmentation()
             replace_names = ([] if "bone" not in run_tasks else sorted(task_outputs["bone"])) + ([] if "tissues" not in run_tasks else tissue_names)
             for name in replace_names:
