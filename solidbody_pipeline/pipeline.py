@@ -253,7 +253,9 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
     preparation("Starting segmentation stages...")
     print("Gen3DModel startup total: %.3f s" % (time.monotonic() - preflight_started), flush=True)
     progressDialog = startup_progress
-    progressDialog.setRange(0, 9)
+    # Use a quiet determinate bar.  The bar advances through a few meaningful
+    # milestones, while its value is intentionally not shown as a percentage.
+    progressDialog.setRange(0, 100)
     progressDialog.setWindowTitle(AI_TITLE)
     progressDialog.setCancelButton(None)
     progressDialog.setMinimumDuration(0)
@@ -267,34 +269,46 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
     progressDialog.setLabel(progressLabel)
     progressDialog.setFixedSize(650, 270)
     progressDialog.setWindowModality(qt.Qt.ApplicationModal)
+    try:
+        progress_bar = progressDialog.findChild(qt.QProgressBar)
+        if progress_bar is not None:
+            progress_bar.setTextVisible(False)
+    except Exception:
+        pass
     cancellation = PipelineCancellation()
     progressDialog.connect("canceled()", cancellation.cancel)
     progressDialog.show()
     slicer.app.processEvents()
 
     progress_started = time.monotonic()
-    progress_state = {"stage": 1, "title": "Preparing the CT", "detail": "Reading the selected CT volume...", "started": progress_started}
+    progress_state = {"stage": 1, "title": "Preparing the CT", "detail": "Reading the selected CT volume...", "started": progress_started, "value": 0, "target": 5}
+    # Internal stage callbacks remain compatible with the existing pipeline;
+    # these are deliberately broad UI milestones rather than a misleading ETA.
+    milestone_values = {1: 5, 2: 18, 3: 32, 4: 47, 5: 61, 6: 73, 7: 84, 8: 93, 9: 100}
 
     def updateProgress(message=None, stage=None, title=None):
         cancellation.check()
         if stage is not None and stage != progress_state["stage"]:
             progress_state["stage"] = stage
             progress_state["started"] = time.monotonic()
+            progress_state["target"] = milestone_values.get(stage, progress_state["target"])
         if title is not None:
             progress_state["title"] = title
         if message is not None:
             progress_state["detail"] = message
-        completed = progress_state["stage"] - 1
+        if progress_state["value"] < progress_state["target"]:
+            # Move one small step per refresh instead of jumping between
+            # checkpoint values.  Long inference/CPU stages therefore look
+            # active without displaying a fabricated percentage estimate.
+            progress_state["value"] = min(progress_state["target"], progress_state["value"] + 1)
         now = time.monotonic()
-        progressDialog.setValue(completed)
+        progressDialog.setValue(progress_state["value"])
         progressLabel.setText(
-            "Stage %d of 9: %s\n\n%s\n\n"
-            "Elapsed: %s | This stage: %s | Speed: %s\n"
-            "Workflow milestones: %d/9 (%d%%); not a time estimate.\n"
+            "Loading…\n\n%s\n\n"
+            "Elapsed: %s | This stage: %s\n"
             "Please wait before interacting with Slicer."
-            % (progress_state["stage"], progress_state["title"], progress_state["detail"],
-               elapsed_text(now - progress_started), elapsed_text(now - progress_state["started"]), speed,
-               completed, completed * 100 // 9)
+            % (progress_state["detail"], elapsed_text(now - progress_started),
+               elapsed_text(now - progress_state["started"]))
         )
         slicer.app.processEvents()
         cancellation.check()
@@ -795,10 +809,62 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             try:
                 updateProgress()
                 print("Starting internal-tissue extraction after body Hollow and largest-island steps...")
+                # The ``total`` model still predicts its complete label set,
+                # but importing all 117 NIfTI files into Slicer is unnecessary.
+                # Build the exact import set needed by the selected stages.
+                # This preserves the prediction, validation and label priority
+                # rules while avoiding a large amount of Slicer/VTK work.
+                total_import_labels = None
+                try:
+                    from totalsegmentator.map_to_binary import class_map
+                    total_candidates = [str(name) for name in class_map["total"].values()]
+                    specialist_labels = {
+                        "hyoid", "cricoid_cartilage",
+                        "zygomatic_arch_left", "zygomatic_arch_right",
+                        "styloid_process_left", "styloid_process_right",
+                        "internal_carotid_artery_left", "internal_carotid_artery_right",
+                        "internal_jugular_vein_left", "internal_jugular_vein_right",
+                        "submandibular_gland_left", "submandibular_gland_right",
+                        "subclavian_artery_left", "subclavian_artery_right",
+                        "common_carotid_artery_left", "common_carotid_artery_right",
+                    }
+                    needed = set()
+                    if "tissues" in run_tasks:
+                        needed.update(
+                            label for label in total_candidates
+                            if group_total_label(label) in TS_GROUP_NAMES
+                        )
+                    if "bone" in run_tasks:
+                        needed.update(
+                            label for label in total_candidates
+                            if label in TOTAL_INDIVIDUAL_LABELS
+                            or label in specialist_labels
+                        )
+                    # Never import structures owned exclusively by MOOSE; the
+                    # dedicated craniofacial task owns skull/mandible/teeth.
+                    needed.difference_update(MOOSE_EXCLUSIVE_LABELS)
+                    needed.difference_update({"skull", "mandible", "teeth_upper", "teeth_lower"})
+                    total_import_labels = [label for label in total_candidates if label in needed]
+                    if not total_import_labels:
+                        total_import_labels = None
+                    else:
+                        print(
+                            "TotalSegmentator import plan: %d/%d labels (prediction unchanged)."
+                            % (len(total_import_labels), len(total_candidates))
+                        )
+                except Exception as import_plan_error:
+                    # Keep the established full-import behavior if an installed
+                    # TotalSegmentator class map cannot be read.
+                    print("Could not build reduced TotalSegmentator import plan; importing the complete result: %s" % import_plan_error)
                 total_segmentation = run_total_task(
-                    slicer, volume, "total", None, updateProgress,
+                    slicer, volume, "total", total_import_labels, updateProgress,
                     total_quality, TS_CPU_ONLY,
                     higher_order_resampling=higher_order_resampling,
+                    # A selected class may legitimately be outside a patient's
+                    # field of view.  Keep the old full-task policy: audit all
+                    # files, but do not fail the whole run for an empty optional
+                    # label merely because we imported a reduced subset.
+                    required_nonzero_labels=(),
                 )
                 try:
                     total_seg = total_segmentation.GetSegmentation()
@@ -870,7 +936,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 if bone_id:
                     editor.setCurrentSegmentID(bone_id)
                 editor.setActiveEffectByName(None)
-                enforce_voxel_ownership(fill_gaps=False)
+                # Defer the full-volume ownership pass to the single final
+                # finalization step after all selected stages are complete.
                 segmentation.SetAttribute("SolidBody.InternalMappingVersion", INTERNAL_MAPPING_VERSION)
                 segmentation.SetAttribute("SolidBody.PipelineStage", "internal_complete")
 
@@ -966,8 +1033,10 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                        AIR_LENGTH_FROM_TOP_MM, AIR_LATERAL_MARGIN_MM, air_island_count, int(air_mask.sum()))
                 )
 
-                enforce_voxel_ownership(fill_gaps=False, air_cleanup=True)
-                segmentation.CreateClosedSurfaceRepresentation()
+                # Ownership verification and surface generation are deferred
+                # until the single finalization pass below.  Running them here
+                # and again after Air used to duplicate the most expensive
+                # full-volume CPU work without changing the resulting masks.
                 segmentation.SetAttribute("SolidBody.PipelineStage", "air_complete")
                 segmentation.SetAttribute("SolidBody.AirProfile", AIR_PROFILE_VERSION)
                 segmentation.SetAttribute("SolidBody.AirMinIslandVoxels", str(AIR_MIN_ISLAND_VOXELS))
@@ -1048,7 +1117,13 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             else:
                 stop_remaining_tasks("air")
         if not extraction_state["failed"]:
+            finalization_started = time.monotonic()
             enforce_voxel_ownership(fill_gaps=False, air_cleanup="air" in run_tasks)
+            # The final pass above is the authoritative ownership check.  Mark
+            # it complete so the display-preparation block does not run the
+            # same full-volume partition a second time.
+            partition_verified = True
+            print("Gen3DModel timing: final voxel ownership verification took %.3f s" % (time.monotonic() - finalization_started), flush=True)
             if rollback_node is not None:
                 for name in protected_names:
                     original_id = rollback_node.GetSegmentation().GetSegmentIdBySegmentName(name)
@@ -1062,7 +1137,9 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                         expected,
                         slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, current_id, volume)):
                         raise RuntimeError("Protected manual segment changed: %s. Previous results will be restored." % name)
+            surface_started = time.monotonic()
             segmentation.CreateClosedSurfaceRepresentation()
+            print("Gen3DModel timing: final closed-surface generation took %.3f s" % (time.monotonic() - surface_started), flush=True)
         extraction_state["air_skipped"] = "air" not in run_tasks
         extraction_state["fat_skipped"] = False
         not_run_tasks = [task for task in planned_run_tasks if task not in run_tasks]

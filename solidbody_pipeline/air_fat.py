@@ -2,6 +2,38 @@
 
 import numpy as np
 from scipy import ndimage as ndi
+from concurrent.futures import ThreadPoolExecutor
+
+
+def _fill_holes_per_slice(volume, closing_kernel=None):
+    """Run independent 2-D morphology slices with bounded parallelism.
+
+    The operation is pure NumPy/SciPy and each slice is independent.  Keep the
+    worker count deliberately small: this avoids competing with TotalSegmentator
+    and avoids allocating one full-volume copy per worker.
+    """
+    def process(slice_mask):
+        if closing_kernel is not None:
+            slice_mask = ndi.binary_closing(slice_mask, structure=closing_kernel)
+        return ndi.binary_fill_holes(slice_mask)
+
+    workers = min(2, max(1, int(volume.shape[0])))
+    if workers == 1:
+        return np.stack([process(slice_mask) for slice_mask in volume], axis=0)
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="Gen3DModel-Air") as pool:
+        return np.stack(list(pool.map(process, volume)), axis=0)
+
+
+def _parallel_slices(volume, process):
+    """Apply a pure slice function with the same bounded worker policy."""
+    workers = min(2, max(1, int(volume.shape[0])))
+    if workers == 1:
+        return np.stack([process(index, slice_mask) for index, slice_mask in enumerate(volume)], axis=0)
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="Gen3DModel-Air") as pool:
+        return np.stack(
+            list(pool.map(lambda item: process(*item), enumerate(volume))),
+            axis=0,
+        )
 
 
 def remove_small_air_islands(air_mask, minimum_voxels):
@@ -59,15 +91,7 @@ def create_air_mask(
         + (close_i * spacing_xyz[0]) ** 2
         <= close_radius ** 2
     )
-    air_envelope = np.stack(
-        [
-            ndi.binary_fill_holes(
-                ndi.binary_closing(slice_mask, structure=closing_kernel)
-            )
-            for slice_mask in solid_body_mask
-        ],
-        axis=0,
-    )
+    air_envelope = _fill_holes_per_slice(solid_body_mask, closing_kernel)
     safe_body_interior = ndi.binary_erosion(air_envelope, structure=air_kernel)
     low_hu_air = ct.astype(np.float32, copy=False) <= max_hu
     air_mask = safe_body_interior & ~occupied_mask & low_hu_air
@@ -86,14 +110,14 @@ def create_air_mask(
             )
             body_superior_z = max(body_superior_z, float(body_z.max()))
     inferior_cutoff_z = body_superior_z - float(length_from_top_mm)
-    for slice_index in range(ct.shape[0]):
-        slice_z = (
-            ijk_to_ras.GetElement(2, 0) * i_grid
-            + ijk_to_ras.GetElement(2, 1) * j_grid
-            + ijk_to_ras.GetElement(2, 2) * slice_index
-            + ijk_to_ras.GetElement(2, 3)
-        )
-        air_mask[slice_index] &= slice_z >= inferior_cutoff_z
+    z_row = (
+        ijk_to_ras.GetElement(2, 0) * i_grid
+        + ijk_to_ras.GetElement(2, 1) * j_grid
+    )
+    def clip_to_height(slice_index, slice_mask):
+        slice_z = z_row + ijk_to_ras.GetElement(2, 2) * slice_index + ijk_to_ras.GetElement(2, 3)
+        return slice_mask & (slice_z >= inferior_cutoff_z)
+    air_mask = _parallel_slices(air_mask, clip_to_height)
 
     # Preserve every HU-based Air candidate inside the selected height region,
     # even when nasal/oral cavities are disconnected from the trachea. Add the
@@ -142,22 +166,19 @@ def trim_lateral_air(air_mask, solid_body_mask, ijk_to_ras, margin_mm,
     ))
     i_grid = np.arange(air_mask.shape[2], dtype=np.float32)[None, :]
     j_grid = np.arange(air_mask.shape[1], dtype=np.float32)[:, None]
-    corridor = np.empty(air_mask.shape, dtype=bool)
-    for k in range(air_mask.shape[0]):
+    def corridor_slice(k, slice_mask):
         x = (
             ijk_to_ras.GetElement(0, 0) * i_grid
             + ijk_to_ras.GetElement(0, 1) * j_grid
             + ijk_to_ras.GetElement(0, 2) * k
             + ijk_to_ras.GetElement(0, 3)
         )
-        corridor[k] = np.abs(x - center_x) <= float(max_seed_distance_mm)
+        return np.abs(x - center_x) <= float(max_seed_distance_mm)
+    corridor = _parallel_slices(air_mask, corridor_slice)
     safe_air = trimmed & corridor
     # Fill enclosed gaps inside the selected central cavity region slice by
     # slice, so partially thresholded sinus/oral/nasal cavities are complete.
-    safe_air = np.stack(
-        [ndi.binary_fill_holes(slice_mask) for slice_mask in safe_air],
-        axis=0,
-    )
+    safe_air = _fill_holes_per_slice(safe_air)
     return safe_air & solid_body_mask
 
 
