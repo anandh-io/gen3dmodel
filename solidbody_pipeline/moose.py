@@ -30,6 +30,17 @@ RIB_LABELS.update({13 + i: "rib_right_%d" % i for i in range(1, 14)})
 RIB_LABELS[27] = "sternum"
 
 
+def _qt_text(value):
+    """Decode Qt/PythonQt QByteArray across Slicer Python builds."""
+    try:
+        return value.data().decode("utf-8", "replace")
+    except Exception:
+        try:
+            return value.toStdString()
+        except Exception:
+            return str(value)
+
+
 def _dependency_error():
     raise RuntimeError(
         "MOOSE is required for vertebra/rib segmentation. Install the "
@@ -178,7 +189,7 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
         except Exception:
             completed.kill()
             raise
-        child_output = bytes(completed.readAll()).decode("utf-8", "replace")
+        child_output = _qt_text(completed.readAll())
         if completed.exitCode() != 0:
             print("MOOSE audit: exit=%s output=%s" % (completed.exitCode(), child_output[-2000:]), flush=True)
             raise RuntimeError("MOOSE inference failed (exit %s): %s" %
