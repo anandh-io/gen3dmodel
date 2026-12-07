@@ -28,6 +28,7 @@ VERTEBRA_LABELS = {
 RIB_LABELS = {i: "rib_left_%d" % i for i in range(1, 14)}
 RIB_LABELS.update({13 + i: "rib_right_%d" % i for i in range(1, 14)})
 RIB_LABELS[27] = "sternum"
+MOOSE_RIB_OUTPUT_LABELS = {key: value for key, value in RIB_LABELS.items() if value != "sternum"}
 
 
 def _qt_text(value):
@@ -43,8 +44,8 @@ def _qt_text(value):
 
 def _dependency_error():
     raise RuntimeError(
-        "MOOSE is required for vertebra/rib segmentation. Install the "
-        "'moosez' package with Gen3DModel → Check Dependencies, then retry."
+        "Skeleton library is required for vertebra/rib segmentation. Install "
+        "it with Gen3DModel → Check Dependencies, then retry."
     )
 
 
@@ -140,9 +141,9 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
     except Exception:
         _dependency_error()
     assert_moose_available()
-    if len(VERTEBRA_LABELS) != 25 or len(RIB_LABELS) != 27:
+    if len(VERTEBRA_LABELS) != 25 or len(MOOSE_RIB_OUTPUT_LABELS) != 26:
         raise RuntimeError("Internal MOOSE label map is incomplete.")
-    print("MOOSE %s model configuration verified: clin_ct_vertebrae (25 retained labels), clin_ct_ribs (27 labels)."
+    print("MOOSE %s model configuration verified: clin_ct_vertebrae (25 retained labels), clin_ct_ribs (26 retained rib labels); sternum comes from Core library."
           % getattr(moosez, "__version__", "installed"))
 
     import nibabel  # noqa: F401  # validated by Check Dependencies
@@ -158,7 +159,7 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
             raise RuntimeError("Could not export the selected CT for MOOSE.")
         accelerator = "cuda" if str(device).lower() != "cpu" else "cpu"
         models = ["clin_ct_vertebrae", "clin_ct_ribs"]
-        update_progress("Running MOOSE vertebrae and rib models...")
+        update_progress("Running Skeleton library vertebrae and rib models...")
         slicer.app.processEvents()
         # Use a child interpreter: MOOSE uses multiprocessing and its own
         # model cache; this keeps Slicer's Qt process responsive and isolated.
@@ -206,7 +207,7 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
                 if model_name in models and Path(output_path).exists():
                     outputs[model_name] = Path(output_path)
         _verify_installed_mapping(
-            output_root, list(VERTEBRA_LABELS.values()) + list(RIB_LABELS.values())
+            output_root, list(VERTEBRA_LABELS.values()) + list(MOOSE_RIB_OUTPUT_LABELS.values())
         )
         for model in models:
             if model in outputs:
@@ -224,7 +225,7 @@ def run_moose_tasks(slicer, volume, ct, update_progress, device="gpu"):
                 outputs[model] = (found, None)
 
         masks = {}
-        for model, mapping in (("clin_ct_vertebrae", VERTEBRA_LABELS), ("clin_ct_ribs", RIB_LABELS)):
+        for model, mapping in (("clin_ct_vertebrae", VERTEBRA_LABELS), ("clin_ct_ribs", MOOSE_RIB_OUTPUT_LABELS)):
             result = outputs[model]
             if isinstance(result, tuple):
                 for path in result[0]:

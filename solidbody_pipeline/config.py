@@ -64,7 +64,7 @@ TOTAL_INDIVIDUAL_LABELS = [
     "atrial_appendage_left", "lung_upper_lobe_left", "lung_lower_lobe_left",
     "lung_upper_lobe_right", "lung_middle_lobe_right", "lung_lower_lobe_right",
 ]
-# MOOSE owns vertebrae, ribs, and sternum in the Full Body workflow.  These
+# MOOSE owns vertebrae and ribs in the Full Body workflow.  These
 # labels are excluded from TotalSegmentator imports to prevent duplicates.
 MOOSE_EXCLUSIVE_LABELS = [
     "vertebrae_C1", "vertebrae_C2", "vertebrae_C3", "vertebrae_C4",
@@ -79,7 +79,7 @@ MOOSE_EXCLUSIVE_LABELS = [
     "rib_left_11", "rib_left_12", "rib_left_13", "rib_right_1",
     "rib_right_2", "rib_right_3", "rib_right_4", "rib_right_5", "rib_right_6",
     "rib_right_7", "rib_right_8", "rib_right_9", "rib_right_10",
-    "rib_right_11", "rib_right_12", "rib_right_13", "sternum",
+    "rib_right_11", "rib_right_12", "rib_right_13",
 ]
 INTERNAL_LABEL_NAMES.extend(TOTAL_INDIVIDUAL_LABELS)
 INTERNAL_LABEL_NAMES.extend(MOOSE_EXCLUSIVE_LABELS)
