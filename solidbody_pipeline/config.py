@@ -106,7 +106,7 @@ AIR_LABEL_NAME = "Air"
 SEGMENT_COLORS = {
     'Air': (0.4196078431372549, 0.8392156862745098, 0.8196078431372549),  # #6bd6d1
     'Body': (0.8, 0.48627450980392156, 0.3215686274509804),  # #cc7c52
-    'Bone': (0.42, 0.42, 0.45),
+    'Bone': (0.745, 0.749, 0.773),  # #BEBFC5
     'Brain': (0.6666666666666666, 0.5450980392156862, 0.8313725490196079),  # #aa8bd4
     'SpinalCord': (0.5450980392156862, 0.4313725490196078, 0.7843137254901961),
     'Eyes': (0.4823529411764706, 0.7490196078431373, 0.4470588235294118),  # #7bbf72
@@ -126,10 +126,10 @@ SEGMENT_COLORS = {
     'InternalJugular_R': (0.65, 0.15, 0.25),
     'InternalCarotid_L': (0.88, 0.34, 0.26),
     'InternalCarotid_R': (0.68, 0.24, 0.20),
-    'Skull': (0.58, 0.58, 0.61),
-    'Mandible': (0.48, 0.48, 0.51),
-    'sternum': (0.56, 0.56, 0.59),
-    'costal_cartilages': (0.62, 0.62, 0.65),
+    'Skull': (0.745, 0.749, 0.773),  # #BEBFC5
+    'Mandible': (0.698, 0.745, 0.710),  # #B2BEB5
+    'sternum': (0.667, 0.596, 0.663),  # #AA98A9
+    'costal_cartilages': (0.596, 0.506, 0.482),  # #98817B
     'CricoidCartilage': (0.92, 0.58, 0.32),
     'Submandibular_L': (0.38, 0.75, 0.45),
     'Submandibular_R': (0.25, 0.62, 0.35),
@@ -157,12 +157,17 @@ def segment_color(name):
     if (label.startswith(("vertebrae_", "rib_", "humerus_", "scapula_", "clavicula_", "femur_", "hip_"))
             or label in {"sacrum", "vertebrae_s1"}):
         if label.startswith("rib_left_"):
-            shade = 0.44 + (sum(ord(c) for c in label) % 4) * 0.02
+            left_palette = ((0.569, 0.639, 0.690), (0.604, 0.667, 0.714),
+                            (0.667, 0.596, 0.663), (0.698, 0.745, 0.710))
+            return left_palette[sum(ord(c) for c in label) % len(left_palette)]
         elif label.startswith("rib_right_"):
-            shade = 0.53 + (sum(ord(c) for c in label) % 4) * 0.02
+            right_palette = ((0.549, 0.573, 0.675), (0.596, 0.624, 0.722),
+                             (0.667, 0.596, 0.663), (0.698, 0.745, 0.710))
+            return right_palette[sum(ord(c) for c in label) % len(right_palette)]
         else:
-            shade = 0.48 + (sum(ord(c) for c in label) % 6) * 0.025
-        return (shade, shade, min(0.68, shade + 0.025))
+            shades = (0.596, 0.667, 0.698, 0.745)
+            shade = shades[sum(ord(c) for c in label) % len(shades)]
+            return (shade, shade, min(0.79, shade + 0.025))
     # Lung family: blue-gray shades distinct from Air/cavity cyan.
     if label.startswith("lung_"):
         shade = 0.30 + (sum(ord(c) for c in label) % 5) * 0.025
