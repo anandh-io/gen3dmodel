@@ -15,7 +15,7 @@ import time
 import numpy as np
 
 from .progress import TaskLogProgress, stop_process_tree
-from .config import AI_TITLE, CONFIGURATION_IDENTITY
+from .config import AI_TITLE, CONFIGURATION_IDENTITY, TOTAL_INDIVIDUAL_LABELS
 
 
 _INPUT_FINGERPRINTS = {}
@@ -666,6 +666,8 @@ def normalize_label_name(name):
 def group_total_label(segment_id):
     """Map a TotalSegmentator machine label to one final class."""
     name = normalize_label_name(segment_id)
+    if segment_id in TOTAL_INDIVIDUAL_LABELS:
+        return segment_id
     if name == "trachea":
         return "Air"
     if name == "spinalcord":

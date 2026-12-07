@@ -44,6 +44,7 @@ from .config import (
     REMOVED_NAME,
     SEGMENTATION_NAME,
     SEGMENT_COLORS,
+    TOTAL_INDIVIDUAL_LABELS,
     TS_CPU_ONLY,
     TS_GROUP_NAMES,
     VOXEL_CLASS_PRIORITY,
@@ -839,6 +840,21 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                         else:
                             _add_final_segment(group_name, group_mask, colors[group_name], visible=True)
                         del group_mask
+                    # Preserve selected TotalSegmentator structures as their
+                    # own final segments instead of merging/discarding them.
+                    for segment_index in range(total_seg.GetNumberOfSegments()):
+                        source_id = total_seg.GetNthSegmentID(segment_index)
+                        individual_name = group_total_label(source_id)
+                        if individual_name not in TOTAL_INDIVIDUAL_LABELS:
+                            continue
+                        source_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
+                            total_segmentation, source_id, volume
+                        ).astype(bool)
+                        if np.any(source_mask):
+                            _add_final_segment(individual_name, source_mask,
+                                               SEGMENT_COLORS.get(individual_name, (0.65, 0.55, 0.45)),
+                                               visible=True)
+                        del source_mask
                 finally:
                     if slicer.mrmlScene.GetNodeByID(total_segmentation.GetID()):
                         slicer.mrmlScene.RemoveNode(total_segmentation)

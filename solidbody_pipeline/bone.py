@@ -7,6 +7,7 @@ import numpy as np
 from .config import (
     BONE_TOTALSEG_DEVICE,
     EYE_SOURCE_LABELS,
+    TOTAL_INDIVIDUAL_LABELS,
 )
 from .totalsegmentator import run_total_task
 
@@ -100,7 +101,8 @@ def create_bone_from_totalsegmentator(
         # The general `total` task has a broad skull mask that can include jaw
         # voxels. Craniofacial separation must come exclusively from the
         # dedicated craniofacial_structures task below.
-        if label_name in {"skull", "mandible", "teeth_upper", "teeth_lower"}:
+        if label_name in {"skull", "mandible", "teeth_upper", "teeth_lower"} \
+                or label_name in {item.lower() for item in TOTAL_INDIVIDUAL_LABELS}:
             continue
         source_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
             total_segmentation, source_id, volume
