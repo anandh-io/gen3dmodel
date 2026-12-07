@@ -810,62 +810,13 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             try:
                 updateProgress()
                 print("Starting internal-tissue extraction after body Hollow and largest-island steps...")
-                # The ``total`` model still predicts its complete label set,
-                # but importing all 117 NIfTI files into Slicer is unnecessary.
-                # Build the exact import set needed by the selected stages.
-                # This preserves the prediction, validation and label priority
-                # rules while avoiding a large amount of Slicer/VTK work.
-                total_import_labels = None
-                try:
-                    from totalsegmentator.map_to_binary import class_map
-                    total_candidates = [str(name) for name in class_map["total"].values()]
-                    specialist_labels = {
-                        "hyoid", "cricoid_cartilage",
-                        "zygomatic_arch_left", "zygomatic_arch_right",
-                        "styloid_process_left", "styloid_process_right",
-                        "internal_carotid_artery_left", "internal_carotid_artery_right",
-                        "internal_jugular_vein_left", "internal_jugular_vein_right",
-                        "submandibular_gland_left", "submandibular_gland_right",
-                        "subclavian_artery_left", "subclavian_artery_right",
-                        "common_carotid_artery_left", "common_carotid_artery_right",
-                    }
-                    needed = set()
-                    if "tissues" in run_tasks:
-                        needed.update(
-                            label for label in total_candidates
-                            if group_total_label(label) in TS_GROUP_NAMES
-                        )
-                    if "bone" in run_tasks:
-                        needed.update(
-                            label for label in total_candidates
-                            if label in TOTAL_INDIVIDUAL_LABELS
-                            or label in specialist_labels
-                        )
-                    # Never import structures owned exclusively by MOOSE; the
-                    # dedicated craniofacial task owns skull/mandible/teeth.
-                    needed.difference_update(MOOSE_EXCLUSIVE_LABELS)
-                    needed.difference_update({"skull", "mandible", "teeth_upper", "teeth_lower"})
-                    total_import_labels = [label for label in total_candidates if label in needed]
-                    if not total_import_labels:
-                        total_import_labels = None
-                    else:
-                        print(
-                            "TotalSegmentator import plan: %d/%d labels (prediction unchanged)."
-                            % (len(total_import_labels), len(total_candidates))
-                        )
-                except Exception as import_plan_error:
-                    # Keep the established full-import behavior if an installed
-                    # TotalSegmentator class map cannot be read.
-                    print("Could not build reduced TotalSegmentator import plan; importing the complete result: %s" % import_plan_error)
                 total_segmentation = run_total_task(
-                    slicer, volume, "total", total_import_labels, updateProgress,
+                    # Keep the normal full-folder importer for the general task:
+                    # it is the established path that preserves the NIfTI
+                    # orientation/reference geometry exactly.
+                    slicer, volume, "total", None, updateProgress,
                     total_quality, TS_CPU_ONLY,
                     higher_order_resampling=higher_order_resampling,
-                    # A selected class may legitimately be outside a patient's
-                    # field of view.  Keep the old full-task policy: audit all
-                    # files, but do not fail the whole run for an empty optional
-                    # label merely because we imported a reduced subset.
-                    required_nonzero_labels=(),
                 )
                 try:
                     total_seg = total_segmentation.GetSegmentation()

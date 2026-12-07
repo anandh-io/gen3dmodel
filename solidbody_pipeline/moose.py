@@ -126,6 +126,19 @@ def _load_multilabel(path, slicer, volume, shape):
             raise RuntimeError("MOOSE output dimensions do not match the CT: %s" % path)
         if tuple(round(v, 5) for v in node.GetSpacing()) != tuple(round(v, 5) for v in volume.GetSpacing()):
             raise RuntimeError("MOOSE output spacing does not match the CT: %s" % path)
+        import vtk
+        expected_matrix = vtk.vtkMatrix4x4()
+        actual_matrix = vtk.vtkMatrix4x4()
+        volume.GetIJKToRASMatrix(expected_matrix)
+        node.GetIJKToRASMatrix(actual_matrix)
+        for row in range(4):
+            for column in range(4):
+                if abs(expected_matrix.GetElement(row, column) - actual_matrix.GetElement(row, column)) > 1e-4:
+                    raise RuntimeError(
+                        "MOOSE output orientation/origin does not match the CT "
+                        "(IJK-to-RAS mismatch at row %d, column %d): %s" %
+                        (row, column, path)
+                    )
         return slicer.util.arrayFromVolume(node).astype(np.int32, copy=True)
     finally:
         if slicer.mrmlScene.GetNodeByID(node.GetID()):
