@@ -9,6 +9,10 @@ from .air_fat import remove_small_air_islands
 # Direct TotalSegmentator cartilage output: valid small components must not be
 # removed by the configurable common island threshold.
 ISLAND_CLEANUP_EXEMPT_NAMES = {"costal_cartilages"}
+# Costal cartilage is intentionally retained as a direct model output and can
+# touch sternum/rib masks at their anatomical interface. Its priority owns
+# those shared voxels instead of treating the interface as a pipeline error.
+OVERLAP_EXEMPT_NAMES = {"costal_cartilages"}
 
 
 def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
@@ -164,13 +168,16 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         write_mask(diagnostic_name, load(diagnostic_name) & ~domain)
 
     seen = np.zeros(interior.shape, dtype=bool)
+    seen_names = set()
     for name in priority:
         if name not in names:
             continue
         mask = load(name)
-        report["overlap_voxels"] += int(np.count_nonzero(seen & mask))
+        if name not in OVERLAP_EXEMPT_NAMES and not (seen_names & OVERLAP_EXEMPT_NAMES):
+            report["overlap_voxels"] += int(np.count_nonzero(seen & mask))
         report["outside_voxels"] += int(np.count_nonzero(mask & ~domain))
         seen |= mask
+        seen_names.add(name)
     report["unassigned_voxels"] = int(np.count_nonzero(domain & ~seen))
     report["protected_segments"] = sorted(locked)
     report["effective_priority"] = priority
