@@ -140,6 +140,7 @@ SEGMENT_COLORS = {
     'Skull': (0.745, 0.749, 0.773),  # #BEBFC5
     'Mandible': (0.698, 0.745, 0.710),  # #B2BEB5
     'sternum': (0.667, 0.596, 0.663),  # #AA98A9
+    'costal_cartilages': (0.667, 0.596, 0.663),  # same family/color as sternum
     'CricoidCartilage': (0.92, 0.58, 0.32),
     'Submandibular_L': (0.38, 0.75, 0.45),
     'Submandibular_R': (0.25, 0.62, 0.35),

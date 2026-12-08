@@ -63,6 +63,7 @@ from .body import (
     create_totalsegmentator_outer_body,
     create_fixed_voxel_skin_shell,
     build_external_body_envelope,
+    carve_open_mouth_air,
     pack_body_envelope,
     unpack_body_envelope,
     fill_axial_holes,
@@ -176,6 +177,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         and node.GetAttribute("SolidBody.PipelineVersion")
         == pipeline_version
         and node.GetAttribute("SolidBody.ConfigurationIdentity") == CONFIGURATION_IDENTITY
+        and node.GetAttribute("SolidBody.MouthCavityCarveVersion") == "v1"
         and node.GetAttribute("SolidBody.SkinLayerVoxels") == str(SKIN_LAYER_VOXELS)
         and node.GetAttribute("SolidBody.SkinCloseRadiusMm") == str(SKIN_OPENING_CLOSE_RADIUS_MM)
         and node.GetAttribute("SolidBody.OuterBodyMode") == outer_body_mode
@@ -603,6 +605,20 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     solid_body_mask, volume.GetSpacing(), SKIN_OPENING_CLOSE_RADIUS_MM,
                     update=updateProgress,
                 )
+
+            # Preserve the open oral cavity before shell generation. The
+            # previous envelope fill could bridge the lips and seal the mouth;
+            # carving CT-visible air here keeps the opening usable for a water
+            # bolus while leaving the rest of the outer body unchanged.
+            solid_body_mask, mouth_air_voxels = carve_open_mouth_air(
+                ct, solid_body_mask, ijk_to_ras,
+                max_hu=AIR_MAX_HU,
+                superior_length_mm=AIR_LENGTH_FROM_TOP_MM,
+                lateral_half_width_mm=AIR_MAX_LATERAL_DISTANCE_MM,
+            )
+            print("Mouth cavity carve: removed %d CT-air voxels before hollowing." % mouth_air_voxels, flush=True)
+            segmentation.SetAttribute("SolidBody.MouthCavityCarveVersion", "v1")
+            segmentation.SetAttribute("SolidBody.MouthCavityCarveVoxels", str(mouth_air_voxels))
 
             updateProgress("Creating the %.1f-mm outward skin shell..." % HOLLOW_THICKNESS_MM if outer_body == 2 else "Creating the %d-voxel external skin layer..." % SKIN_LAYER_VOXELS)
             segmentation.SetAttribute("SolidBody.EnvelopeShape", repr(tuple(ct.shape)))
