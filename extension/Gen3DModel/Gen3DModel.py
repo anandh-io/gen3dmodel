@@ -225,6 +225,13 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         brand_layout.addLayout(heading)
         brand_layout.addStretch(1)
         self.layout.addWidget(brand)
+        # Transport-level indicator: visible immediately while the API UI is
+        # still being fetched, before the remote panel exists.
+        self.loading = qt.QLabel("◌  Loading " + NAME + "…")
+        self.loading.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
+        self.loading.setContentsMargins(8, 4, 8, 4)
+        self.loading.setStyleSheet("QLabel { color: #1769AA; background: #EAF3FF; border: 1px solid #9FC8EF; border-radius: 5px; padding: 4px 8px; font-size: 11px; font-weight: 600; }")
+        self.layout.addWidget(self.loading)
         self.apiScroll = qt.QScrollArea()
         self.apiScroll.setWidgetResizable(True)
         self.apiScroll.setFrameShape(qt.QFrame.NoFrame)
@@ -249,11 +256,6 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             button.setParent(self.parent)
             button.hide()
         self.layout.addWidget(self.status)
-        self.loading = qt.QLabel("◌  Loading " + NAME + "…")
-        self.loading.setAlignment(qt.Qt.AlignCenter)
-        self.loading.setContentsMargins(8, 8, 8, 8)
-        self.loading.setStyleSheet("QLabel { color: palette(mid); font-size: 12px; }")
-        self.layout.addWidget(self.loading)
         self.loadingFrame = 0
         self.loadingTimer = qt.QTimer(self.parent)
         self.loadingTimer.setInterval(180)
