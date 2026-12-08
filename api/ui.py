@@ -592,7 +592,37 @@ class Panel(qt.QWidget):
         editorPane.setMaximumHeight(380)
         editorPaneLayout = qt.QVBoxLayout(editorPane)
         editorPaneLayout.setContentsMargins(0, 0, 0, 0)
-        editorPaneLayout.setSpacing(0)
+        editorPaneLayout.setSpacing(4)
+
+        # Use explicit selectors instead of relying only on the selectors
+        # embedded inside qMRMLSegmentEditorWidget.  The latter can be
+        # present but non-interactive in some Slicer/Qt builds when the widget
+        # is created by a server-owned UI.
+        selectorForm = qt.QFormLayout()
+        selectorForm.setContentsMargins(0, 0, 0, 2)
+        selectorForm.setHorizontalSpacing(6)
+        selectorForm.setVerticalSpacing(3)
+        self.editorSegmentationSelector = slicer.qMRMLNodeComboBox()
+        self.editorSegmentationSelector.nodeTypes = ["vtkMRMLSegmentationNode"]
+        self.editorSegmentationSelector.setMRMLScene(slicer.mrmlScene)
+        self.editorSegmentationSelector.addEnabled = True
+        self.editorSegmentationSelector.removeEnabled = False
+        self.editorSegmentationSelector.noneEnabled = True
+        self.editorSegmentationSelector.showHidden = True
+        self.editorSegmentationSelector.setToolTip("Select an existing segmentation or click the add button to create one.")
+        selectorForm.addRow("Segmentation", self.editorSegmentationSelector)
+
+        self.editorVolumeSelector = slicer.qMRMLNodeComboBox()
+        self.editorVolumeSelector.nodeTypes = ["vtkMRMLScalarVolumeNode"]
+        self.editorVolumeSelector.setMRMLScene(slicer.mrmlScene)
+        self.editorVolumeSelector.addEnabled = False
+        self.editorVolumeSelector.removeEnabled = False
+        self.editorVolumeSelector.noneEnabled = False
+        self.editorVolumeSelector.showHidden = True
+        self.editorVolumeSelector.setToolTip("Select the CT/source volume for editing.")
+        selectorForm.addRow("Source volume", self.editorVolumeSelector)
+        editorPaneLayout.addLayout(selectorForm)
+
         self.embeddedEditor = slicer.qMRMLSegmentEditorWidget()
         self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
         # The embedded widget owns both node selectors.  Configure them
@@ -603,6 +633,12 @@ class Panel(qt.QWidget):
         self._configure_editor_selectors()
         self.embeddedEditor.setMinimumHeight(250)
         editorPaneLayout.addWidget(self.embeddedEditor, 1)
+        self.editorSegmentationSelector.connect(
+            "currentNodeChanged(vtkMRMLNode*)", self._editor_segmentation_changed
+        )
+        self.editorVolumeSelector.connect(
+            "currentNodeChanged(vtkMRMLNode*)", self._editor_volume_changed
+        )
         splitter.addWidget(editorPane)
         results = ctk.ctkCollapsibleButton()
         results.text = "Results / Data hierarchy"
@@ -624,6 +660,18 @@ class Panel(qt.QWidget):
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([340, 230])
         self.tabs.addTab(self.editorPage, "Editor")
+
+    def _editor_segmentation_changed(self, node):
+        try:
+            self.embeddedEditor.setSegmentationNode(node)
+        except Exception as error:
+            print("Gen3DModel Editor: could not set segmentation: %s" % error)
+
+    def _editor_volume_changed(self, node):
+        try:
+            self.embeddedEditor.setSourceVolumeNode(node)
+        except Exception as error:
+            print("Gen3DModel Editor: could not set source volume: %s" % error)
 
     def _configure_editor_selectors(self):
         """Enable the Segment Editor's CT and segmentation node selectors."""
@@ -652,6 +700,8 @@ class Panel(qt.QWidget):
     def _sync_editor(self):
         try:
             segmentation = self.segmentation_for_3d()
+            self.editorSegmentationSelector.setCurrentNode(segmentation)
+            self.editorVolumeSelector.setCurrentNode(self.input.currentNode())
             self.embeddedEditor.setSegmentationNode(segmentation)
             self.embeddedEditor.setSourceVolumeNode(self.input.currentNode())
         except Exception:

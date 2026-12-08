@@ -6,6 +6,10 @@ from scipy import ndimage as ndi
 from .config import BODY_NAME, FAT_LABEL_NAME, REMOVED_NAME
 from .air_fat import remove_small_air_islands
 
+# Direct TotalSegmentator cartilage output: valid small components must not be
+# removed by the configurable common island threshold.
+ISLAND_CLEANUP_EXEMPT_NAMES = {"costal_cartilages"}
+
 
 def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
                      fill_gaps=True, diagnostic_name=REMOVED_NAME, update=None,
@@ -134,9 +138,12 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
             clean, removed_islands, removed_air_voxels = remove_small_air_islands(clean, air_minimum_size_voxels)
         common_removed_islands = common_removed_voxels = 0
         if name != diagnostic_name:
-            clean, common_removed_islands, common_removed_voxels = remove_small_components(
-                clean, minimum_island_voxels
-            )
+            if name in ISLAND_CLEANUP_EXEMPT_NAMES:
+                common_removed_islands, common_removed_voxels = 0, 0
+            else:
+                clean, common_removed_islands, common_removed_voxels = remove_small_components(
+                    clean, minimum_island_voxels
+                )
         filled = 0
         if name == fat_name and fill_gaps:
             gaps = interior & ~claimed & ~clean

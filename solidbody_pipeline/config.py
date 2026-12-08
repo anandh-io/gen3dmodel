@@ -51,7 +51,7 @@ INTERNAL_LABEL_NAMES = [
 # TotalSegmentator labels retained as individual outputs. Skull/Mandible are
 # intentionally excluded here and remain owned by craniofacial_structures.
 TOTAL_INDIVIDUAL_LABELS = [
-    "sacrum", "vertebrae_S1", "sternum",
+    "sacrum", "vertebrae_S1", "sternum", "costal_cartilages",
     "vertebrae_C1", "vertebrae_C2", "vertebrae_C3", "vertebrae_C4", "vertebrae_C5", "vertebrae_C6", "vertebrae_C7",
     "vertebrae_T1", "vertebrae_T2", "vertebrae_T3", "vertebrae_T4", "vertebrae_T5", "vertebrae_T6", "vertebrae_T7", "vertebrae_T8", "vertebrae_T9", "vertebrae_T10", "vertebrae_T11", "vertebrae_T12",
     "vertebrae_L1", "vertebrae_L2", "vertebrae_L3", "vertebrae_L4", "vertebrae_L5",
@@ -96,7 +96,7 @@ VOXEL_CLASS_PRIORITY = [
     "Submandibular_R", "Parotid_L", "Parotid_R", "InternalJugular_L",
     "InternalJugular_R", "CricoidCartilage", "SubclavianArtery_L", "SubclavianArtery_R",
     "CommonCarotidArtery_L", "CommonCarotidArtery_R", "Thyroid", "Lung",
-    "sacrum", "vertebrae_S1", "sternum",
+    "sacrum", "vertebrae_S1", "sternum", "costal_cartilages",
     "vertebrae_C1", "vertebrae_C2", "vertebrae_C3", "vertebrae_C4", "vertebrae_C5", "vertebrae_C6", "vertebrae_C7",
     "vertebrae_T1", "vertebrae_T2", "vertebrae_T3", "vertebrae_T4", "vertebrae_T5", "vertebrae_T6", "vertebrae_T7", "vertebrae_T8", "vertebrae_T9", "vertebrae_T10", "vertebrae_T11", "vertebrae_T12",
     "vertebrae_L1", "vertebrae_L2", "vertebrae_L3", "vertebrae_L4", "vertebrae_L5",
