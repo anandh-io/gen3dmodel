@@ -303,6 +303,18 @@ def carve_open_mouth_air(ct, body_mask, ijk_to_ras, max_hu=-150.0,
     return body_mask & ~selected, carved
 
 
+def cut_shell_opening(shell, opening_mask, radius_voxels=4):
+    """Remove only the external shell voxels at the selected mouth opening."""
+    if not np.any(opening_mask):
+        return shell
+    bridge = ndi.binary_dilation(
+        np.asarray(opening_mask, dtype=bool),
+        structure=np.ones((3, 3, 3), dtype=bool),
+        iterations=max(1, int(radius_voxels)),
+    )
+    return np.asarray(shell, dtype=bool) & ~bridge
+
+
 def largest_auto_v2_island(mask):
     """Retain diagonal connections in thin Auto-v2 shell masks."""
     labels, count = ndi.label(mask, structure=np.ones((3, 3, 3), dtype=np.uint8))

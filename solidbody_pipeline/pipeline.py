@@ -62,6 +62,7 @@ from .body import (
     fill_auto_v2_body,
     create_totalsegmentator_outer_body,
     create_fixed_voxel_skin_shell,
+    cut_shell_opening,
     build_external_body_envelope,
     carve_open_mouth_air,
     pack_body_envelope,
@@ -182,7 +183,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         and node.GetAttribute("SolidBody.SkinCloseRadiusMm") == str(SKIN_OPENING_CLOSE_RADIUS_MM)
         and node.GetAttribute("SolidBody.OuterBodyMode") == outer_body_mode
         and (outer_body != 2 or (
-            node.GetAttribute("SolidBody.SkinThicknessMm") == str(HOLLOW_THICKNESS_MM)
+            node.GetAttribute("SolidBody.SkinThicknessMm") == str(SKIN_LAYER_VOXELS)
             and node.GetAttribute("SolidBody.AutoV2JointSmoothing") == str(AUTO_V2_JOINT_SMOOTHING)
             and node.GetAttribute("SolidBody.AutoV2DisplaySmoothing") == str(AUTO_V2_DISPLAY_SMOOTHING)
         ))
@@ -461,6 +462,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 segmentation.SetAttribute("SolidBody.ConfigurationIdentity", CONFIGURATION_IDENTITY)
             final_body = np.zeros(ct.shape, dtype=bool)
             solid_body_mask = np.zeros(ct.shape, dtype=bool)
+            mouth_opening_mask = np.zeros(ct.shape, dtype=bool)
             removed_mask = np.zeros(ct.shape, dtype=bool)
             cut_plane_ras_y = float("nan")
         elif resume_body:
@@ -610,17 +612,24 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             # previous envelope fill could bridge the lips and seal the mouth;
             # carving CT-visible air here keeps the opening usable for a water
             # bolus while leaving the rest of the outer body unchanged.
-            solid_body_mask, mouth_air_voxels = carve_open_mouth_air(
+            uncarved_body_mask = solid_body_mask.copy()
+            carved_body_mask, mouth_air_voxels = carve_open_mouth_air(
                 ct, solid_body_mask, ijk_to_ras,
                 max_hu=AIR_MAX_HU,
                 superior_length_mm=AIR_LENGTH_FROM_TOP_MM,
                 lateral_half_width_mm=AIR_MAX_LATERAL_DISTANCE_MM,
             )
+            mouth_opening_mask = uncarved_body_mask & ~carved_body_mask
+            # Keep the filled outer envelope intact. The air mask is used only
+            # to cut the mouth opening from the final skin shell; otherwise a
+            # Hollow effect would also create surfaces around every internal
+            # sinus and airway boundary.
+            solid_body_mask = uncarved_body_mask
             print("Mouth cavity carve: removed %d CT-air voxels before hollowing." % mouth_air_voxels, flush=True)
             segmentation.SetAttribute("SolidBody.MouthCavityCarveVersion", "v1")
             segmentation.SetAttribute("SolidBody.MouthCavityCarveVoxels", str(mouth_air_voxels))
 
-            updateProgress("Creating the %.1f-mm outward skin shell..." % HOLLOW_THICKNESS_MM if outer_body == 2 else "Creating the %d-voxel external skin layer..." % SKIN_LAYER_VOXELS)
+            updateProgress("Creating the %d-voxel external skin layer..." % SKIN_LAYER_VOXELS)
             segmentation.SetAttribute("SolidBody.EnvelopeShape", repr(tuple(ct.shape)))
             segmentation.SetAttribute("SolidBody.SolidEnvelope", pack_body_envelope(solid_body_mask))
             segmentation.SetAttribute("SolidBody.SkinDirection", "outward")
@@ -628,25 +637,13 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             segmentation.SetAttribute("SolidBody.SkinLayerVoxels", str(SKIN_LAYER_VOXELS))
             segmentation.SetAttribute("SolidBody.SkinCloseRadiusMm", str(SKIN_OPENING_CLOSE_RADIUS_MM))
             if outer_body == 2:
-                slicer.util.updateSegmentBinaryLabelmapFromArray(
-                    solid_body_mask.astype(np.uint8), segmentation, body_id, volume
+                # A single true external voxel layer avoids internal cavity
+                # surfaces and keeps the shell geometrically predictable.
+                skin_shell = create_fixed_voxel_skin_shell(
+                    solid_body_mask, SKIN_LAYER_VOXELS,
                 )
-                apply_segment_editor_effect(slicer, updateProgress, "Hollow", {
-                    "ShellMode": "INSIDE_SURFACE",
-                    "ShellThicknessMm": HOLLOW_THICKNESS_MM,
-                    "ApplyToAllVisibleSegments": 0,
-                })
-                skin_shell = largest_auto_v2_island(
-                    slicer.util.arrayFromSegmentBinaryLabelmap(
-                        segmentation, body_id, volume
-                    ).astype(bool)
-                )
-                if np.any(skin_shell & solid_body_mask):
-                    raise RuntimeError("Auto-v2 outward shell overlaps the solid envelope.")
-                if not skin_shell.any():
-                    raise RuntimeError("Auto-v2 outward shell is empty; increase shell thickness.")
-                segmentation.SetAttribute("SolidBody.SkinMode", "millimeters")
-                segmentation.SetAttribute("SolidBody.SkinThicknessMm", str(HOLLOW_THICKNESS_MM))
+                segmentation.SetAttribute("SolidBody.SkinMode", "voxels")
+                segmentation.SetAttribute("SolidBody.SkinThicknessMm", str(SKIN_LAYER_VOXELS))
                 segmentation.SetAttribute("SolidBody.AutoV2JointSmoothing", str(AUTO_V2_JOINT_SMOOTHING))
                 segmentation.SetAttribute("SolidBody.AutoV2DisplaySmoothing", str(AUTO_V2_DISPLAY_SMOOTHING))
                 segmentation.GetSegmentation().SetConversionParameter(
@@ -656,6 +653,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 skin_shell = create_fixed_voxel_skin_shell(
                     solid_body_mask, SKIN_LAYER_VOXELS,
                 )
+            skin_shell = cut_shell_opening(skin_shell, mouth_opening_mask, radius_voxels=4)
             segmentation.SetAttribute("SolidBody.SkinEnvelope", pack_body_envelope(skin_shell))
             if any(np.any(solid_body_mask.take(index, axis=axis))
                    for axis in range(3) for index in (0, -1)):
@@ -727,8 +725,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         if outer_body in (0, 2):
             print("POSTERIOR_CUT_DEPTH_MM = %.1f mm; RAS Y cut plane = %.2f mm" % (POSTERIOR_CUT_DEPTH_MM, cut_plane_ras_y))
         if outer_body == 2:
-            print("Auto-v2: Opening %.1f mm; Joint smoothing %.2f; no Closing/Gaussian; outward shell %.1f mm; display smoothing %.2f" %
-                  (OPENING_MM, AUTO_V2_JOINT_SMOOTHING, HOLLOW_THICKNESS_MM, AUTO_V2_DISPLAY_SMOOTHING))
+            print("Auto-v2: Opening %.1f mm; Joint smoothing %.2f; no Closing/Gaussian; external shell %d voxel; display smoothing %.2f" %
+                  (OPENING_MM, AUTO_V2_JOINT_SMOOTHING, SKIN_LAYER_VOXELS, AUTO_V2_DISPLAY_SMOOTHING))
         else:
             print("Opening %.1f mm; Closing %.1f mm; Gaussian sigma %.1f mm; outer skin %d voxel layer(s)" %
                   (OPENING_MM, CLOSING_MM, GAUSSIAN_SIGMA_MM, SKIN_LAYER_VOXELS))
