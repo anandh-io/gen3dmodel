@@ -3,9 +3,11 @@ import json
 import time
 import importlib.util
 import sys
+from pathlib import Path
 import qt
 import ctk
 import slicer
+import vtk
 from urllib.parse import urlencode
 
 NAME = "Gen3DModel"
@@ -208,10 +210,44 @@ class Panel(qt.QWidget):
         self.host = host
         self.fields = {}
         self.requested = None
-        layout = qt.QVBoxLayout(self)
+        root_layout = qt.QVBoxLayout(self)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(6)
+        self.tabs = qt.QTabWidget()
+        self.tabs.setObjectName("Gen3DWorkflowTabs")
+        self.tabs.setDocumentMode(False)
+        self.tabs.setTabPosition(qt.QTabWidget.North)
+        self.tabs.setUsesScrollButtons(False)
+        self.tabs.setStyleSheet("""
+            QTabWidget#Gen3DWorkflowTabs { background: transparent; border: 0; }
+            QTabWidget#Gen3DWorkflowTabs::pane { background: palette(base);
+                border: 1px solid palette(midlight); border-top: 0;
+                border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
+            QTabWidget#Gen3DWorkflowTabs QTabBar::tab { min-width: 76px; min-height: 27px;
+                margin: 4px 3px 0 0; padding: 0 13px; color: #344054;
+                background: #f4f6f8; border: 1px solid #d6dce3; border-bottom: 0;
+                border-top-left-radius: 7px; border-top-right-radius: 7px; font-weight: 600; }
+            QTabWidget#Gen3DWorkflowTabs QTabBar::tab:hover { color: #1769aa;
+                background: #eaf3ff; border-color: #9fc8ef; }
+            QTabWidget#Gen3DWorkflowTabs QTabBar::tab:selected { color: white;
+                background: #1976d2; border-color: #1976d2; }
+            QTabWidget#Gen3DWorkflowTabs QTabBar::tab:!selected { margin-top: 7px; }
+        """)
+        root_layout.addWidget(self.tabs, 1)
+        self.pipelinePage = qt.QWidget()
+        layout = qt.QVBoxLayout(self.pipelinePage)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
+        self.tabs.addTab(self.pipelinePage, "Pipeline")
         self.groups = {}
+
+        acknowledgement = ctk.ctkCollapsibleButton()
+        acknowledgement.text = "Acknowledgement"
+        acknowledgement.collapsed = True
+        acknowledgement_label = qt.QLabel(ACKNOWLEDGEMENT_TEXT)
+        acknowledgement_label.wordWrap = True
+        qt.QVBoxLayout(acknowledgement).addWidget(acknowledgement_label)
+        layout.addWidget(acknowledgement)
 
         def group(title):
             box = ctk.ctkCollapsibleButton()
@@ -287,6 +323,11 @@ class Panel(qt.QWidget):
         """
         self.reload.setStyleSheet(action_style)
         self.reload.connect("clicked()", self.reload_ui)
+        self.reloadFrame = 0
+        self.reloadTimer = qt.QTimer(self)
+        self.reloadTimer.setInterval(180)
+        self.reloadTimer.connect("timeout()", self._animate_reload)
+        self._set_reload_done()
         apply_layout.addWidget(self.reload)
         apply_layout.addWidget(self.run)
         self.show3D = qt.QPushButton()
@@ -521,10 +562,176 @@ class Panel(qt.QWidget):
         if self.input.currentNode() is None and self.input.nodeCount > 0:
             self.input.setCurrentNode(self.input.nodeFromIndex(0))
         self.input_changed()
+        self._build_editor_tab()
+        self._build_export_tab()
+        self._sync_editor()
+
+    def _build_editor_tab(self):
+        self.editorPage = qt.QWidget()
+        editorLayout = qt.QVBoxLayout(self.editorPage)
+        editorLayout.setContentsMargins(8, 8, 8, 8)
+        splitter = qt.QSplitter(qt.Qt.Vertical)
+        splitter.setChildrenCollapsible(False)
+        editorLayout.addWidget(splitter, 1)
+        editorPane = qt.QWidget()
+        editorPaneLayout = qt.QVBoxLayout(editorPane)
+        editorPaneLayout.setContentsMargins(0, 0, 0, 0)
+        heading = qt.QLabel("Segment Editor")
+        heading.setStyleSheet("font-weight: 600; color: #344054; padding: 2px 0;")
+        editorPaneLayout.addWidget(heading)
+        self.embeddedEditor = slicer.qMRMLSegmentEditorWidget()
+        self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
+        self.embeddedEditor.setMinimumHeight(320)
+        editorPaneLayout.addWidget(self.embeddedEditor, 1)
+        splitter.addWidget(editorPane)
+        results = ctk.ctkCollapsibleButton()
+        results.text = "Results / Data hierarchy"
+        results.collapsed = False
+        resultsLayout = qt.QVBoxLayout(results)
+        resultsLayout.setContentsMargins(4, 4, 4, 4)
+        hint = qt.QLabel("Current scene results — right-click nodes for rename, delete and export actions.")
+        hint.wordWrap = True
+        hint.setStyleSheet("color: palette(mid); font-size: 10px;")
+        resultsLayout.addWidget(hint)
+        self.editorDataTree = slicer.qMRMLSubjectHierarchyTreeView()
+        self.editorDataTree.setMRMLScene(slicer.mrmlScene)
+        self.editorDataTree.setContextMenuEnabled(True)
+        self.editorDataTree.setMultiSelection(True)
+        self.editorDataTree.visibilityColumnVisible = True
+        self.editorDataTree.transformColumnVisible = True
+        self.editorDataTree.idColumnVisible = False
+        self.editorDataTree.setMinimumHeight(170)
+        resultsLayout.addWidget(self.editorDataTree)
+        splitter.addWidget(results)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 2)
+        self.tabs.addTab(self.editorPage, "Editor")
+
+    def _sync_editor(self):
+        try:
+            segmentation = self.segmentation_for_3d()
+            self.embeddedEditor.setSegmentationNode(segmentation)
+            self.embeddedEditor.setSourceVolumeNode(self.input.currentNode())
+        except Exception:
+            pass
+
+    def _build_export_tab(self):
+        self.exportPage = qt.QWidget()
+        exportLayout = qt.QVBoxLayout(self.exportPage)
+        exportLayout.setContentsMargins(8, 8, 8, 8)
+        exportLayout.setSpacing(8)
+        heading = qt.QLabel("Export")
+        heading.setStyleSheet("font-size: 16px; font-weight: bold;")
+        exportLayout.addWidget(heading)
+        hint = qt.QLabel("Choose a type and destination. Dataset export keeps the existing format.")
+        hint.wordWrap = True
+        exportLayout.addWidget(hint)
+        typeRow = qt.QHBoxLayout()
+        typeRow.addWidget(qt.QLabel("Type"))
+        self.exportType = qt.QComboBox()
+        self.exportType.addItems(["Scene", "STLs", "Dataset"])
+        typeRow.addWidget(self.exportType, 1)
+        exportLayout.addLayout(typeRow)
+        pathRow = qt.QHBoxLayout()
+        pathRow.addWidget(qt.QLabel("Path"))
+        self.exportPath = qt.QLineEdit(str(slicer.app.settings().value("Gen3DModel/ExportRoot", "") or (Path.home() / "Downloads")))
+        pathRow.addWidget(self.exportPath, 1)
+        browse = qt.QPushButton("Select…")
+        browse.connect("clicked()", self._select_export_path)
+        pathRow.addWidget(browse)
+        exportLayout.addLayout(pathRow)
+        self.exportApply = qt.QPushButton("Apply")
+        self.exportApply.setMinimumHeight(30)
+        self.exportApply.setStyleSheet("QPushButton { background:#1976D2; color:white; font-weight:bold; border:none; border-radius:6px; } QPushButton:hover { background:#1565C0; }")
+        self.exportApply.connect("clicked()", self._apply_export)
+        exportLayout.addWidget(self.exportApply)
+        exportLayout.addStretch(1)
+        self.tabs.addTab(self.exportPage, "Export")
+
+    def _select_export_path(self):
+        selected = qt.QFileDialog.getExistingDirectory(self, "Select export folder", self.exportPath.text)
+        if selected:
+            self.exportPath.text = selected
+            slicer.app.settings().setValue("Gen3DModel/ExportRoot", selected)
+
+    def _apply_export(self):
+        folder = self.exportPath.text.strip()
+        if not folder:
+            slicer.util.errorDisplay("Select an export folder first.", windowTitle=DISPLAY_NAME)
+            return
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        if self.exportType.currentText == "Dataset":
+            self.export_folder = folder
+            self.export_dataset_dialog()
+        elif self.exportType.currentText == "Scene":
+            target = Path(folder) / "Gen3DModel_scene.mrb"
+            if slicer.util.saveScene(str(target)):
+                slicer.util.infoDisplay("Scene exported to:\n%s" % target, windowTitle=DISPLAY_NAME)
+        else:
+            segmentation = self.segmentation_for_3d()
+            if segmentation is None:
+                raise RuntimeError("No completed segmentation is available for STL export.")
+            ids = vtk.vtkStringArray()
+            segmentation.GetSegmentation().GetSegmentIDs(ids)
+            selected = [ids.GetValue(i) for i in range(ids.GetNumberOfValues())]
+            out_dir = Path(folder) / "STLs"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            logic = slicer.modules.segmentations.logic()
+            try:
+                ok = logic.ExportSegmentsClosedSurfaceRepresentationToFiles(str(out_dir), segmentation, selected, True, "")
+            except TypeError:
+                ok = logic.ExportSegmentsClosedSurfaceRepresentationToFiles(str(out_dir), segmentation, selected)
+            if ok is False:
+                raise RuntimeError("Slicer could not export the segmentation STLs.")
+            slicer.util.infoDisplay("STLs exported to:\n%s" % out_dir, windowTitle=DISPLAY_NAME)
+
 
     def reload_ui(self):
         if getattr(self.host, "pending", None) is None:
+            self._set_reload_loading()
             self.host.load_ui()
+
+    def _set_reload_ready(self):
+        self.reloadTimer.stop()
+        self.reload.enabled = True
+        self.reload.setText("Reload")
+        self.reload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
+        self.reload.setStyleSheet("""
+            QPushButton { background: palette(button); color: palette(button-text);
+                border: 1px solid palette(mid); border-radius: 6px; padding: 3px; }
+            QPushButton:hover { border-color: #1976D2; }
+            QPushButton:disabled { color: palette(mid); background: palette(button); }
+        """)
+
+    def _set_reload_loading(self):
+        self.reloadFrame = 0
+        self.reload.enabled = False
+        self.reload.setIcon(qt.QIcon())
+        self.reload.setText("◐  Loading…")
+        self.reload.setStyleSheet("""
+            QPushButton { background: #EAF3FF; color: #1769AA;
+                border: 1px solid #9FC8EF; border-radius: 6px; padding: 3px;
+                font-weight: 600; }
+        """)
+        self.reloadTimer.start()
+
+    def _animate_reload(self):
+        frames = ("◐", "◓", "◑", "◒")
+        self.reload.setText(frames[self.reloadFrame % len(frames)] + "  Loading…")
+        self.reloadFrame += 1
+
+    def _set_reload_done(self):
+        self.reloadTimer.stop()
+        self.reload.enabled = True
+        self.reload.setIcon(qt.QIcon())
+        self.reload.setText("✓  Done")
+        self.reload.setStyleSheet("""
+            QPushButton { background: #EAF8EF; color: #176B3A;
+                border: 1px solid #9AD5B3; border-radius: 6px; padding: 3px;
+                font-weight: 600; }
+            QPushButton:hover { background: #D9F2E3; }
+        """)
+        qt.QTimer.singleShot(1800, self._set_reload_ready)
 
     def check_dependencies(self):
         """Check model runtimes and install only missing dependencies."""
@@ -905,6 +1112,7 @@ class Panel(qt.QWidget):
                 " × ".join("%.3g" % v for v in node.GetSpacing()))
         else:
             self.inputInfo.text = "Select the CT to process."
+        self._sync_editor()
 
     def refresh_rtstruct_task(self):
         selector = self.fields.get("tasks")

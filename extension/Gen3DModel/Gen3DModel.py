@@ -180,14 +180,6 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         for box in self.parent.findChildren("ctkCollapsibleButton"):
             if "Help" in box.text and "Acknowledg" in box.text:
                 box.hide()
-        acknowledgement = ctk.ctkCollapsibleButton()
-        acknowledgement.text = "Acknowledgement"
-        acknowledgement.collapsed = True
-        acknowledgement_label = qt.QLabel(ACKNOWLEDGEMENT_TEXT)
-        acknowledgement_label.wordWrap = True
-        acknowledgement_label.setOpenExternalLinks(True)
-        self.acknowledgementLabel = acknowledgement_label
-        qt.QVBoxLayout(acknowledgement).addWidget(acknowledgement_label)
         self.panel = None
         self.pending = None
         self.results = queue.Queue()
@@ -233,37 +225,17 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         brand_layout.addLayout(heading)
         brand_layout.addStretch(1)
         self.layout.addWidget(brand)
-        # Keep the extension compact and make the three main workflows
-        # directly reachable without opening another Slicer module.
-        self.tabs = qt.QTabWidget()
-        self.tabs.setDocumentMode(True)
-        self.tabs.setTabPosition(qt.QTabWidget.North)
-        self.pipelinePage = qt.QWidget()
-        self.pipelineLayout = qt.QVBoxLayout(self.pipelinePage)
-        self.pipelineLayout.setContentsMargins(0, 0, 0, 0)
-        self.pipelineLayout.setSpacing(4)
-        self.pipelineLayout.addWidget(acknowledgement)
-        self.pipelineScroll = qt.QScrollArea()
-        self.pipelineScroll.setWidgetResizable(True)
-        self.pipelineScroll.setFrameShape(qt.QFrame.NoFrame)
-        self.pipelineContent = qt.QWidget()
-        self.pipelineContentLayout = qt.QVBoxLayout(self.pipelineContent)
-        self.pipelineContentLayout.setContentsMargins(0, 0, 0, 0)
-        self.pipelineContentLayout.setSpacing(0)
-        self.pipelineScroll.setWidget(self.pipelineContent)
-        self.pipelineLayout.addWidget(self.pipelineScroll, 1)
-        self.tabs.addTab(self.pipelinePage, "Pipeline")
-        self.editorPage = qt.QWidget()
-        self.editorLayout = qt.QVBoxLayout(self.editorPage)
-        self.editorLayout.setContentsMargins(0, 0, 0, 0)
-        self.tabs.addTab(self.editorPage, "Editor")
-        self.exportPage = qt.QWidget()
-        self.exportLayout = qt.QVBoxLayout(self.exportPage)
-        self.exportLayout.setContentsMargins(8, 8, 8, 8)
-        self.exportLayout.setSpacing(8)
-        self.tabs.addTab(self.exportPage, "Export")
-        self.layout.addWidget(self.tabs, 1)
-        self.acknowledgement = acknowledgement
+        self.apiScroll = qt.QScrollArea()
+        self.apiScroll.setWidgetResizable(True)
+        self.apiScroll.setFrameShape(qt.QFrame.NoFrame)
+        self.apiContent = qt.QWidget()
+        self.apiContentLayout = qt.QVBoxLayout(self.apiContent)
+        self.apiContentLayout.setContentsMargins(0, 0, 0, 0)
+        self.apiContentLayout.setSpacing(0)
+        self.apiScroll.setWidget(self.apiContent)
+        self.layout.addWidget(self.apiScroll, 1)
+        self.pipelineContentLayout = self.apiContentLayout
+        self.acknowledgement = None
         self.importButton = qt.QPushButton("Import CT")
         self.importButton.setMinimumHeight(36)
         self.importButton.connect("clicked()", lambda: slicer.util.selectModule("DICOM"))
@@ -298,15 +270,74 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.popupTimer.setInterval(100)
         self.popupTimer.connect("timeout()", self.theme_popups)
         self.popupTimer.start()
+        qt.QTimer.singleShot(0, self._ensure_loaded)
+
+    def _workflow_tab_changed(self, index):
+        """Keep embedded tools synchronized when switching workflow tabs."""
+        try:
+            if index == 1:
+                self._build_editor_page(getattr(self, "panel", None))
+        except Exception:
+            # Tab navigation must never interrupt the segmentation workflow.
+            pass
+
+    def _ensure_loaded(self):
+        """Recover from module reloads where Slicer does not call enter()."""
+        self.moduleActive = True
+        self.refresh_ct_availability()
 
     def _build_editor_page(self, panel):
-        """Embed Slicer's Segment Editor widget in the Editor tab."""
+        """Embed Segment Editor and a tidy result/data hierarchy in one tab."""
+        if not getattr(self, "editorBuilt", False):
+            self.editorBuilt = True
+            self.editorSplitter = qt.QSplitter(qt.Qt.Vertical)
+            self.editorSplitter.setChildrenCollapsible(False)
+            self.editorLayout.addWidget(self.editorSplitter, 1)
+
+            self.editorPane = qt.QWidget()
+            self.editorPaneLayout = qt.QVBoxLayout(self.editorPane)
+            self.editorPaneLayout.setContentsMargins(0, 0, 0, 0)
+            self.editorPaneLayout.setSpacing(4)
+            editorHeading = qt.QLabel("Segment Editor")
+            editorHeading.setStyleSheet("font-weight: 600; color: #344054; padding: 2px 0;")
+            self.editorPaneLayout.addWidget(editorHeading)
+            self.editorSplitter.addWidget(self.editorPane)
+
+            self.editorResults = ctk.ctkCollapsibleButton()
+            self.editorResults.text = "Results / Data hierarchy"
+            self.editorResults.collapsed = False
+            resultsLayout = qt.QVBoxLayout(self.editorResults)
+            resultsLayout.setContentsMargins(4, 4, 4, 4)
+            resultsLayout.setSpacing(3)
+            self.editorTreeHint = qt.QLabel("Current scene results — right-click nodes for rename, delete and export actions.")
+            self.editorTreeHint.wordWrap = True
+            self.editorTreeHint.setStyleSheet("color: palette(mid); font-size: 10px;")
+            resultsLayout.addWidget(self.editorTreeHint)
+            try:
+                self.editorDataTree = slicer.qMRMLSubjectHierarchyTreeView()
+                self.editorDataTree.setMRMLScene(slicer.mrmlScene)
+                self.editorDataTree.setContextMenuEnabled(True)
+                self.editorDataTree.setMultiSelection(True)
+                self.editorDataTree.visibilityColumnVisible = True
+                self.editorDataTree.transformColumnVisible = True
+                self.editorDataTree.idColumnVisible = False
+                self.editorDataTree.setMinimumHeight(170)
+                resultsLayout.addWidget(self.editorDataTree)
+            except Exception as error:
+                self.editorDataTree = None
+                fallback = qt.QLabel("Data hierarchy is unavailable in this Slicer build.\n%s" % error)
+                fallback.wordWrap = True
+                resultsLayout.addWidget(fallback)
+            self.editorSplitter.addWidget(self.editorResults)
+            self.editorSplitter.setStretchFactor(0, 3)
+            self.editorSplitter.setStretchFactor(1, 2)
+
         if getattr(self, "embeddedEditor", None) is None:
             try:
                 self.embeddedEditor = slicer.qMRMLSegmentEditorWidget()
                 self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
                 self.embeddedEditor.setMinimumHeight(320)
-                self.editorLayout.addWidget(self.embeddedEditor)
+                self.editorPaneLayout.addWidget(self.embeddedEditor, 1)
             except Exception as error:
                 self.embeddedEditor = None
                 message = qt.QLabel("Segment Editor is unavailable in this Slicer build.\n%s" % error)
@@ -361,7 +392,9 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.exportLayout.addLayout(type_row)
         path_row = qt.QHBoxLayout()
         path_row.addWidget(qt.QLabel("Path"))
-        self.exportPath = qt.QLineEdit(str(slicer.app.settings().value("Gen3DModel/ExportRoot", "")))
+        saved_export_root = str(slicer.app.settings().value("Gen3DModel/ExportRoot", "")).strip()
+        default_export_root = str(Path.home() / "Downloads")
+        self.exportPath = qt.QLineEdit(saved_export_root or default_export_root)
         self.exportPath.setPlaceholderText("Select an export folder")
         path_row.addWidget(self.exportPath, 1)
         browse = qt.QPushButton("Select…")
@@ -516,7 +549,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                         and node.GetImageData().GetNumberOfPoints() > 0
                         for node in slicer.util.getNodesByClass("vtkMRMLScalarVolumeNode"))
         self.importButton.visible = not available
-        self.acknowledgement.visible = available
+        if self.acknowledgement is not None:
+            self.acknowledgement.visible = available
         if self.panel is not None:
             self.panel.visible = available
         if not available:
@@ -571,75 +605,25 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         namespace = {"__name__": "gen3dmodel_remote_ui"}
         exec(compile(code, "<Gen3DModel API UI>", "exec"), namespace)
         self.parent.setStyleSheet(namespace.get("UI_STYLE", UI_STYLE))
-        self.acknowledgementLabel.setText(namespace.get("ACKNOWLEDGEMENT_TEXT", ACKNOWLEDGEMENT_TEXT))
         panel = namespace["create_panel"](self)
         if self.panel is not None:
             self.panel.hide()
             self.pipelineContentLayout.removeWidget(self.panel)
             self.panel.deleteLater()
         self.panel = panel
-        # Older hosted panels have no Apply button; supply it locally too.
-        if getattr(panel, "run", None) is None or panel.run == self.runButton:
-            apply_button = qt.QPushButton("Apply")
-            apply_button.connect("clicked()", self.run_selected)
-            panel.run = apply_button
         self.runButton = panel.run
-        # Keep placement and default CT selection consistent with older servers.
-        settings = getattr(panel, "groups", {}).get("Settings")
-        if settings is not None and not hasattr(panel, "applyContainer"):
-            settings.layout().removeWidget(panel.run)
-            panel.run.setFixedSize(140, 30)
-            panel.run.setStyleSheet("""
-                QPushButton { background-color: #1976D2; color: white;
-                    border: none; border-radius: 7px; font-weight: bold; }
-                QPushButton:hover { background-color: #1565C0; }
-                QPushButton:pressed { background-color: #0D47A1; }
-                QPushButton:disabled { background-color: #A8B5C2; color: #EDF0F3; }
-            """)
-            panel.applyContainer = qt.QWidget()
-            apply_layout = qt.QHBoxLayout(panel.applyContainer)
-            apply_layout.setContentsMargins(0, 3, 0, 3)
-            apply_layout.addStretch(1)
-            apply_layout.addWidget(panel.run)
-            apply_layout.addStretch(1)
-            panel.layout().insertWidget(panel.layout().indexOf(settings), panel.applyContainer)
-        input_section = getattr(panel, "groups", {}).get("Input and operation")
-        if hasattr(panel, "applyContainer") and not hasattr(panel, "reload"):
-            panel.reload = qt.QToolButton()
-            panel.reload.setIcon(panel.style().standardIcon(qt.QStyle.SP_BrowserReload))
-            panel.reload.setToolTip("Reload UI from the API")
-            panel.reload.setAccessibleName("Reload UI")
-            panel.reload.setFixedSize(30, 30)
-            panel.reload.setAutoRaise(True)
-            panel.reload.setStyleSheet("QToolButton { background: transparent; border: none; padding: 4px; }")
-            panel.reload.connect("clicked()", lambda: self.load_ui() if self.pending is None else None)
-            row = panel.applyContainer.layout()
-            row.insertWidget(row.indexOf(panel.run), panel.reload)
-            row.insertSpacing(row.indexOf(panel.run), 12)
-        if input_section is not None and hasattr(panel, "applyContainer"):
-            if panel.layout().indexOf(panel.applyContainer) >= 0:
-                panel.layout().removeWidget(panel.applyContainer)
-                input_section.layout().addRow(panel.applyContainer)
         if hasattr(panel, "input"):
             panel.input.noneEnabled = False
             if panel.input.currentNode() is None and panel.input.nodeCount > 0:
                 panel.input.setCurrentNode(panel.input.nodeFromIndex(0))
             panel.input_changed()
-        # The remote panel remains the Pipeline page.  Editor and Export are
-        # local convenience pages and do not change the processing workflow.
+        # The API panel owns the complete workflow UI, including its tabs.
         self.pipelineContentLayout.addWidget(panel)
-        # Export actions live in the dedicated Export tab.  Keep the panel's
-        # legacy button available to older hosted panels, but avoid presenting
-        # two competing entry points in the current UI.
-        if hasattr(panel, "exportDataset"):
-            panel.exportDataset.hide()
-        self._build_editor_page(panel)
-        self._build_export_page(panel)
         if hasattr(panel, "update_3d_controls"):
             panel.update_3d_controls()
         self.status.text = "Connected. UI and settings loaded."
-        self.loading.hide()
         self.loadingTimer.stop()
+        self.loading.hide()
         self.status.hide()
         self.runButton.enabled = True
         self.refresh_ct_availability()
@@ -676,12 +660,11 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         finally:
             if self.panel is not None and hasattr(self.panel, "finish_enhancement"):
                 self.panel.finish_enhancement()
-            if hasattr(self, "loading"):
+            if self.panel is None:
                 self.loading.hide()
                 self.loadingTimer.stop()
-                if self.panel is None:
-                    self.status.text = "UI could not be loaded. Select another module, then return to " + NAME + " to retry."
-                    self.status.show()
+                self.status.text = "UI could not be loaded. Select another module, then return to " + NAME + " to retry."
+                self.status.show()
             self.loadButton.enabled = True
             self.runButton.enabled = self.panel is not None
             if self.panel is not None and hasattr(self.panel, "update_3d_controls"):
