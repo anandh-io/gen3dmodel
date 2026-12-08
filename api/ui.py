@@ -638,18 +638,18 @@ class Panel(qt.QWidget):
                 self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: 600; }")
                 self.apiStatusButton.setToolTip("API offline or unavailable")
         if success:
-            self.apiStatusBlink.stop()
             self.apiStatus.visible = True
             self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #22C55E; border: 1px solid #86EFAC; border-radius: 6px; }")
             self.apiStatus.setToolTip("API online")
         else:
             self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #EF4444; border: 1px solid #FCA5A5; border-radius: 6px; }")
             self.apiStatus.setToolTip("API offline or unavailable")
-            self.apiStatusBlink.start()
+            self.apiStatusBlink.stop()
 
     def _blink_api_status(self):
-        if self._api_status_offline:
-            self.apiStatus.visible = not self.apiStatus.visible
+        # Kept for compatibility with older panel instances; status is now
+        # deliberately static to avoid visual interference with Slicer views.
+        self.apiStatus.visible = True
 
     def _build_editor_tab(self):
         self.editorPage = qt.QWidget()
