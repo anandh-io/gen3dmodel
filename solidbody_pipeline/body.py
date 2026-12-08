@@ -258,63 +258,6 @@ def fill_auto_v2_body(mask):
     return largest_auto_v2_island(filled)
 
 
-def carve_open_mouth_air(ct, body_mask, ijk_to_ras, max_hu=-150.0,
-                         superior_length_mm=245.0, lateral_half_width_mm=100.0):
-    """Carve CT-visible oral/nasal air out of the external body envelope.
-
-    The mouth must remain an open cavity for bolus placement. This is limited
-    to low-HU air in the superior head/neck region and a broad central
-    left/right corridor. No morphology or connected-component cleanup is
-    applied, so valid small cavity details are preserved.
-    """
-    body_mask = np.asarray(body_mask, dtype=bool)
-    if body_mask.shape != ct.shape or not body_mask.any():
-        return body_mask, 0
-    body_k, body_j, body_i = np.nonzero(body_mask)
-    linear = np.array([[ijk_to_ras.GetElement(row, col) for col in range(3)] for row in range(3)], dtype=float)
-    offset = np.array([ijk_to_ras.GetElement(row, 3) for row in range(3)], dtype=float)
-    xyz = linear @ np.vstack((body_i, body_j, body_k)) + offset[:, None]
-    center_x = float(np.median(xyz[0]))
-    superior_z = float(np.max(xyz[2]))
-    cutoff_z = superior_z - max(0.0, float(superior_length_mm))
-    low_hu = np.asarray(ct) <= float(max_hu)
-    # Restrict the carve to the anterior oral level. Carving every superior
-    # low-HU voxel would expose sinuses, nasal cavities, and the trachea in
-    # the external skin; those remain internal Air outputs instead.
-    mouth_top = superior_z - min(float(superior_length_mm), 190.0)
-    mouth_bottom = superior_z - 40.0
-    air = np.zeros_like(body_mask, dtype=bool)
-    jj, ii = np.indices(body_mask.shape[1:], dtype=np.float32)
-    for k in range(body_mask.shape[0]):
-        x = linear[0, 0] * ii + linear[0, 1] * jj + linear[0, 2] * k + offset[0]
-        z = linear[2, 0] * ii + linear[2, 1] * jj + linear[2, 2] * k + offset[2]
-        air[k] = (body_mask[k] & low_hu[k] & (z >= max(cutoff_z, mouth_top))
-                  & (z <= mouth_bottom)
-                  & (np.abs(x - center_x) <= float(lateral_half_width_mm)))
-    labels, count = ndi.label(air, structure=ndi.generate_binary_structure(3, 1))
-    if not count:
-        return body_mask, 0
-    # Keep the largest oral-level air component. This avoids turning every
-    # sinus/ear pocket into a second opening in the outer skin.
-    sizes = np.bincount(labels.ravel())
-    sizes[0] = 0
-    selected = labels == int(np.argmax(sizes))
-    carved = int(np.count_nonzero(selected))
-    return body_mask & ~selected, carved
-
-
-def cut_shell_opening(shell, opening_mask, radius_voxels=4):
-    """Remove only the external shell voxels at the selected mouth opening."""
-    if not np.any(opening_mask):
-        return shell
-    bridge = ndi.binary_dilation(
-        np.asarray(opening_mask, dtype=bool),
-        structure=np.ones((3, 3, 3), dtype=bool),
-        iterations=max(1, int(radius_voxels)),
-    )
-    return np.asarray(shell, dtype=bool) & ~bridge
-
-
 def largest_auto_v2_island(mask):
     """Retain diagonal connections in thin Auto-v2 shell masks."""
     labels, count = ndi.label(mask, structure=np.ones((3, 3, 3), dtype=np.uint8))

@@ -62,9 +62,7 @@ from .body import (
     fill_auto_v2_body,
     create_totalsegmentator_outer_body,
     create_fixed_voxel_skin_shell,
-    cut_shell_opening,
     build_external_body_envelope,
-    carve_open_mouth_air,
     pack_body_envelope,
     unpack_body_envelope,
     fill_axial_holes,
@@ -178,7 +176,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         and node.GetAttribute("SolidBody.PipelineVersion")
         == pipeline_version
         and node.GetAttribute("SolidBody.ConfigurationIdentity") == CONFIGURATION_IDENTITY
-        and node.GetAttribute("SolidBody.MouthCavityCarveVersion") == "v1"
+        and node.GetAttribute("SolidBody.MouthCavityCarveVersion") == "v2"
         and node.GetAttribute("SolidBody.SkinLayerVoxels") == str(SKIN_LAYER_VOXELS)
         and node.GetAttribute("SolidBody.SkinCloseRadiusMm") == str(SKIN_OPENING_CLOSE_RADIUS_MM)
         and node.GetAttribute("SolidBody.OuterBodyMode") == outer_body_mode
@@ -462,7 +460,6 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 segmentation.SetAttribute("SolidBody.ConfigurationIdentity", CONFIGURATION_IDENTITY)
             final_body = np.zeros(ct.shape, dtype=bool)
             solid_body_mask = np.zeros(ct.shape, dtype=bool)
-            mouth_opening_mask = np.zeros(ct.shape, dtype=bool)
             removed_mask = np.zeros(ct.shape, dtype=bool)
             cut_plane_ras_y = float("nan")
         elif resume_body:
@@ -608,26 +605,12 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     update=updateProgress,
                 )
 
-            # Preserve the open oral cavity before shell generation. The
-            # previous envelope fill could bridge the lips and seal the mouth;
-            # carving CT-visible air here keeps the opening usable for a water
-            # bolus while leaving the rest of the outer body unchanged.
-            uncarved_body_mask = solid_body_mask.copy()
-            carved_body_mask, mouth_air_voxels = carve_open_mouth_air(
-                ct, solid_body_mask, ijk_to_ras,
-                max_hu=AIR_MAX_HU,
-                superior_length_mm=AIR_LENGTH_FROM_TOP_MM,
-                lateral_half_width_mm=AIR_MAX_LATERAL_DISTANCE_MM,
-            )
-            mouth_opening_mask = uncarved_body_mask & ~carved_body_mask
-            # Keep the filled outer envelope intact. The air mask is used only
-            # to cut the mouth opening from the final skin shell; otherwise a
-            # Hollow effect would also create surfaces around every internal
-            # sinus and airway boundary.
-            solid_body_mask = uncarved_body_mask
-            print("Mouth cavity carve: removed %d CT-air voxels before hollowing." % mouth_air_voxels, flush=True)
-            segmentation.SetAttribute("SolidBody.MouthCavityCarveVersion", "v1")
-            segmentation.SetAttribute("SolidBody.MouthCavityCarveVoxels", str(mouth_air_voxels))
+            # The outer result is intentionally a completely closed shell.
+            # Oral, nasal, sinus, airway and facial cavities are handled later
+            # by the dedicated Air output and are not carved into Body.
+            print("Closed outer shell: no mouth or internal cavity openings.", flush=True)
+            segmentation.SetAttribute("SolidBody.MouthCavityCarveVersion", "v2")
+            segmentation.SetAttribute("SolidBody.MouthCavityCarveVoxels", "0")
 
             updateProgress("Creating the %d-voxel external skin layer..." % SKIN_LAYER_VOXELS)
             segmentation.SetAttribute("SolidBody.EnvelopeShape", repr(tuple(ct.shape)))
@@ -653,7 +636,6 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 skin_shell = create_fixed_voxel_skin_shell(
                     solid_body_mask, SKIN_LAYER_VOXELS,
                 )
-            skin_shell = cut_shell_opening(skin_shell, mouth_opening_mask, radius_voxels=4)
             segmentation.SetAttribute("SolidBody.SkinEnvelope", pack_body_envelope(skin_shell))
             if any(np.any(solid_body_mask.take(index, axis=axis))
                    for axis in range(3) for index in (0, -1)):
