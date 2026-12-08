@@ -51,7 +51,7 @@ QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url("GEN3D_DOWN_ARROW_
 QSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {
     background: #DCEBFA; }
 ctkCollapsibleButton { background: transparent; border: none; border-top: 1px solid palette(mid);
-    border-radius: 0px; padding: 5px 0px 4px 0px; margin-top: 4px; font-weight: bold; }
+    border-radius: 0px; padding: 8px 0px 4px 0px; margin-top: 4px; font-weight: bold; }
 QGroupBox { border: none; border-top: 2px solid palette(mid); border-radius: 0px; margin-top: 12px; padding-top: 6px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 5px; font-weight: bold; }
 QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
@@ -232,7 +232,7 @@ class Panel(qt.QWidget):
                 border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab { min-width: 76px; min-height: 27px;
                 margin: 4px 3px 0 0; padding: 0 13px; color: #344054;
-                background: #f4f6f8; border: 1px solid #d6dce3; border-bottom: 1px solid #cbd3dc;
+                background: #f4f6f8; border: 1px solid #d6dce3; border-bottom: 0;
                 border-top-left-radius: 7px; border-top-right-radius: 7px; font-weight: 600; }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab:hover { color: #1769aa;
                 background: #eaf3ff; border-color: #9fc8ef; }
@@ -585,12 +585,13 @@ class Panel(qt.QWidget):
         splitter.setHandleWidth(3)
         editorLayout.addWidget(splitter, 1)
         editorPane = qt.QWidget()
+        editorPane.setMaximumHeight(380)
         editorPaneLayout = qt.QVBoxLayout(editorPane)
         editorPaneLayout.setContentsMargins(0, 0, 0, 0)
         editorPaneLayout.setSpacing(0)
         self.embeddedEditor = slicer.qMRMLSegmentEditorWidget()
         self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
-        self.embeddedEditor.setMinimumHeight(320)
+        self.embeddedEditor.setMinimumHeight(250)
         editorPaneLayout.addWidget(self.embeddedEditor, 1)
         splitter.addWidget(editorPane)
         results = ctk.ctkCollapsibleButton()
@@ -609,8 +610,9 @@ class Panel(qt.QWidget):
         self.editorDataTree.setMinimumHeight(170)
         resultsLayout.addWidget(self.editorDataTree)
         splitter.addWidget(results)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 2)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([340, 230])
         self.tabs.addTab(self.editorPage, "Editor")
 
     def _sync_editor(self):
