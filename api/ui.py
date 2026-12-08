@@ -627,6 +627,8 @@ class Panel(qt.QWidget):
     def _api_status_result(self, success, value):
         if hasattr(self, "apiStatusTimeoutTimer"):
             self.apiStatusTimeoutTimer.stop()
+        if not success:
+            print("Gen3DModel API status callback: Offline - %s" % value, flush=True)
         self._api_status_offline = not bool(success)
         if hasattr(self, "apiStatusButton"):
             if success:
