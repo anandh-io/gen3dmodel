@@ -51,7 +51,7 @@ QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url("GEN3D_DOWN_ARROW_
 QSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {
     background: #DCEBFA; }
 ctkCollapsibleButton { background: transparent; border: none; border-top: 1px solid palette(mid);
-    border-radius: 0px; padding: 4px 0px; font-weight: bold; }
+    border-radius: 0px; padding: 5px 0px 4px 0px; margin-top: 4px; font-weight: bold; }
 QGroupBox { border: none; border-top: 2px solid palette(mid); border-radius: 0px; margin-top: 12px; padding-top: 6px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 5px; font-weight: bold; }
 QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
@@ -215,6 +215,11 @@ class Panel(qt.QWidget):
         root_layout = qt.QVBoxLayout(self)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(6)
+        self.loadingStatus = qt.QLabel("◐  Loading…")
+        self.loadingStatus.setObjectName("LoadingStatus")
+        self.loadingStatus.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
+        self.loadingStatus.setStyleSheet("QLabel#LoadingStatus { color: #1769AA; background: #EAF3FF; border: 1px solid #9FC8EF; border-radius: 5px; padding: 4px 8px; font-weight: 600; }")
+        root_layout.addWidget(self.loadingStatus)
         self.tabs = qt.QTabWidget()
         self.tabs.setObjectName("Gen3DWorkflowTabs")
         self.tabs.setDocumentMode(False)
@@ -223,7 +228,7 @@ class Panel(qt.QWidget):
         self.tabs.setStyleSheet("""
             QTabWidget#Gen3DWorkflowTabs { background: transparent; border: 0; }
             QTabWidget#Gen3DWorkflowTabs::pane { background: palette(base);
-                border: 1px solid palette(midlight); border-top: 0;
+                border: 1px solid palette(midlight); border-top: 1px solid #cbd3dc;
                 border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab { min-width: 76px; min-height: 27px;
                 margin: 4px 3px 0 0; padding: 0 13px; color: #344054;
@@ -232,7 +237,8 @@ class Panel(qt.QWidget):
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab:hover { color: #1769aa;
                 background: #eaf3ff; border-color: #9fc8ef; }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab:selected { color: white;
-                background: #1976d2; border-color: #1976d2; border-bottom-color: palette(base); }
+                background: #1976d2; border-color: #1976d2; border-bottom-color: palette(base);
+                margin-bottom: -1px; }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab:!selected { margin-top: 7px; }
         """)
         root_layout.addWidget(self.tabs, 1)
@@ -496,7 +502,7 @@ class Panel(qt.QWidget):
         input_form.addRow(self.inputInfo)
         button_layout = qt.QVBoxLayout(buttons)
         button_layout.setContentsMargins(0, 0, 0, 0)
-        self.dependenciesButton = qt.QPushButton("Check Dependencies")
+        self.dependenciesButton = qt.QPushButton("Check deps")
         self.dependenciesButton.setFixedSize(130, 30)
         self.dependenciesButton.toolTip = "Check Core library, Skeleton library and runtime dependencies"
         self.dependenciesButton.connect("clicked()", self.check_dependencies)
@@ -576,13 +582,12 @@ class Panel(qt.QWidget):
         editorLayout.setContentsMargins(8, 7, 8, 7)
         splitter = qt.QSplitter(qt.Qt.Vertical)
         splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(3)
         editorLayout.addWidget(splitter, 1)
         editorPane = qt.QWidget()
         editorPaneLayout = qt.QVBoxLayout(editorPane)
         editorPaneLayout.setContentsMargins(0, 0, 0, 0)
-        heading = qt.QLabel("Segment Editor")
-        heading.setObjectName("PageHeading")
-        editorPaneLayout.addWidget(heading)
+        editorPaneLayout.setSpacing(0)
         self.embeddedEditor = slicer.qMRMLSegmentEditorWidget()
         self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
         self.embeddedEditor.setMinimumHeight(320)
@@ -591,12 +596,9 @@ class Panel(qt.QWidget):
         results = ctk.ctkCollapsibleButton()
         results.text = "Results / Data hierarchy"
         results.collapsed = False
+        results.setStyleSheet("ctkCollapsibleButton { margin-top: 0px; }")
         resultsLayout = qt.QVBoxLayout(results)
         resultsLayout.setContentsMargins(4, 4, 4, 4)
-        hint = qt.QLabel("Current scene results — right-click nodes for rename, delete and export actions.")
-        hint.wordWrap = True
-        hint.setStyleSheet("color: palette(mid); font-size: 10px;")
-        resultsLayout.addWidget(hint)
         self.editorDataTree = slicer.qMRMLSubjectHierarchyTreeView()
         self.editorDataTree.setMRMLScene(slicer.mrmlScene)
         self.editorDataTree.setContextMenuEnabled(True)
@@ -699,6 +701,7 @@ class Panel(qt.QWidget):
 
     def _set_reload_ready(self):
         self.reloadTimer.stop()
+        self.loadingStatus.hide()
         self.reload.enabled = True
         self.reload.setText("Reload")
         self.reload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
@@ -711,6 +714,8 @@ class Panel(qt.QWidget):
 
     def _set_reload_loading(self):
         self.reloadFrame = 0
+        self.loadingStatus.show()
+        self.loadingStatus.setText("◐  Loading…")
         self.reload.enabled = False
         self.reload.setIcon(qt.QIcon())
         self.reload.setText("◐  Loading…")
@@ -728,6 +733,7 @@ class Panel(qt.QWidget):
 
     def _set_reload_done(self):
         self.reloadTimer.stop()
+        self.loadingStatus.hide()
         self.reload.enabled = True
         self.reload.setIcon(qt.QIcon())
         self.reload.setText("✓  Done")
