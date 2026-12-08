@@ -88,7 +88,8 @@ INTERNAL_LABEL_NAMES.extend(TOTAL_INDIVIDUAL_LABELS)
 INTERNAL_LABEL_NAMES.extend(MOOSE_EXCLUSIVE_LABELS)
 VOXEL_CLASS_PRIORITY = [
     "Body", "Skull", "Mandible", "C1", "C2", "C3", "C4", "C5", "C6", "C7",
-    "Bone", "Eye_L", "Eye_R", "Brain", "SpinalCord", "Submandibular_L",
+    "Bone", "Eye_L", "Eye_R", "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R",
+    "Brain", "SpinalCord", "Submandibular_L",
     "Submandibular_R", "Parotid_L", "Parotid_R", "InternalJugular_L",
     "InternalJugular_R", "CricoidCartilage", "SubclavianArtery_L", "SubclavianArtery_R",
     "CommonCarotidArtery_L", "CommonCarotidArtery_R", "Thyroid", "Lung",
