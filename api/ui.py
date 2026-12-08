@@ -609,7 +609,14 @@ class Panel(qt.QWidget):
     def _check_api_status(self):
         checker = getattr(self.host, "check_api_status", None)
         if checker is not None:
+            if hasattr(self, "apiStatusButton"):
+                self.apiStatusButton.text = "Checking…"
+            qt.QTimer.singleShot(5000, self._api_status_timeout)
             checker(self._api_status_result)
+
+    def _api_status_timeout(self):
+        if hasattr(self, "apiStatusButton") and self.apiStatusButton.text == "Checking…":
+            self._api_status_result(False, RuntimeError("No response from /version within 5 seconds"))
 
     def _api_status_result(self, success, value):
         self._api_status_offline = not bool(success)
