@@ -183,6 +183,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.panel = None
         self.pending = None
         self.results = queue.Queue()
+        self.healthResults = queue.Queue()
+        self.healthPending = False
         self.token = SessionToken()
         self._api_token = ""
         self.loadButton = qt.QPushButton("Reload")
@@ -583,6 +585,27 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 results.put((False, error))
         threading.Thread(target=work, daemon=True).start()
 
+    def check_api_status(self, done):
+        """Check the lightweight server version endpoint without blocking UI."""
+        if self.healthPending:
+            return
+        self.healthPending = True
+        token = self.token.text.strip() if hasattr(self, "token") else ""
+        def work():
+            try:
+                headers = {"Accept": "application/json"}
+                if token:
+                    headers["Authorization"] = "Bearer " + token
+                request = Request(BASE_URL + "/version", headers=headers)
+                with build_opener(NoRedirect()).open(request, timeout=3) as response:
+                    payload = json.loads(response.read(128 * 1024).decode("utf-8"))
+                    if payload.get("api") != NAME:
+                        raise RuntimeError("Unexpected API identity")
+                self.healthResults.put((done, True, payload))
+            except Exception as error:
+                self.healthResults.put((done, False, error))
+        threading.Thread(target=work, daemon=True).start()
+
     def load_ui(self):
         try:
             self.loading.show()
@@ -634,6 +657,13 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         if getattr(self, "moduleActive", False):
             self.theme_popups()
             self.refresh_ct_availability()
+        try:
+            while True:
+                callback, success, value = self.healthResults.get_nowait()
+                self.healthPending = False
+                callback(success, value)
+        except queue.Empty:
+            pass
         try:
             success, value = self.results.get_nowait()
         except queue.Empty:

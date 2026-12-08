@@ -219,7 +219,25 @@ class Panel(qt.QWidget):
         self.loadingStatus.setObjectName("LoadingStatus")
         self.loadingStatus.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
         self.loadingStatus.setStyleSheet("QLabel#LoadingStatus { color: #1769AA; background: #EAF3FF; border: 1px solid #9FC8EF; border-radius: 5px; padding: 4px 8px; font-weight: 600; }")
-        root_layout.addWidget(self.loadingStatus)
+        status_row = qt.QWidget()
+        status_layout = qt.QHBoxLayout(status_row)
+        status_layout.setContentsMargins(0, 0, 0, 0)
+        status_layout.setSpacing(5)
+        self.apiStatus = qt.QLabel("●")
+        self.apiStatus.setFixedWidth(12)
+        self.apiStatus.setToolTip("Checking API connection…")
+        status_layout.addWidget(self.apiStatus)
+        status_layout.addWidget(self.loadingStatus, 1)
+        root_layout.addWidget(status_row)
+        self.apiStatusBlink = qt.QTimer(self)
+        self.apiStatusBlink.setInterval(500)
+        self.apiStatusBlink.connect("timeout()", self._blink_api_status)
+        self.apiStatusTimer = qt.QTimer(self)
+        self.apiStatusTimer.setInterval(15000)
+        self.apiStatusTimer.connect("timeout()", self._check_api_status)
+        self.apiStatusTimer.start()
+        self._api_status_offline = False
+        qt.QTimer.singleShot(0, self._check_api_status)
         self.tabs = qt.QTabWidget()
         self.tabs.setObjectName("Gen3DWorkflowTabs")
         self.tabs.setDocumentMode(False)
@@ -579,6 +597,27 @@ class Panel(qt.QWidget):
         self._build_editor_tab()
         self._build_export_tab()
         self._sync_editor()
+
+    def _check_api_status(self):
+        checker = getattr(self.host, "check_api_status", None)
+        if checker is not None:
+            checker(self._api_status_result)
+
+    def _api_status_result(self, success, value):
+        self._api_status_offline = not bool(success)
+        if success:
+            self.apiStatusBlink.stop()
+            self.apiStatus.visible = True
+            self.apiStatus.setStyleSheet("QLabel { color: #20A464; font-size: 12px; }")
+            self.apiStatus.setToolTip("API online")
+        else:
+            self.apiStatus.setStyleSheet("QLabel { color: #D92D20; font-size: 12px; }")
+            self.apiStatus.setToolTip("API offline or unavailable")
+            self.apiStatusBlink.start()
+
+    def _blink_api_status(self):
+        if self._api_status_offline:
+            self.apiStatus.visible = not self.apiStatus.visible
 
     def _build_editor_tab(self):
         self.editorPage = qt.QWidget()
