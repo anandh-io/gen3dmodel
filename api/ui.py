@@ -371,7 +371,7 @@ class Panel(qt.QWidget):
         self.basicRows = {}
         self.rangeSliders = {}
         advanced_form = group("Advanced settings")
-        self.groups["Advanced settings"].collapsed = True
+        self.groups["Advanced settings"].collapsed = False
         labels = {"target": "Reference CT", "speed": "Processing quality",
                   "HU_MIN": "HU min", "POSTERIOR_CUT_DEPTH_MM": "Posterior cut (mm)",
                   "AUTO_V2_JOINT_SMOOTHING": "Joint smoothing",
@@ -562,6 +562,8 @@ class Panel(qt.QWidget):
         """)
         self.exportDataset.connect("clicked()", self.export_dataset_dialog)
         results_form.addRow(self.exportDataset)
+        # Results and hierarchy are presented in the dedicated Editor tab.
+        self.groups["Results"].visible = False
         self.output = None
         self.update_3d_controls()
         self.opacityTimer = qt.QTimer(self)
