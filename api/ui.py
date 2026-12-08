@@ -631,6 +631,7 @@ class Panel(qt.QWidget):
         # This keeps the selectors usable for existing nodes and for creating
         # a new segmentation without replacing the Segment Editor itself.
         self._configure_editor_selectors()
+        self._hide_embedded_node_selectors()
         self.embeddedEditor.setMinimumHeight(250)
         editorPaneLayout.addWidget(self.embeddedEditor, 1)
         self.editorSegmentationSelector.connect(
@@ -697,6 +698,36 @@ class Panel(qt.QWidget):
                 selector.noneEnabled = False
                 selector.showHidden = True
 
+    def _hide_embedded_node_selectors(self):
+        """Hide the widget's duplicate node-selector rows.
+
+        The API-owned selectors above the editor are the canonical controls;
+        the embedded widget's selectors otherwise show the same two rows a
+        second time.  Only selector rows are hidden; effects and the segment
+        list remain untouched.
+        """
+        try:
+            selectors = self.embeddedEditor.findChildren(slicer.qMRMLNodeComboBox)
+        except Exception:
+            selectors = []
+        for selector in selectors:
+            try:
+                types = tuple(selector.nodeTypes or ())
+            except Exception:
+                types = ()
+            if not ({"vtkMRMLSegmentationNode", "vtkMRMLScalarVolumeNode"} & set(types)):
+                continue
+            selector.setVisible(False)
+            parent = selector.parentWidget()
+            if parent is not None and parent is not self.embeddedEditor:
+                # qMRMLSegmentEditorWidget places each selector and its label
+                # in a small row widget. Hide that row rather than the whole
+                # editor, which preserves the effect and segment-list areas.
+                try:
+                    if parent.layout() is not None and parent.layout().count() <= 3:
+                        parent.setVisible(False)
+                except Exception:
+                    pass
     def _sync_editor(self):
         try:
             segmentation = self.segmentation_for_3d()
