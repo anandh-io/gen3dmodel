@@ -1595,6 +1595,7 @@ class Panel(qt.QWidget):
             self.processingProgress.setWindowModality(qt.Qt.ApplicationModal)
             self.processingProgress.show()
             self.status.text = "Requesting processing script…"
+            print("Gen3DModel request raised: POST /pipeline; waiting for response", flush=True)
             slicer.app.processEvents()
             self.host.request("/pipeline", {"schema_version": METADATA["schema_version"],
                                            "configuration": values}, self.complete)
@@ -1603,6 +1604,7 @@ class Panel(qt.QWidget):
 
     def complete(self, response):
         try:
+            print("Gen3DModel response received: /pipeline", flush=True)
             print("Gen3DModel startup: API request took %.3f s" % (time.monotonic() - getattr(self, "_processing_started", time.monotonic())), flush=True)
             progress = getattr(self, "processingProgress", None)
             if progress is not None:

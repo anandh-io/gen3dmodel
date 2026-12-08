@@ -578,10 +578,17 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.runButton.enabled = False
         self.show3DButton.enabled = False
         results = self.results
+        request_started = time.monotonic()
+        print("Gen3DModel transport: request raised %s; waiting for response" % path, flush=True)
         def work():
             try:
-                results.put((True, fetch(path, token, payload)))
+                response = fetch(path, token, payload)
+                print("Gen3DModel transport: response received %s in %.3f s" %
+                      (path, time.monotonic() - request_started), flush=True)
+                results.put((True, response))
             except Exception as error:
+                print("Gen3DModel transport: request failed %s after %.3f s: %s" %
+                      (path, time.monotonic() - request_started, error), flush=True)
                 results.put((False, error))
         threading.Thread(target=work, daemon=True).start()
 
