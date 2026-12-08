@@ -11,8 +11,8 @@ import zipfile
 
 
 DATASET_CLASSES = (
-    "Air", "Body", "Bone", "Skull", "Mandible", "C1", "C2", "C3", "C4", "C5", "C6", "C7",
-    "Brain", "SpinalCord", "Eye_L", "Eye_R", "Lung", "Submandibular_L", "Submandibular_R",
+    "Air", "Body", "Skull", "Mandible",
+    "Brain", "SpinalCord", "Eye_L", "Eye_R", "Submandibular_L", "Submandibular_R",
     "Parotid_L", "Parotid_R", "Thyroid", "InternalJugular_L", "InternalJugular_R",
     "CricoidCartilage", "SubclavianArtery_L", "SubclavianArtery_R",
     "CommonCarotidArtery_L", "CommonCarotidArtery_R",

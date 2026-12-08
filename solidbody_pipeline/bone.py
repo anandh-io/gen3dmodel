@@ -82,7 +82,10 @@ def create_bone_from_totalsegmentator(
         )
 
     bone_mask = np.zeros(ct.shape, dtype=bool)
-    named_bone_masks = {name: np.zeros(ct.shape, dtype=bool) for name in ("Skull", "Mandible", "C1", "C2", "C3", "C4", "C5", "C6", "C7")}
+    # Cervical vertebrae are emitted as the independent vertebrae_C1..C7
+    # labels by the selected bone tool.  Do not create the old duplicate C1..C7
+    # classes; similarly, the generic Bone class is no longer emitted.
+    named_bone_masks = {name: np.zeros(ct.shape, dtype=bool) for name in ("Skull", "Mandible")}
     core_bone_masks = {name: np.zeros(ct.shape, dtype=bool) for name in MOOSE_EXCLUSIVE_LABELS}
     core_bone_names = {name.lower(): name for name in MOOSE_EXCLUSIVE_LABELS}
     specialist_masks = {name: np.zeros(ct.shape, dtype=bool) for name in specialist_sources.values()}
@@ -138,8 +141,6 @@ def create_bone_from_totalsegmentator(
             named_bone_masks["Mandible"] |= source_mask
         elif normalized == "teethlower":
             named_bone_masks["Mandible"] |= source_mask
-        elif normalized.startswith("vertebraec") and normalized[-1:] in "1234567":
-            named_bone_masks["C" + normalized[-1]] |= source_mask
         else:
             bone_mask |= source_mask
         labels_used.add(label_name)
@@ -307,8 +308,6 @@ def create_bone_from_totalsegmentator(
                         named_name = "Skull"
                     elif normalized in ("mandible", "teethlower"):
                         named_name = "Mandible"
-                    elif normalized.startswith("vertebraec") and normalized[-1:] in "1234567":
-                        named_name = "C" + normalized[-1]
                     if named_name is not None:
                         named_bone_masks[named_name] |= label_mask
                     else:
@@ -370,7 +369,10 @@ def create_bone_from_totalsegmentator(
             "jugular vein labels: %s" % ", ".join(sorted(missing_jugular))
         )
 
-    if not np.any(bone_mask) and not any(np.any(mask) for mask in core_bone_masks.values()):
+    if (not np.any(bone_mask)
+            and not any(np.any(mask) for mask in core_bone_masks.values())
+            and not any(np.any(mask) for mask in named_bone_masks.values())
+            and not any(np.any(mask) for mask in specialist_masks.values())):
         raise RuntimeError(
             "No Bone voxels were produced. Check TotalSegmentator outputs."
         )
@@ -383,7 +385,9 @@ def create_bone_from_totalsegmentator(
     # Keep every bone family in a medium-to-dark gray range.  The shades are
     # intentionally distinct but avoid near-white colors that make adjacent
     # structures difficult to identify in the 3-D view.
-    bone_id = add_final_segment("Bone", bone_mask, (0.745, 0.749, 0.773), visible=True)  # #BEBFC5
+    # Generic Bone is intentionally not added.  Skull, Mandible, vertebrae,
+    # ribs, sternum and other bone structures remain independent outputs.
+    bone_id = None
     for name, mask in named_bone_masks.items():
         if name == "Skull":
             named_color = (0.745, 0.749, 0.773)  # #BEBFC5

@@ -595,6 +595,12 @@ class Panel(qt.QWidget):
         editorPaneLayout.setSpacing(0)
         self.embeddedEditor = slicer.qMRMLSegmentEditorWidget()
         self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
+        # The embedded widget owns both node selectors.  Configure them
+        # explicitly because some Slicer builds leave their add/none options
+        # disabled when the widget is created from a remote UI definition.
+        # This keeps the selectors usable for existing nodes and for creating
+        # a new segmentation without replacing the Segment Editor itself.
+        self._configure_editor_selectors()
         self.embeddedEditor.setMinimumHeight(250)
         editorPaneLayout.addWidget(self.embeddedEditor, 1)
         splitter.addWidget(editorPane)
@@ -618,6 +624,30 @@ class Panel(qt.QWidget):
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([340, 230])
         self.tabs.addTab(self.editorPage, "Editor")
+
+    def _configure_editor_selectors(self):
+        """Enable the Segment Editor's CT and segmentation node selectors."""
+        try:
+            selectors = self.embeddedEditor.findChildren(slicer.qMRMLNodeComboBox)
+        except Exception:
+            selectors = []
+        for selector in selectors:
+            try:
+                types = tuple(selector.nodeTypes or ())
+            except Exception:
+                types = ()
+            if "vtkMRMLSegmentationNode" in types:
+                selector.setMRMLScene(slicer.mrmlScene)
+                selector.addEnabled = True
+                selector.removeEnabled = False
+                selector.noneEnabled = True
+                selector.showHidden = True
+            elif "vtkMRMLScalarVolumeNode" in types:
+                selector.setMRMLScene(slicer.mrmlScene)
+                selector.addEnabled = False
+                selector.removeEnabled = False
+                selector.noneEnabled = False
+                selector.showHidden = True
 
     def _sync_editor(self):
         try:

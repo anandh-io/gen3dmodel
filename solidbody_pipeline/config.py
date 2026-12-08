@@ -35,14 +35,13 @@ AIR_MAX_LATERAL_DISTANCE_MM = 40.0
 AIR_PROFILE_VERSION = "internal-cavity-v10-lateral-margin"
 TS_QUALITY = "normal"
 TS_CPU_ONLY = False
-TS_GROUP_NAMES = ["Brain", "SpinalCord", "Lung", "Thyroid", "Air"]
+TS_GROUP_NAMES = ["Brain", "SpinalCord", "Thyroid", "Air"]
 # ---------------------------------------------------------------------------
 SEGMENTATION_NAME = "SolidBody"
 BODY_NAME = "Body"
 REMOVED_NAME = "Support"
 INTERNAL_LABEL_NAMES = [
-    "Brain", "SpinalCord", "Lung", "Thyroid", "Bone", "Skull", "Mandible",
-    "C1", "C2", "C3", "C4", "C5", "C6", "C7", "Eye_L", "Eye_R",
+    "Brain", "SpinalCord", "Thyroid", "Skull", "Mandible", "Eye_L", "Eye_R",
     "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R",
     "Submandibular_L", "Submandibular_R", "Parotid_L", "Parotid_R",
     "InternalJugular_L", "InternalJugular_R", "CricoidCartilage",
@@ -87,8 +86,12 @@ MOOSE_EXCLUSIVE_LABELS = [
 INTERNAL_LABEL_NAMES.extend(TOTAL_INDIVIDUAL_LABELS)
 INTERNAL_LABEL_NAMES.extend(MOOSE_EXCLUSIVE_LABELS)
 VOXEL_CLASS_PRIORITY = [
-    "Body", "Skull", "Mandible", "C1", "C2", "C3", "C4", "C5", "C6", "C7",
-    "Bone", "Eye_L", "Eye_R", "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R",
+    "Body", "Skull", "Mandible",
+    # Legacy names remain in the ownership order only so an older scene can
+    # still be reopened/finalized safely. New runs never create these
+    # duplicate outputs.
+    "C1", "C2", "C3", "C4", "C5", "C6", "C7", "Bone",
+    "Eye_L", "Eye_R", "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R",
     "Brain", "SpinalCord", "Submandibular_L",
     "Submandibular_R", "Parotid_L", "Parotid_R", "InternalJugular_L",
     "InternalJugular_R", "CricoidCartilage", "SubclavianArtery_L", "SubclavianArtery_R",
