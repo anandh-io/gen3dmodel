@@ -617,6 +617,9 @@ class Panel(qt.QWidget):
     def _api_status_result(self, success, value):
         if not success:
             print("Gen3DModel API status callback: Offline - %s" % value, flush=True)
+        else:
+            api_version = value.get("api_version", "unknown") if isinstance(value, dict) else "unknown"
+            print("Gen3DModel API status callback: Online - server version %s" % api_version, flush=True)
         self._api_status_offline = not bool(success)
         if hasattr(self, "apiStatusButton"):
             if success:
