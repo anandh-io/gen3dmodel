@@ -215,10 +215,24 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         title_row.setSpacing(4)
         title_row.addWidget(title)
         title_row.addStretch(1)
-        version = qt.QLabel("v%.1f" % VERSION)
+        version = qt.QLabel("v2")
         version.setStyleSheet("font-size: 10px; color: palette(mid); font-weight: normal;")
         version.setAlignment(qt.Qt.AlignRight | qt.Qt.AlignBottom)
         title_row.addWidget(version)
+        self.apiStatus = qt.QLabel()
+        self.apiStatus.setObjectName("Gen3DHeaderStatus")
+        self.apiStatus.setFixedSize(8, 8)
+        self.apiStatus.setToolTip("Checking API connection…")
+        self.apiStatus.setStyleSheet("QLabel#Gen3DHeaderStatus { background: #F59E0B; border: 1px solid #FDE68A; border-radius: 4px; }")
+        title_row.addWidget(self.apiStatus)
+        self._header_status_offline = False
+        self.apiStatusBlink = qt.QTimer(self)
+        self.apiStatusBlink.setInterval(500)
+        self.apiStatusBlink.connect("timeout()", self._blink_header_status)
+        version_zero = qt.QLabel("0")
+        version_zero.setStyleSheet("font-size: 10px; color: palette(mid); font-weight: normal;")
+        version_zero.setAlignment(qt.Qt.AlignRight | qt.Qt.AlignBottom)
+        title_row.addWidget(version_zero)
         heading.addLayout(title_row)
         subtitle = qt.QLabel("CT Auto Segmentation Pipeline")
         subtitle.setObjectName("Gen3DSubtitle")
@@ -605,6 +619,26 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             except Exception as error:
                 self.healthResults.put((done, False, error))
         threading.Thread(target=work, daemon=True).start()
+
+    def set_api_status(self, success):
+        if not hasattr(self, "apiStatus"):
+            return
+        if success:
+            self._header_status_offline = False
+            self.apiStatusBlink.stop()
+            self.apiStatus.visible = True
+            self.apiStatus.setStyleSheet("QLabel#Gen3DHeaderStatus { background: #22C55E; border: 1px solid #86EFAC; border-radius: 4px; }")
+            self.apiStatus.setToolTip("API online")
+        else:
+            self._header_status_offline = True
+            self.apiStatus.visible = True
+            self.apiStatusBlink.start()
+            self.apiStatus.setStyleSheet("QLabel#Gen3DHeaderStatus { background: #EF4444; border: 1px solid #FCA5A5; border-radius: 4px; }")
+            self.apiStatus.setToolTip("API offline or unavailable")
+
+    def _blink_header_status(self):
+        if self._header_status_offline and hasattr(self, "apiStatus"):
+            self.apiStatus.visible = not self.apiStatus.visible
 
     def load_ui(self):
         try:

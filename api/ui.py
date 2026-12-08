@@ -223,10 +223,12 @@ class Panel(qt.QWidget):
         status_layout = qt.QHBoxLayout(status_row)
         status_layout.setContentsMargins(0, 0, 0, 0)
         status_layout.setSpacing(5)
-        self.apiStatus = qt.QLabel("●")
-        self.apiStatus.setFixedWidth(12)
+        self.apiStatus = qt.QLabel()
+        self.apiStatus.setObjectName("Gen3DApiStatus")
+        self.apiStatus.setFixedSize(12, 12)
+        self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #22C55E; border: 1px solid #86EFAC; border-radius: 6px; }")
+        self.apiStatus.setAlignment(qt.Qt.AlignCenter)
         self.apiStatus.setToolTip("Checking API connection…")
-        status_layout.addWidget(self.apiStatus)
         status_layout.addWidget(self.loadingStatus, 1)
         root_layout.addWidget(status_row)
         self.apiStatusBlink = qt.QTimer(self)
@@ -605,13 +607,16 @@ class Panel(qt.QWidget):
 
     def _api_status_result(self, success, value):
         self._api_status_offline = not bool(success)
+        setter = getattr(self.host, "set_api_status", None)
+        if setter is not None:
+            setter(bool(success))
         if success:
             self.apiStatusBlink.stop()
             self.apiStatus.visible = True
-            self.apiStatus.setStyleSheet("QLabel { color: #20A464; font-size: 12px; }")
+            self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #22C55E; border: 1px solid #86EFAC; border-radius: 6px; }")
             self.apiStatus.setToolTip("API online")
         else:
-            self.apiStatus.setStyleSheet("QLabel { color: #D92D20; font-size: 12px; }")
+            self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #EF4444; border: 1px solid #FCA5A5; border-radius: 6px; }")
             self.apiStatus.setToolTip("API offline or unavailable")
             self.apiStatusBlink.start()
 
