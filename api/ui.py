@@ -56,6 +56,8 @@ QGroupBox { border: none; border-top: 2px solid palette(mid); border-radius: 0px
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 5px; font-weight: bold; }
 QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
 QCheckBox { spacing: 7px; min-height: 22px; font-weight: normal; }
+QLabel#PageHeading { color: #344054; font-size: 14px; font-weight: 600; padding: 2px 0 4px 0; }
+QLabel#AcknowledgementText { color: #344054; font-size: 11px; padding: 7px 8px 9px 8px; }
 
 QComboBox { padding-right: 26px; border-radius: 5px; }
 QComboBox:hover { border-color: #1976D2; }
@@ -90,8 +92,8 @@ UI_STYLE = UI_STYLE.replace("GEN3D_UP_ARROW_PATH", _up_arrow_file.as_posix())
 UI_STYLE = UI_STYLE.replace("GEN3D_DOWN_ARROW_PATH", _down_arrow_file.as_posix())
 UI_STYLE += "\nQLabel#VolumeInfo { background: #F0F1F3; border: none; border-radius: 4px; color: #30343B; padding: 5px 7px; font-size: 11px; font-weight: normal; }\n"
 
-ACKNOWLEDGEMENT_TEXT = """<p><b>%s</b> - Developed by Anandh S, IIT Madras.</p>
-<p>Built for CT processing and 3D segmentation in 3D Slicer, using the Core library and Skeleton library for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and the open-source libraries used by this extension.</p>"""
+ACKNOWLEDGEMENT_TEXT = """<p style='margin:2px 0 8px 0;'><b>%s</b> - Developed by Anandh S, IIT Madras.</p>
+<p style='margin:0;'>Built for CT processing and 3D segmentation in 3D Slicer, using the Core library and Skeleton library for anatomical segmentation. We acknowledge the developers and contributors of 3D Slicer and the open-source libraries used by this extension.</p>"""
 ACKNOWLEDGEMENT_TEXT = ACKNOWLEDGEMENT_TEXT % DISPLAY_NAME
 
 NUMERIC_RANGES = {
@@ -225,12 +227,12 @@ class Panel(qt.QWidget):
                 border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab { min-width: 76px; min-height: 27px;
                 margin: 4px 3px 0 0; padding: 0 13px; color: #344054;
-                background: #f4f6f8; border: 1px solid #d6dce3; border-bottom: 0;
+                background: #f4f6f8; border: 1px solid #d6dce3; border-bottom: 1px solid #cbd3dc;
                 border-top-left-radius: 7px; border-top-right-radius: 7px; font-weight: 600; }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab:hover { color: #1769aa;
                 background: #eaf3ff; border-color: #9fc8ef; }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab:selected { color: white;
-                background: #1976d2; border-color: #1976d2; }
+                background: #1976d2; border-color: #1976d2; border-bottom-color: palette(base); }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab:!selected { margin-top: 7px; }
         """)
         root_layout.addWidget(self.tabs, 1)
@@ -246,6 +248,8 @@ class Panel(qt.QWidget):
         acknowledgement.collapsed = True
         acknowledgement_label = qt.QLabel(ACKNOWLEDGEMENT_TEXT)
         acknowledgement_label.wordWrap = True
+        acknowledgement_label.setObjectName("AcknowledgementText")
+        acknowledgement_label.setMargin(2)
         qt.QVBoxLayout(acknowledgement).addWidget(acknowledgement_label)
         layout.addWidget(acknowledgement)
 
@@ -569,7 +573,7 @@ class Panel(qt.QWidget):
     def _build_editor_tab(self):
         self.editorPage = qt.QWidget()
         editorLayout = qt.QVBoxLayout(self.editorPage)
-        editorLayout.setContentsMargins(8, 8, 8, 8)
+        editorLayout.setContentsMargins(8, 7, 8, 7)
         splitter = qt.QSplitter(qt.Qt.Vertical)
         splitter.setChildrenCollapsible(False)
         editorLayout.addWidget(splitter, 1)
@@ -577,7 +581,7 @@ class Panel(qt.QWidget):
         editorPaneLayout = qt.QVBoxLayout(editorPane)
         editorPaneLayout.setContentsMargins(0, 0, 0, 0)
         heading = qt.QLabel("Segment Editor")
-        heading.setStyleSheet("font-weight: 600; color: #344054; padding: 2px 0;")
+        heading.setObjectName("PageHeading")
         editorPaneLayout.addWidget(heading)
         self.embeddedEditor = slicer.qMRMLSegmentEditorWidget()
         self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
@@ -618,10 +622,10 @@ class Panel(qt.QWidget):
     def _build_export_tab(self):
         self.exportPage = qt.QWidget()
         exportLayout = qt.QVBoxLayout(self.exportPage)
-        exportLayout.setContentsMargins(8, 8, 8, 8)
-        exportLayout.setSpacing(8)
+        exportLayout.setContentsMargins(8, 7, 8, 7)
+        exportLayout.setSpacing(6)
         heading = qt.QLabel("Export")
-        heading.setStyleSheet("font-size: 16px; font-weight: bold;")
+        heading.setObjectName("PageHeading")
         exportLayout.addWidget(heading)
         hint = qt.QLabel("Choose a type and destination. Dataset export keeps the existing format.")
         hint.wordWrap = True
@@ -635,13 +639,15 @@ class Panel(qt.QWidget):
         pathRow = qt.QHBoxLayout()
         pathRow.addWidget(qt.QLabel("Path"))
         self.exportPath = qt.QLineEdit(str(slicer.app.settings().value("Gen3DModel/ExportRoot", "") or (Path.home() / "Downloads")))
+        self.exportPath.setFixedHeight(26)
         pathRow.addWidget(self.exportPath, 1)
         browse = qt.QPushButton("Select…")
+        browse.setFixedSize(82, 26)
         browse.connect("clicked()", self._select_export_path)
         pathRow.addWidget(browse)
         exportLayout.addLayout(pathRow)
         self.exportApply = qt.QPushButton("Apply")
-        self.exportApply.setMinimumHeight(30)
+        self.exportApply.setFixedHeight(28)
         self.exportApply.setStyleSheet("QPushButton { background:#1976D2; color:white; font-weight:bold; border:none; border-radius:6px; } QPushButton:hover { background:#1565C0; }")
         self.exportApply.connect("clicked()", self._apply_export)
         exportLayout.addWidget(self.exportApply)
