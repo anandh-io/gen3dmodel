@@ -1089,13 +1089,24 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 stop_remaining_tasks("air")
         if not extraction_state["failed"]:
             finalization_started = time.monotonic()
-            enforce_voxel_ownership(fill_gaps=False, air_cleanup="air" in run_tasks)
+            body_only_checkpoint = (
+                stopped_before is not None
+                and not any(task in run_tasks for task in ("bone", "tissues", "air"))
+            )
+            if body_only_checkpoint:
+                # The user stopped at the Hollow checkpoint. Do not run the
+                # full ownership pass: it can clip preserved internal/manual
+                # segments against the newly reviewed outer shell.
+                partition_verified = True
+                print("Body checkpoint kept unchanged; skipped internal voxel ownership.", flush=True)
+            else:
+                enforce_voxel_ownership(fill_gaps=False, air_cleanup="air" in run_tasks)
             # The final pass above is the authoritative ownership check.  Mark
             # it complete so the display-preparation block does not run the
             # same full-volume partition a second time.
             partition_verified = True
             print("Gen3DModel timing: final voxel ownership verification took %.3f s" % (time.monotonic() - finalization_started), flush=True)
-            if rollback_node is not None:
+            if rollback_node is not None and not body_only_checkpoint:
                 for name in protected_names:
                     original_id = rollback_node.GetSegmentation().GetSegmentIdBySegmentName(name)
                     current_id = segmentation.GetSegmentation().GetSegmentIdBySegmentName(name)
