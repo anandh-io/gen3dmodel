@@ -592,54 +592,20 @@ class Panel(qt.QWidget):
         editorPane.setMaximumHeight(380)
         editorPaneLayout = qt.QVBoxLayout(editorPane)
         editorPaneLayout.setContentsMargins(0, 0, 0, 0)
-        editorPaneLayout.setSpacing(4)
-
-        # Use explicit selectors instead of relying only on the selectors
-        # embedded inside qMRMLSegmentEditorWidget.  The latter can be
-        # present but non-interactive in some Slicer/Qt builds when the widget
-        # is created by a server-owned UI.
-        selectorForm = qt.QFormLayout()
-        selectorForm.setContentsMargins(0, 0, 0, 2)
-        selectorForm.setHorizontalSpacing(6)
-        selectorForm.setVerticalSpacing(3)
-        self.editorSegmentationSelector = slicer.qMRMLNodeComboBox()
-        self.editorSegmentationSelector.nodeTypes = ["vtkMRMLSegmentationNode"]
-        self.editorSegmentationSelector.setMRMLScene(slicer.mrmlScene)
-        self.editorSegmentationSelector.addEnabled = True
-        self.editorSegmentationSelector.removeEnabled = False
-        self.editorSegmentationSelector.noneEnabled = True
-        self.editorSegmentationSelector.showHidden = True
-        self.editorSegmentationSelector.setToolTip("Select an existing segmentation or click the add button to create one.")
-        selectorForm.addRow("Segmentation", self.editorSegmentationSelector)
-
-        self.editorVolumeSelector = slicer.qMRMLNodeComboBox()
-        self.editorVolumeSelector.nodeTypes = ["vtkMRMLScalarVolumeNode"]
-        self.editorVolumeSelector.setMRMLScene(slicer.mrmlScene)
-        self.editorVolumeSelector.addEnabled = False
-        self.editorVolumeSelector.removeEnabled = False
-        self.editorVolumeSelector.noneEnabled = False
-        self.editorVolumeSelector.showHidden = True
-        self.editorVolumeSelector.setToolTip("Select the CT/source volume for editing.")
-        selectorForm.addRow("Source volume", self.editorVolumeSelector)
-        editorPaneLayout.addLayout(selectorForm)
+        editorPaneLayout.setSpacing(0)
 
         self.embeddedEditor = slicer.qMRMLSegmentEditorWidget()
         self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
-        # The embedded widget owns both node selectors.  Configure them
-        # explicitly because some Slicer builds leave their add/none options
-        # disabled when the widget is created from a remote UI definition.
-        # This keeps the selectors usable for existing nodes and for creating
-        # a new segmentation without replacing the Segment Editor itself.
+        # Use Slicer's native selectors and parameter-node wiring. This is the
+        # same initialization path used by the standalone Segment Editor.
+        self.editorParameterNode = slicer.mrmlScene.AddNewNodeByClass(
+            "vtkMRMLSegmentEditorNode", "Gen3DModel Editor"
+        )
+        self.editorParameterNode.SetAttribute("Gen3DModel.Editor", "true")
+        self.embeddedEditor.setMRMLSegmentEditorNode(self.editorParameterNode)
         self._configure_editor_selectors()
-        self._hide_embedded_node_selectors()
         self.embeddedEditor.setMinimumHeight(250)
         editorPaneLayout.addWidget(self.embeddedEditor, 1)
-        self.editorSegmentationSelector.connect(
-            "currentNodeChanged(vtkMRMLNode*)", self._editor_segmentation_changed
-        )
-        self.editorVolumeSelector.connect(
-            "currentNodeChanged(vtkMRMLNode*)", self._editor_volume_changed
-        )
         splitter.addWidget(editorPane)
         results = ctk.ctkCollapsibleButton()
         results.text = "Results / Data hierarchy"
@@ -661,47 +627,6 @@ class Panel(qt.QWidget):
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([340, 230])
         self.tabs.addTab(self.editorPage, "Editor")
-
-    def _editor_segmentation_changed(self, node):
-        try:
-            if node is not None:
-                if node.GetDisplayNode() is None:
-                    node.CreateDefaultDisplayNodes()
-                source = self.editorVolumeSelector.currentNode()
-                if source is not None and not node.GetReferenceImageGeometryParameter():
-                    node.SetReferenceImageGeometryParameterFromVolumeNode(source)
-            self.embeddedEditor.setSegmentationNode(node)
-            self._set_embedded_editor_node(node, "vtkMRMLSegmentationNode")
-        except Exception as error:
-            print("Gen3DModel Editor: could not set segmentation: %s" % error)
-
-    def _editor_volume_changed(self, node):
-        try:
-            self.embeddedEditor.setSourceVolumeNode(node)
-            self._set_embedded_editor_node(node, "vtkMRMLScalarVolumeNode")
-            # Re-apply the segmentation after the source volume. Segment
-            # Editor enables its editing tools only when both are assigned.
-            segmentation = self.editorSegmentationSelector.currentNode()
-            if segmentation is not None:
-                self.embeddedEditor.setSegmentationNode(segmentation)
-                self._set_embedded_editor_node(segmentation, "vtkMRMLSegmentationNode")
-        except Exception as error:
-            print("Gen3DModel Editor: could not set source volume: %s" % error)
-
-    def _set_embedded_editor_node(self, node, node_type):
-        """Keep Slicer's internal selectors synchronized with the API rows."""
-        if node is None:
-            return
-        try:
-            selectors = self.embeddedEditor.findChildren(slicer.qMRMLNodeComboBox)
-        except Exception:
-            selectors = []
-        for selector in selectors:
-            try:
-                if node_type in tuple(selector.nodeTypes or ()):
-                    selector.setCurrentNode(node)
-            except Exception:
-                continue
 
     def _configure_editor_selectors(self):
         """Enable the Segment Editor's CT and segmentation node selectors."""
@@ -727,45 +652,14 @@ class Panel(qt.QWidget):
                 selector.noneEnabled = False
                 selector.showHidden = True
 
-    def _hide_embedded_node_selectors(self):
-        """Hide the widget's duplicate node-selector rows.
-
-        The API-owned selectors above the editor are the canonical controls;
-        the embedded widget's selectors otherwise show the same two rows a
-        second time.  Only selector rows are hidden; effects and the segment
-        list remain untouched.
-        """
-        try:
-            selectors = self.embeddedEditor.findChildren(slicer.qMRMLNodeComboBox)
-        except Exception:
-            selectors = []
-        for selector in selectors:
-            try:
-                types = tuple(selector.nodeTypes or ())
-            except Exception:
-                types = ()
-            if not ({"vtkMRMLSegmentationNode", "vtkMRMLScalarVolumeNode"} & set(types)):
-                continue
-            selector.setVisible(False)
-            parent = selector.parentWidget()
-            if parent is not None and parent is not self.embeddedEditor:
-                # qMRMLSegmentEditorWidget places each selector and its label
-                # in a small row widget. Hide that row rather than the whole
-                # editor, which preserves the effect and segment-list areas.
-                try:
-                    if parent.layout() is not None and parent.layout().count() <= 3:
-                        parent.setVisible(False)
-                except Exception:
-                    pass
     def _sync_editor(self):
         try:
             segmentation = self.segmentation_for_3d()
-            self.editorSegmentationSelector.setCurrentNode(segmentation)
-            self.editorVolumeSelector.setCurrentNode(self.input.currentNode())
+            self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
+            if hasattr(self.embeddedEditor, "setMRMLSegmentEditorNode"):
+                self.embeddedEditor.setMRMLSegmentEditorNode(self.editorParameterNode)
             self.embeddedEditor.setSourceVolumeNode(self.input.currentNode())
-            self._set_embedded_editor_node(self.input.currentNode(), "vtkMRMLScalarVolumeNode")
             self.embeddedEditor.setSegmentationNode(segmentation)
-            self._set_embedded_editor_node(segmentation, "vtkMRMLSegmentationNode")
         except Exception:
             pass
 
