@@ -239,6 +239,7 @@ class Panel(qt.QWidget):
         self.apiStatusTimer.connect("timeout()", self._check_api_status)
         self.apiStatusTimer.start()
         self._api_status_offline = False
+        print("Gen3DModel API status monitor: started; interval=15 s; endpoint=/version", flush=True)
         qt.QTimer.singleShot(0, self._check_api_status)
         self.tabs = qt.QTabWidget()
         self.tabs.setObjectName("Gen3DWorkflowTabs")
@@ -610,6 +611,7 @@ class Panel(qt.QWidget):
         self._sync_editor()
 
     def _check_api_status(self):
+        print("Gen3DModel API status monitor: check requested", flush=True)
         checker = getattr(self.host, "check_api_status", None)
         if checker is not None:
             checker(self._api_status_result)
