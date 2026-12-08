@@ -664,15 +664,44 @@ class Panel(qt.QWidget):
 
     def _editor_segmentation_changed(self, node):
         try:
+            if node is not None:
+                if node.GetDisplayNode() is None:
+                    node.CreateDefaultDisplayNodes()
+                source = self.editorVolumeSelector.currentNode()
+                if source is not None and not node.GetReferenceImageGeometryParameter():
+                    node.SetReferenceImageGeometryParameterFromVolumeNode(source)
             self.embeddedEditor.setSegmentationNode(node)
+            self._set_embedded_editor_node(node, "vtkMRMLSegmentationNode")
         except Exception as error:
             print("Gen3DModel Editor: could not set segmentation: %s" % error)
 
     def _editor_volume_changed(self, node):
         try:
             self.embeddedEditor.setSourceVolumeNode(node)
+            self._set_embedded_editor_node(node, "vtkMRMLScalarVolumeNode")
+            # Re-apply the segmentation after the source volume. Segment
+            # Editor enables its editing tools only when both are assigned.
+            segmentation = self.editorSegmentationSelector.currentNode()
+            if segmentation is not None:
+                self.embeddedEditor.setSegmentationNode(segmentation)
+                self._set_embedded_editor_node(segmentation, "vtkMRMLSegmentationNode")
         except Exception as error:
             print("Gen3DModel Editor: could not set source volume: %s" % error)
+
+    def _set_embedded_editor_node(self, node, node_type):
+        """Keep Slicer's internal selectors synchronized with the API rows."""
+        if node is None:
+            return
+        try:
+            selectors = self.embeddedEditor.findChildren(slicer.qMRMLNodeComboBox)
+        except Exception:
+            selectors = []
+        for selector in selectors:
+            try:
+                if node_type in tuple(selector.nodeTypes or ()):
+                    selector.setCurrentNode(node)
+            except Exception:
+                continue
 
     def _configure_editor_selectors(self):
         """Enable the Segment Editor's CT and segmentation node selectors."""
@@ -733,8 +762,10 @@ class Panel(qt.QWidget):
             segmentation = self.segmentation_for_3d()
             self.editorSegmentationSelector.setCurrentNode(segmentation)
             self.editorVolumeSelector.setCurrentNode(self.input.currentNode())
-            self.embeddedEditor.setSegmentationNode(segmentation)
             self.embeddedEditor.setSourceVolumeNode(self.input.currentNode())
+            self._set_embedded_editor_node(self.input.currentNode(), "vtkMRMLScalarVolumeNode")
+            self.embeddedEditor.setSegmentationNode(segmentation)
+            self._set_embedded_editor_node(segmentation, "vtkMRMLSegmentationNode")
         except Exception:
             pass
 
