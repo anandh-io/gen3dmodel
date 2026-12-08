@@ -339,6 +339,12 @@ class Panel(qt.QWidget):
         apply_layout = qt.QVBoxLayout(self.applyContainer)
         apply_layout.setContentsMargins(0, 0, 0, 0)
         apply_layout.setSpacing(6)
+        self.apiStatusButton = qt.QPushButton("Checking…")
+        self.apiStatusButton.setEnabled(False)
+        self.apiStatusButton.setFixedSize(112, 24)
+        self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #F59E0B; color: white; border: none; border-radius: 6px; font-weight: 600; }")
+        self.apiStatusButton.setObjectName("Gen3DApiStatusButton")
+        apply_layout.addWidget(self.apiStatusButton)
         self.reload = qt.QPushButton()
         self.reload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
         self.reload.setToolTip("Reload UI from the API")
@@ -607,9 +613,15 @@ class Panel(qt.QWidget):
 
     def _api_status_result(self, success, value):
         self._api_status_offline = not bool(success)
-        setter = getattr(self.host, "set_api_status", None)
-        if setter is not None:
-            setter(bool(success))
+        if hasattr(self, "apiStatusButton"):
+            if success:
+                self.apiStatusButton.text = "Online"
+                self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #22C55E; color: white; border: none; border-radius: 6px; font-weight: 600; }")
+                self.apiStatusButton.setToolTip("API online")
+            else:
+                self.apiStatusButton.text = "Offline"
+                self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: 600; }")
+                self.apiStatusButton.setToolTip("API offline or unavailable")
         if success:
             self.apiStatusBlink.stop()
             self.apiStatus.visible = True
