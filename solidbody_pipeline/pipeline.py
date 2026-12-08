@@ -88,6 +88,43 @@ def _body_segment_id(segmentation):
             or segmentation.GetSegmentIdBySegmentName("BodyShell"))
 
 
+def _cleanup_orphan_segment_hierarchy_items(slicer):
+    """Remove Subject Hierarchy items whose segment no longer exists.
+
+    Segment replacement can leave transient hierarchy items behind in some
+    Slicer builds, especially after rollback nodes are removed.  They are not
+    segmentation data; they only cause repeated VTK tooltip/color warnings.
+    """
+    try:
+        hierarchy = slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(
+            slicer.mrmlScene
+        )
+        if hierarchy is None:
+            return
+        segment_attribute = slicer.vtkMRMLSubjectHierarchyConstants.GetSegmentIDAttributeName()
+        item_ids = vtk.vtkIdList()
+        hierarchy.GetItemChildren(hierarchy.GetSceneItemID(), item_ids, True)
+        stale = []
+        for index in range(item_ids.GetNumberOfIds()):
+            item_id = item_ids.GetId(index)
+            data_node = hierarchy.GetItemDataNode(item_id)
+            if data_node is None or not data_node.IsA("vtkMRMLSegmentationNode"):
+                continue
+            segment_id = hierarchy.GetItemAttribute(item_id, segment_attribute)
+            if not segment_id:
+                continue
+            if data_node.GetSegmentation().GetSegment(segment_id) is None:
+                stale.append(item_id)
+        for item_id in stale:
+            hierarchy.RemoveItem(item_id)
+        if stale:
+            print("Removed %d orphaned segment hierarchy item(s)." % len(stale), flush=True)
+    except Exception as error:
+        # Hierarchy cleanup is diagnostic/UI hygiene only; never fail a valid
+        # segmentation because a Slicer build lacks this optional API.
+        print("Subject Hierarchy cleanup skipped: %s" % error, flush=True)
+
+
 def confirm_continue_stop(message):
     popup = qt.QMessageBox(slicer.util.mainWindow())
     popup.setWindowTitle(AI_TITLE)
@@ -1068,6 +1105,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             else:
                 stop_remaining_tasks("air")
         if not extraction_state["failed"]:
+            _cleanup_orphan_segment_hierarchy_items(slicer)
             finalization_started = time.monotonic()
             body_only_checkpoint = (
                 stopped_before is not None
@@ -1185,6 +1223,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             slicer.mrmlScene.RemoveNode(rollback_node)
             if backup_display is not None:
                 slicer.mrmlScene.RemoveNode(backup_display)
+        _cleanup_orphan_segment_hierarchy_items(slicer)
         progressTimer.stop()
         progressDialog.close()
         slicer.app.processEvents()
