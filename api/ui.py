@@ -252,6 +252,7 @@ class Panel(qt.QWidget):
         acknowledgement = ctk.ctkCollapsibleButton()
         acknowledgement.text = "Acknowledgement"
         acknowledgement.collapsed = True
+        acknowledgement.setStyleSheet("ctkCollapsibleButton { border-top: none; margin-top: 0px; padding-top: 4px; }")
         acknowledgement_label = qt.QLabel(ACKNOWLEDGEMENT_TEXT)
         acknowledgement_label.wordWrap = True
         acknowledgement_label.setObjectName("AcknowledgementText")
@@ -263,6 +264,7 @@ class Panel(qt.QWidget):
             box = ctk.ctkCollapsibleButton()
             box.text = title
             box.collapsed = False
+            box.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid palette(mid); padding-top: 10px; margin-top: 4px; }")
             layout.addWidget(box)
             self.groups[title] = box
             form = qt.QFormLayout(box)
