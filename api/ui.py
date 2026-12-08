@@ -348,11 +348,6 @@ class Panel(qt.QWidget):
         self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #22C55E; color: white; border: none; border-radius: 6px; font-weight: 600; }")
         self.apiStatusButton.setObjectName("Gen3DApiStatusButton")
         apply_layout.addWidget(self.apiStatusButton)
-        self.apiStatusTimeoutTimer = qt.QTimer(self)
-        self.apiStatusTimeoutTimer.setSingleShot(True)
-        self.apiStatusTimeoutTimer.setInterval(5000)
-        self.apiStatusTimeoutTimer.connect("timeout()", self._api_status_timeout)
-        self.apiStatusTimeoutTimer.start()
         self.reload = qt.QPushButton()
         self.reload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
         self.reload.setToolTip("Reload UI from the API")
@@ -617,16 +612,9 @@ class Panel(qt.QWidget):
     def _check_api_status(self):
         checker = getattr(self.host, "check_api_status", None)
         if checker is not None:
-            self.apiStatusTimeoutTimer.start()
             checker(self._api_status_result)
 
-    def _api_status_timeout(self):
-        if hasattr(self, "apiStatusButton") and self.apiStatusButton.text in ("Online", "Checking…"):
-            self._api_status_result(False, RuntimeError("No response from /version within 5 seconds"))
-
     def _api_status_result(self, success, value):
-        if hasattr(self, "apiStatusTimeoutTimer"):
-            self.apiStatusTimeoutTimer.stop()
         if not success:
             print("Gen3DModel API status callback: Offline - %s" % value, flush=True)
         self._api_status_offline = not bool(success)
