@@ -51,7 +51,7 @@ QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url("GEN3D_DOWN_ARROW_
 QSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {
     background: #DCEBFA; }
 ctkCollapsibleButton { background: transparent; border: none; border-top: 1px solid palette(mid);
-    border-radius: 0px; padding: 11px 0px 4px 0px; margin-top: 4px; font-weight: bold; }
+    border-radius: 0px; padding: 7px 0px 4px 0px; margin-top: 4px; font-weight: bold; }
 QGroupBox { border: none; border-top: 2px solid palette(mid); border-radius: 0px; margin-top: 12px; padding-top: 6px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 5px; font-weight: bold; }
 QTableView { border: 1px solid palette(mid); border-radius: 6px; gridline-color: palette(midlight); }
@@ -264,7 +264,7 @@ class Panel(qt.QWidget):
             box = ctk.ctkCollapsibleButton()
             box.text = title
             box.collapsed = False
-            box.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid palette(mid); padding-top: 10px; margin-top: 4px; }")
+            box.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid palette(mid); padding-top: 7px; margin-top: 4px; }")
             layout.addWidget(box)
             self.groups[title] = box
             form = qt.QFormLayout(box)
