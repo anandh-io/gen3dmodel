@@ -339,12 +339,20 @@ class Panel(qt.QWidget):
         apply_layout = qt.QVBoxLayout(self.applyContainer)
         apply_layout.setContentsMargins(0, 0, 0, 0)
         apply_layout.setSpacing(6)
-        self.apiStatusButton = qt.QPushButton("Checking…")
+        # The panel itself was delivered by the API, so the initial state is
+        # already known to be online. Background checks only change it when a
+        # failure is confirmed; they never leave the UI stuck on "Checking…".
+        self.apiStatusButton = qt.QPushButton("Online")
         self.apiStatusButton.setEnabled(False)
         self.apiStatusButton.setFixedSize(112, 24)
-        self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #F59E0B; color: white; border: none; border-radius: 6px; font-weight: 600; }")
+        self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #22C55E; color: white; border: none; border-radius: 6px; font-weight: 600; }")
         self.apiStatusButton.setObjectName("Gen3DApiStatusButton")
         apply_layout.addWidget(self.apiStatusButton)
+        self.apiStatusTimeoutTimer = qt.QTimer(self)
+        self.apiStatusTimeoutTimer.setSingleShot(True)
+        self.apiStatusTimeoutTimer.setInterval(5000)
+        self.apiStatusTimeoutTimer.connect("timeout()", self._api_status_timeout)
+        self.apiStatusTimeoutTimer.start()
         self.reload = qt.QPushButton()
         self.reload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
         self.reload.setToolTip("Reload UI from the API")
@@ -609,16 +617,16 @@ class Panel(qt.QWidget):
     def _check_api_status(self):
         checker = getattr(self.host, "check_api_status", None)
         if checker is not None:
-            if hasattr(self, "apiStatusButton"):
-                self.apiStatusButton.text = "Checking…"
-            qt.QTimer.singleShot(5000, self._api_status_timeout)
+            self.apiStatusTimeoutTimer.start()
             checker(self._api_status_result)
 
     def _api_status_timeout(self):
-        if hasattr(self, "apiStatusButton") and self.apiStatusButton.text == "Checking…":
+        if hasattr(self, "apiStatusButton") and self.apiStatusButton.text in ("Online", "Checking…"):
             self._api_status_result(False, RuntimeError("No response from /version within 5 seconds"))
 
     def _api_status_result(self, success, value):
+        if hasattr(self, "apiStatusTimeoutTimer"):
+            self.apiStatusTimeoutTimer.stop()
         self._api_status_offline = not bool(success)
         if hasattr(self, "apiStatusButton"):
             if success:
