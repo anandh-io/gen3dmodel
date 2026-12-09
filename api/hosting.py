@@ -45,3 +45,35 @@ def extension_zip():
                 data = (folder / relative).read_bytes()
             archive.writestr("Gen3DModel-extension/" + relative, data)
     return output.getvalue()
+
+
+def monitor_module_code():
+    source = (ROOT / "extension/Gen3DMonitor/Gen3DMonitor.py").read_text(encoding="utf-8")
+    return source.replace('BASE_URL = "' + DEFAULT_URL + '"', "BASE_URL = " + repr(public_url()), 1)
+
+
+def monitor_installer_code():
+    source = (ROOT / "extension/Gen3DMonitor/install.py").read_text(encoding="utf-8")
+    return source.replace('BASE_URL = "' + DEFAULT_URL + '"', "BASE_URL = " + repr(public_url()), 1)
+
+
+def monitor_extension_zip():
+    """Build a fresh monitoring-extension ZIP from current source files."""
+    from io import BytesIO
+    from zipfile import ZipFile, ZIP_DEFLATED
+    folder = ROOT / "extension/Gen3DMonitor"
+    files = ("CMakeLists.txt", "install.py", "Gen3DMonitor.py", "Resources/Icons/Gen3DMonitor.png")
+    output = BytesIO()
+    with ZipFile(output, "w", ZIP_DEFLATED) as archive:
+        for relative in files:
+            path = folder / relative
+            if relative == "Gen3DMonitor.py":
+                data = monitor_module_code().encode("utf-8")
+            elif relative == "install.py":
+                data = monitor_installer_code().encode("utf-8")
+            elif relative.endswith(".png"):
+                data = path.read_bytes()
+            else:
+                data = path.read_text(encoding="utf-8").encode("utf-8")
+            archive.writestr("Gen3DMonitor/" + relative, data)
+    return output.getvalue()

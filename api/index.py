@@ -134,6 +134,38 @@ def get_monitor_ui_code():
     return PlainTextResponse(source, headers={"Cache-Control": "no-store"})
 
 
+@app.get("/monitor/module.py", response_class=PlainTextResponse)
+def get_monitor_module_code():
+    from api.hosting import monitor_module_code
+    source = monitor_module_code()
+    return PlainTextResponse(source, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/monitor/install.py", response_class=PlainTextResponse)
+def get_monitor_installer():
+    from api.hosting import monitor_installer_code
+    source = monitor_installer_code()
+    return PlainTextResponse(source, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/monitor/icon.png")
+def get_monitor_icon():
+    icon_path = Path(__file__).resolve().parents[1] / "extension/Gen3DMonitor/Resources/Icons/Gen3DMonitor.png"
+    return Response(icon_path.read_bytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/monitor/extension.zip", include_in_schema=False)
+@app.get("/monitor/extension/download")
+def download_monitor_extension():
+    """Build and download the current standalone Gen3DMonitor extension."""
+    from api.hosting import monitor_extension_zip
+    return Response(monitor_extension_zip(), media_type="application/zip", headers={
+        "Content-Disposition": 'attachment; filename="Gen3DMonitor-extension.zip"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
 @app.post("/pipeline", openapi_extra={"requestBody": {"required": False, "content": {"application/json": {"schema": request_schema()}}}})
 async def post_pipeline(request: Request):
     raw = bytearray()
