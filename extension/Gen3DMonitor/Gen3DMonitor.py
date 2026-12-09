@@ -16,6 +16,17 @@ BASE_URL = "https://scripts-iitmed.vercel.app"
 NAME = "Gen3DMonitor"
 
 
+class SliceWheelBlocker(qt.QObject):
+    """Consume wheel events while a guided slice correction is active."""
+    def eventFilter(self, watched, event):
+        try:
+            if event.type() == qt.QEvent.Wheel:
+                return True
+        except Exception:
+            pass
+        return False
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -58,6 +69,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_observer_tag = None
         self._slice_start_monotonic = None
         self._slice_active_index = None
+        self._slice_view_filter = SliceWheelBlocker()
+        self._slice_view_filtered = None
         self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
         self.loading = qt.QLabel("Loading Gen3D Monitor…")
         self.layout.addWidget(self.loading)
@@ -329,6 +342,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_start_monotonic = time.monotonic()
         self._slice_active_index = index
         self._slice_observer_tag = node.AddObserver("ModifiedEvent", self._slice_modified)
+        try:
+            slice_view = widget.sliceView()
+            slice_view.installEventFilter(self._slice_view_filter)
+            self._slice_view_filtered = slice_view
+        except Exception:
+            self._slice_view_filtered = None
         if editor_widget is not None:
             editor_widget.setEnabled(True)
         self._update_editor_metadata(start_slice=index, current_slice=index)
@@ -351,6 +370,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             metadata["updated_at"] = self._now_iso()
             node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         widget = self._slice_view()
+        if self._slice_view_filtered is not None:
+            try:
+                self._slice_view_filtered.removeEventFilter(self._slice_view_filter)
+            except Exception:
+                pass
+            self._slice_view_filtered = None
         if widget is not None and self._slice_observer_tag is not None:
             try:
                 widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_observer_tag)
@@ -474,6 +499,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def close_scene(self):
         try:
+            if self._slice_view_filtered is not None:
+                self._slice_view_filtered.removeEventFilter(self._slice_view_filter)
+                self._slice_view_filtered = None
             widget = self._slice_view()
             if widget is not None and self._slice_observer_tag is not None:
                 widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_observer_tag)
