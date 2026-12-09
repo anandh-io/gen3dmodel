@@ -148,10 +148,12 @@ class MonitorPanel(qt.QWidget):
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(16)
         info_column = qt.QWidget()
+        info_column.setStyleSheet("QWidget { border: none; background: transparent; }")
         info_layout = qt.QVBoxLayout(info_column)
         info_layout.setContentsMargins(0, 0, 0, 0)
         info_layout.setSpacing(5)
         status_row = qt.QWidget()
+        status_row.setStyleSheet("QWidget { border: none; background: transparent; }")
         status_layout = qt.QHBoxLayout(status_row)
         status_layout.setContentsMargins(0, 0, 0, 0)
         status_layout.setSpacing(5)
@@ -167,6 +169,9 @@ class MonitorPanel(qt.QWidget):
         self.sceneInfo.setObjectName("MonitorHint")
         self.sceneInfo.wordWrap = True
         self.sceneInfo.visible = True
+        self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
+        self.sceneInfo.setStyleSheet("color: #222222; font-size: 11px; border: none;")
+        self.sceneInfo.setMinimumHeight(100)
         info_layout.addWidget(self.sceneInfo)
         info_layout.addStretch(1)
         content_layout.addWidget(info_column, 1)
@@ -179,9 +184,10 @@ class MonitorPanel(qt.QWidget):
         self.actionSave = qt.QPushButton("Save")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
-        for button, width in ((self.actionLogout, 78), (self.actionReload, 78), (self.actionSave, 78),
-                              (self.actionImport, 100), (self.actionClose, 100)):
-            button.setFixedWidth(width)
+        for button in (self.actionLogout, self.actionReload, self.actionSave,
+                       self.actionImport, self.actionClose):
+            button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
+            button.setMinimumHeight(26)
         self.actionReload.setFixedHeight(26)
         self.actionReload.setIconSize(qt.QSize(13, 13))
         reload_font = self.actionReload.font
@@ -328,7 +334,16 @@ class MonitorPanel(qt.QWidget):
         self.actionClose.visible = has_scene
         self.actionClose.text = "Remove Scene"
         self.actionSave.enabled = has_scene
-        self.sceneInfo.text = self.host.scene_info() if has_scene else "No Uploads"
+        if has_scene:
+            self.sceneInfo.text = self.host.scene_info()
+            self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
+            self.sceneInfo.setStyleSheet("color: palette(mid); font-size: 11px; border: none;")
+            self.sceneInfo.setMinimumHeight(0)
+        else:
+            self.sceneInfo.text = "No Uploads"
+            self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
+            self.sceneInfo.setStyleSheet("color: #222222; font-size: 11px; border: none;")
+            self.sceneInfo.setMinimumHeight(100)
 
     def import_scene(self):
         self.host.import_scene()
