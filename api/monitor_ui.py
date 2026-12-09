@@ -61,6 +61,12 @@ class MonitorPanel(qt.QWidget):
         heading.addWidget(subtitle)
         header_layout.addLayout(heading)
         header_layout.addStretch(1)
+        self.reloadButton = qt.QPushButton("Reload UI")
+        self.reloadButton.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
+        self.reloadButton.setToolTip("Reload this monitor UI from the API")
+        self.reloadButton.setFixedHeight(26)
+        self.reloadButton.connect("clicked()", self.reload_ui)
+        header_layout.addWidget(self.reloadButton)
         layout.addWidget(header)
 
         acknowledgement = ctk.ctkCollapsibleButton()
@@ -124,6 +130,13 @@ class MonitorPanel(qt.QWidget):
         self.dashboard.visible = False
         layout.addWidget(self.dashboard)
         layout.addStretch(1)
+
+    def reload_ui(self):
+        reloader = getattr(self.host, "reload_monitor_ui", None)
+        if reloader is not None:
+            self.reloadButton.enabled = False
+            self.reloadButton.text = "Loading…"
+            reloader()
 
     def _status(self, online):
         self.statusButton.text = "Online" if online else "Offline"

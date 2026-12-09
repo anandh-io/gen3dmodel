@@ -72,7 +72,11 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def load_ui(self):
         self.loading.text = "Loading Gen3D Monitor…"
+        self.loading.show()
         self.request("/monitor/ui", None, self.install_ui)
+
+    def reload_monitor_ui(self):
+        self.load_ui()
 
     def install_ui(self, success, value):
         if not success:
@@ -80,6 +84,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             return
         namespace = {"__name__": "gen3dmonitor_remote_ui"}
         exec(compile(value, "<Gen3DMonitor API UI>", "exec"), namespace)
+        old_panel = getattr(self, "panel", None)
+        if old_panel is not None:
+            self.contentLayout.removeWidget(old_panel)
+            old_panel.deleteLater()
         self.panel = namespace["create_panel"](self)
         self.contentLayout.addWidget(self.panel)
         self.loading.hide()
