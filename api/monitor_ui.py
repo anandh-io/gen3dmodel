@@ -187,9 +187,8 @@ class MonitorPanel(qt.QWidget):
         self.actionSave = qt.QPushButton("Save")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
-        self.actionStart = qt.QPushButton("Get Started")
         for button in (self.actionLogout, self.actionReload, self.actionSave,
-                       self.actionImport, self.actionClose, self.actionStart):
+                       self.actionImport, self.actionClose):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
             button.setMinimumHeight(26)
         self.actionReload.setFixedHeight(26)
@@ -204,13 +203,17 @@ class MonitorPanel(qt.QWidget):
         self.actionSave.connect("clicked()", self.save_scene)
         self.actionImport.connect("clicked()", self.import_scene)
         self.actionClose.connect("clicked()", self.close_scene)
-        self.actionStart.connect("clicked()", self.start_patient_session)
-        action_row_layout.addWidget(self.actionLogout)
-        action_row_layout.addWidget(self.actionReload)
-        action_row_layout.addWidget(self.actionSave)
-        action_row_layout.addWidget(self.actionStart)
-        action_row_layout.addWidget(self.actionImport)
-        action_row_layout.addWidget(self.actionClose)
+        first_action_row = qt.QHBoxLayout()
+        first_action_row.addWidget(self.actionLogout)
+        first_action_row.addWidget(self.actionReload)
+        first_action_row.addStretch(1)
+        second_action_row = qt.QHBoxLayout()
+        second_action_row.addWidget(self.actionSave)
+        second_action_row.addWidget(self.actionImport)
+        second_action_row.addWidget(self.actionClose)
+        second_action_row.addStretch(1)
+        action_row_layout.addLayout(first_action_row)
+        action_row_layout.addLayout(second_action_row)
         action_column = qt.QWidget()
         action_column_layout = qt.QVBoxLayout(action_column)
         action_column_layout.setContentsMargins(0, 0, 0, 0)
@@ -229,6 +232,9 @@ class MonitorPanel(qt.QWidget):
         editor_layout = qt.QVBoxLayout(self.editorSection)
         editor_layout.setContentsMargins(8, 6, 8, 6)
         editor_layout.setSpacing(5)
+        self.editorStartButton = qt.QPushButton("Get Started")
+        self.editorStartButton.connect("clicked()", self.start_patient_session)
+        editor_layout.addWidget(self.editorStartButton)
         navigation = qt.QHBoxLayout()
         self.previousSlice = qt.QPushButton("Previous")
         self.nextSlice = qt.QPushButton("Next")
@@ -269,6 +275,7 @@ class MonitorPanel(qt.QWidget):
         self.endCorrection.connect("clicked()", self.end_slice)
         self.editorSection.visible = False
         layout.addWidget(self.editorSection)
+        self._set_editor_content_visible(False)
 
         self.dashboard = qt.QLabel("")
         self.dashboard.setObjectName("MonitorHint")
@@ -352,6 +359,8 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = False
         self._editor_shown = False
         self.editorSection.visible = False
+        self.editorStartButton.visible = True
+        self._set_editor_content_visible(False)
         self.authHint.text = "Enter the token and click Verify."
         self.authHint.visible = True
 
@@ -365,6 +374,9 @@ class MonitorPanel(qt.QWidget):
         self.accessSection.visible = False
         self.acknowledgementSection.visible = False
         self.actionsSection.visible = True
+        self.editorSection.visible = True
+        self.editorStartButton.visible = not bool(self.host.has_scene())
+        self._set_editor_content_visible(False)
         self._refresh_scene_actions()
         self._status(False)
         self.host.check_monitor_status(self._status_result)
@@ -379,6 +391,8 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = False
         self._editor_shown = False
         self.editorSection.visible = False
+        self.editorStartButton.visible = True
+        self._set_editor_content_visible(False)
         self.dashboard.visible = False
         self.statusDot.visible = True
 
@@ -396,6 +410,8 @@ class MonitorPanel(qt.QWidget):
 
     def _show_editor(self):
         self._editor_shown = True
+        self.editorStartButton.visible = False
+        self._set_editor_content_visible(True)
         if self.segmentEditorWidget is not None:
             try:
                 self.host.configure_segment_editor(self.segmentEditorWidget)
@@ -403,6 +419,16 @@ class MonitorPanel(qt.QWidget):
                 self.editorHint.text = "Segment Editor unavailable: %s" % error
         self.editorSection.visible = True
         self._update_editor_state()
+
+    def _set_editor_content_visible(self, visible):
+        for widget in (
+            self.previousSlice, self.currentSlice, self.nextSlice,
+            self.startSliceLabel, self.endSliceLabel,
+            self.startCorrection, self.endCorrection,
+            self.editorHint, self.segmentEditorWidget,
+        ):
+            if widget is not None:
+                widget.visible = bool(visible)
 
     def _update_editor_state(self):
         state_getter = getattr(self.host, "editor_state", None)
@@ -455,9 +481,12 @@ class MonitorPanel(qt.QWidget):
         self.actionClose.visible = has_scene
         self.actionClose.text = "Remove Scene"
         self.actionSave.enabled = has_scene
-        self.actionStart.visible = has_scene
-        self.actionStart.enabled = has_scene
-        self.actionStart.text = "Continue" if started else "Get Started"
+        if has_scene:
+            self.editorSection.visible = True
+            if not self._editor_shown:
+                self.editorStartButton.visible = True
+                self.editorStartButton.text = "Continue" if started else "Get Started"
+                self._set_editor_content_visible(False)
         if has_scene:
             lines = self.host.scene_info().split("\n")
             formatted = []
@@ -480,7 +509,9 @@ class MonitorPanel(qt.QWidget):
     def import_scene(self):
         self.host.import_scene()
         self._editor_shown = False
-        self.editorSection.visible = False
+        self.editorSection.visible = True
+        self.editorStartButton.visible = bool(self.host.has_scene())
+        self._set_editor_content_visible(False)
         self._refresh_scene_actions()
 
     def close_scene(self):
@@ -494,6 +525,8 @@ class MonitorPanel(qt.QWidget):
             self.host.close_scene()
         self._editor_shown = False
         self.editorSection.visible = False
+        self.editorStartButton.visible = True
+        self._set_editor_content_visible(False)
         self._refresh_scene_actions()
 
     def _status_result(self, success, value):
