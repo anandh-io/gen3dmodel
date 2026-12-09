@@ -223,6 +223,7 @@ class Panel(qt.QWidget):
         status_layout = qt.QHBoxLayout(status_row)
         status_layout.setContentsMargins(0, 0, 0, 0)
         status_layout.setSpacing(5)
+        self.statusRow = status_row
         self.apiStatus = qt.QLabel()
         self.apiStatus.setObjectName("Gen3DApiStatus")
         self.apiStatus.setFixedSize(12, 12)
@@ -809,6 +810,7 @@ class Panel(qt.QWidget):
     def _set_reload_ready(self):
         self.reloadTimer.stop()
         self.loadingStatus.hide()
+        self.statusRow.hide()
         self.reload.enabled = True
         self.reload.setText("Reload")
         self.reload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
@@ -821,6 +823,7 @@ class Panel(qt.QWidget):
 
     def _set_reload_loading(self):
         self.reloadFrame = 0
+        self.statusRow.show()
         self.loadingStatus.show()
         self.loadingStatus.setText("◐  Loading…")
         self.reload.enabled = False
@@ -841,6 +844,7 @@ class Panel(qt.QWidget):
     def _set_reload_done(self):
         self.reloadTimer.stop()
         self.loadingStatus.hide()
+        self.statusRow.hide()
         self.reload.enabled = True
         self.reload.setIcon(qt.QIcon())
         self.reload.setText("✓  Done")
