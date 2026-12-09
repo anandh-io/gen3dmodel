@@ -147,6 +147,8 @@ class MonitorPanel(qt.QWidget):
         content_layout = qt.QHBoxLayout(content_row)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(16)
+        content_layout.setStretch(0, 3)
+        content_layout.setStretch(1, 2)
         info_column = qt.QWidget()
         info_column.setStyleSheet("QWidget { border: none; background: transparent; }")
         info_layout = qt.QVBoxLayout(info_column)
@@ -168,6 +170,7 @@ class MonitorPanel(qt.QWidget):
         self.sceneInfo = qt.QLabel("No Uploads")
         self.sceneInfo.setObjectName("MonitorHint")
         self.sceneInfo.wordWrap = True
+        self.sceneInfo.setTextFormat(qt.Qt.RichText)
         self.sceneInfo.visible = True
         self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
         self.sceneInfo.setStyleSheet("color: #222222; font-size: 11px; border: none;")
@@ -335,9 +338,17 @@ class MonitorPanel(qt.QWidget):
         self.actionClose.text = "Remove Scene"
         self.actionSave.enabled = has_scene
         if has_scene:
-            self.sceneInfo.text = self.host.scene_info()
+            lines = self.host.scene_info().split("\n")
+            formatted = []
+            for line in lines:
+                if ":" in line:
+                    label, value = line.split(":", 1)
+                    formatted.append("<b>%s:</b>%s" % (label.strip(), value))
+                else:
+                    formatted.append(line)
+            self.sceneInfo.text = "<div style='line-height:1.35;'>%s</div>" % "<br>".join(formatted)
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
-            self.sceneInfo.setStyleSheet("color: #222222; font-size: 12px; border: none;")
+            self.sceneInfo.setStyleSheet("color: #1F2937; font-size: 12px; border: none; padding: 2px;")
             self.sceneInfo.setMinimumHeight(78)
         else:
             self.sceneInfo.text = "No Uploads"
