@@ -186,6 +186,9 @@ class MonitorPanel(qt.QWidget):
         self.actionSave = qt.QPushButton("Save")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
+        self.actionLogout.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; }")
+        self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
+        self.actionClose.setStyleSheet("QPushButton { background: #F59E0B; color: #111827; border: 1px solid #D97706; border-radius: 6px; }")
         for button in (self.actionLogout, self.actionReload, self.actionSave,
                        self.actionImport, self.actionClose):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
@@ -376,6 +379,20 @@ class MonitorPanel(qt.QWidget):
         self.host.check_monitor_status(self._status_result)
 
     def logout(self):
+        if self.host.has_scene():
+            dialog = qt.QMessageBox(slicer.util.mainWindow())
+            dialog.setWindowTitle("Logout")
+            dialog.setText("An imported scene is open. Save before logging out?")
+            save_button = dialog.addButton("Save and Logout", qt.QMessageBox.AcceptRole)
+            logout_button = dialog.addButton("Logout Without Saving", qt.QMessageBox.DestructiveRole)
+            dialog.addButton("Cancel", qt.QMessageBox.RejectRole)
+            dialog.exec_()
+            clicked = dialog.clickedButton()
+            if clicked == save_button:
+                if not self.host.save_scene():
+                    return
+            elif clicked != logout_button:
+                return
         self._logged_in = False
         self.loginButton.enabled = True
         self.logoutButton.enabled = False
@@ -399,7 +416,7 @@ class MonitorPanel(qt.QWidget):
 
     def _reset_save_button(self):
         self.actionSave.text = "Save"
-        self.actionSave.setStyleSheet("")
+        self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
 
     def start_patient_session(self):
         starter = getattr(self.host, "start_patient_session", None)
@@ -517,6 +534,21 @@ class MonitorPanel(qt.QWidget):
         self._refresh_scene_actions()
 
     def close_scene(self):
+        if not self.host.has_scene():
+            return
+        dialog = qt.QMessageBox(slicer.util.mainWindow())
+        dialog.setWindowTitle("Remove Scene")
+        dialog.setText("Do you want to save this scene before removing it?")
+        save_button = dialog.addButton("Save and Remove", qt.QMessageBox.AcceptRole)
+        remove_button = dialog.addButton("Remove Without Saving", qt.QMessageBox.DestructiveRole)
+        dialog.addButton("Cancel", qt.QMessageBox.RejectRole)
+        dialog.exec_()
+        clicked = dialog.clickedButton()
+        if clicked == save_button:
+            if not self.host.save_scene():
+                return
+        elif clicked != remove_button:
+            return
         if self.segmentEditorWidget is not None:
             try:
                 self.segmentEditorWidget.setSegmentationNode(None)

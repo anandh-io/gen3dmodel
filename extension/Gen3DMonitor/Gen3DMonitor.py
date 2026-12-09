@@ -159,7 +159,24 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.request("/version", None, lambda success, value: callback(success, value))
 
     def has_scene(self):
-        return self._scene_name().startswith("HN_")
+        if not self._scene_name().startswith("HN_"):
+            return False
+        for node in self._scene_data_nodes():
+            try:
+                if node.IsA("vtkMRMLScalarVolumeNode"):
+                    image = node.GetImageData()
+                    if image is not None and image.GetNumberOfPoints() > 0:
+                        return True
+                elif node.IsA("vtkMRMLSegmentationNode"):
+                    if node.GetSegmentation().GetNumberOfSegments() > 0:
+                        return True
+                elif node.IsA("vtkMRMLModelNode"):
+                    polydata = node.GetPolyData()
+                    if polydata is not None and polydata.GetNumberOfPoints() > 0:
+                        return True
+            except Exception:
+                pass
+        return False
 
     @staticmethod
     def _now_iso():
@@ -716,6 +733,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             self._slice_active_index = None
             self._editor_parameter_node = None
             slicer.mrmlScene.Clear(0)
+            try:
+                slicer.mrmlScene.SetURL("")
+            except Exception:
+                pass
         except Exception as error:
             slicer.util.errorDisplay("Could not close the current scene: %s" % error)
 
