@@ -14,10 +14,6 @@ NAME = "Gen3DModel"
 VERSION = 2.0
 DISPLAY_NAME = "%s v%.1f" % (NAME, VERSION)
 AI_TITLE = NAME + " AI v%.1f" % VERSION
-# UI-only test credential.  Production authentication will replace this
-# check once the team-account endpoint is connected.
-DEMO_ACCESS_KEY = "GEN3D-DEMO-2026"
-
 UI_STYLE = """
 QWidget { font-size: 12px; }
 QFrame#Gen3DHeader { background: palette(base); border: 1px solid palette(mid); border-radius: 6px; }
@@ -620,27 +616,15 @@ class Panel(qt.QWidget):
         self.usageStatus.wordWrap = True
         self.usageStatus.visible = False
         usage_form.addRow(self.usageStatus)
-        self._access_verified = bool(self._stored_access_key == DEMO_ACCESS_KEY)
-        if self._access_verified:
-            self.usageSecret.setReadOnly(True)
-            self.usageVerify.enabled = False
-            self.usageVerify.visible = False
-            self.usageVerified.visible = True
-            self.usageEdit.enabled = True
-            self.usageEdit.visible = True
-            self.apiStatusButton.visible = True
-            self.usageLogin.enabled = True
-            self.usageLogin.visible = True
-            self.usageLogout.visible = True
-            self.usageStatus.setText("Access key verified. Click Login to start work.")
-        else:
-            self.usageEdit.enabled = False
-            self.usageEdit.visible = False
-            self.usageVerify.visible = True
-            self.usageVerified.visible = False
-            self.apiStatusButton.visible = False
-            self.usageLogin.visible = False
-            self.usageLogout.visible = False
+        self._access_verified = False
+        self.usageEdit.enabled = False
+        self.usageEdit.visible = False
+        self.usageVerify.visible = True
+        self.usageVerify.enabled = True
+        self.usageVerified.visible = False
+        self.apiStatusButton.visible = False
+        self.usageLogin.visible = False
+        self.usageLogout.visible = False
         layout.addWidget(usage_section)
         results_form = group("Results")
         self.status = qt.QLabel("Ready. Select an input CT and review the settings.")
@@ -706,6 +690,8 @@ class Panel(qt.QWidget):
         self._build_editor_tab()
         self._build_export_tab()
         self._sync_editor()
+        if self._stored_access_key:
+            qt.QTimer.singleShot(0, lambda: self._verify_access_key(auto=True))
 
     def _set_api_button_state(self, online):
         """Reflect the authenticated API state in the compact status button."""
@@ -720,10 +706,28 @@ class Panel(qt.QWidget):
             self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: 600; }")
             self.apiStatusButton.setToolTip("Login and API connectivity are required")
 
-    def _verify_access_key(self):
-        """Verify and persist the UI test key without sending it anywhere."""
+    def _verify_access_key(self, auto=False):
+        """Validate the key through the API and show a clear loading state."""
         key = str(self.usageSecret.text or "").strip()
-        if key == DEMO_ACCESS_KEY:
+        if not key:
+            self.usageStatus.setText("Enter an access key first.")
+            return
+        self.usageVerify.text = "Verifying…"
+        self.usageVerify.enabled = False
+        self.usageSecret.enabled = False
+        self.usageStatus.setText("Verifying access key…")
+        checker = getattr(self.host, "verify_access_key", None)
+        if checker is None:
+            self._access_key_result(False, None)
+            return
+        checker(key, self._access_key_result)
+
+    def _access_key_result(self, success, value):
+        verified = bool(success and isinstance(value, dict) and value.get("verified"))
+        self.usageSecret.enabled = True
+        self.usageVerify.text = "Verify"
+        if verified:
+            key = str(self.usageSecret.text or "").strip()
             slicer.app.settings().setValue("Gen3DModel/TeamAccessKey", key)
             self._stored_access_key = key
             self._access_verified = True
@@ -743,15 +747,18 @@ class Panel(qt.QWidget):
         else:
             self._access_verified = False
             self._team_logged_in = False
+            self.usageSecret.setReadOnly(False)
             self.usageLogin.enabled = False
             self.usageLogout.enabled = False
             self.usageLogin.visible = False
             self.usageLogout.visible = False
             self.usageEdit.enabled = False
+            self.usageEdit.visible = False
             self.usageVerify.visible = True
+            self.usageVerify.enabled = True
             self.usageVerified.visible = False
             self.apiStatusButton.visible = False
-            self.usageStatus.setText("Access key not recognised. Enter the test key and verify again.")
+            self.usageStatus.setText("Access key is invalid or could not be verified.")
             self._set_api_button_state(False)
 
     def _edit_access_key(self):

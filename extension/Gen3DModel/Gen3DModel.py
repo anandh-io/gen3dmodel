@@ -185,6 +185,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.results = queue.Queue()
         self.healthResults = queue.Queue()
         self.healthPending = False
+        self.authResults = queue.Queue()
+        self.authPending = False
         self.token = SessionToken()
         self._api_token = ""
         self.loadButton = qt.QPushButton("Reload")
@@ -610,6 +612,24 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 self.healthResults.put((done, False, error))
         threading.Thread(target=work, daemon=True).start()
 
+    def verify_access_key(self, access_key, done):
+        """Validate a team access key through the API without blocking Slicer."""
+        if self.authPending:
+            return
+        self.authPending = True
+        auth_url = BASE_URL + "/auth/verify"
+        payload = json.dumps({"access_key": access_key}, allow_nan=False).encode("utf-8")
+        def work():
+            try:
+                request = Request(auth_url, data=payload, headers={"Content-Type": "application/json", "Accept": "application/json"})
+                with build_opener(NoRedirect()).open(request, timeout=10) as response:
+                    value = json.loads(response.read(128 * 1024).decode("utf-8"))
+                    verified = bool(isinstance(value, dict) and value.get("verified"))
+                self.authResults.put((done, verified, value))
+            except Exception as error:
+                self.authResults.put((done, False, error))
+        threading.Thread(target=work, daemon=True).start()
+
     def set_api_status(self, success):
         if not hasattr(self, "apiStatus"):
             return
@@ -681,6 +701,13 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         if getattr(self, "moduleActive", False):
             self.theme_popups()
             self.refresh_ct_availability()
+        try:
+            while True:
+                callback, success, value = self.authResults.get_nowait()
+                self.authPending = False
+                callback(success, value)
+        except queue.Empty:
+            pass
         try:
             while True:
                 callback, success, value = self.healthResults.get_nowait()

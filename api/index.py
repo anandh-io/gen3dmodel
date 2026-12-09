@@ -16,6 +16,7 @@ from solidbody_pipeline.config import INTERNAL_MAPPING_VERSION, NAME, VERSION
 from api.artifacts import (PIPELINE_MODULES, artifact, build_configured_script,
                            module_sources,
                            build_pipeline_script, build_ct_enhancement_script)
+from api.database import database
 
 app = FastAPI(title=NAME + " API", version="%.1f" % VERSION)
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -78,6 +79,30 @@ def get_version():
         "mapping_version": INTERNAL_MAPPING_VERSION,
         "pipeline_revision": pipeline_revision,
     }
+
+
+@app.post("/auth/verify")
+async def verify_access_key(request: Request):
+    """Validate a team access key without returning the key itself."""
+    try:
+        body = await request.json()
+    except Exception:
+        return _error("MALFORMED_JSON", "Request must contain a JSON object.", status_code=400)
+    if not isinstance(body, dict) or not isinstance(body.get("access_key"), str):
+        return {"verified": False}
+    access_key = body["access_key"].strip()
+    if not access_key or len(access_key) > 256:
+        return {"verified": False}
+    try:
+        record = database().team_credentials.find_one(
+            {"access_key": access_key},
+            {"_id": 0, "team_name": 1, "user_name": 1, "role": 1},
+        )
+    except Exception:
+        raise HTTPException(status_code=503, detail="Credential service is unavailable.")
+    if record is None:
+        return {"verified": False}
+    return {"verified": True, **record}
 
 
 @app.post("/pipeline", openapi_extra={"requestBody": {"required": False, "content": {"application/json": {"schema": request_schema()}}}})
