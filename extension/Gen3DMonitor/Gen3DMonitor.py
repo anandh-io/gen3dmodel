@@ -1,5 +1,6 @@
 """Minimal API-owned clinical monitoring shell for 3D Slicer."""
 import json
+import importlib
 import queue
 import threading
 import time
@@ -127,8 +128,11 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def _reload_module(self):
         try:
+            importlib.invalidate_caches()
             slicer.util.reloadScriptedModule("Gen3DMonitor")
-            slicer.util.selectModule("Gen3DMonitor")
+            # Selecting after the reload gives Slicer a fresh widget instance;
+            # the delayed call avoids re-entering the current Qt callback.
+            qt.QTimer.singleShot(150, lambda: slicer.util.selectModule("Gen3DMonitor"))
         except Exception as error:
             self.loading.text = "Could not reload Gen3DMonitor: %s" % error
             self.loading.show()
@@ -285,7 +289,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
         self._set_editor_node(editor_widget, "setSegmentationNode", segmentation)
         self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
-        editor_widget.setEnabled(False)
+        # Keep the native Segment Editor selectors usable; the monitoring
+        # controls separately govern when a slice is timed/locked.
+        editor_widget.setEnabled(True)
         try:
             selected_segmentation = editor_widget.segmentationNode()
             selected_volume = editor_widget.sourceVolumeNode()
@@ -500,7 +506,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_start_monotonic = None
         self._slice_active_index = None
         if editor_widget is not None:
-            editor_widget.setEnabled(False)
+            editor_widget.setEnabled(True)
         return True
 
     def focus_axial_view(self):
