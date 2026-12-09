@@ -160,14 +160,17 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         data_nodes = self._scene_data_nodes()
         name = self._scene_name() or "Untitled scene"
         slice_count = 0
+        label_count = 0
         for node in data_nodes:
             try:
                 image = node.GetImageData()
                 if image is not None and node.IsA("vtkMRMLScalarVolumeNode"):
                     slice_count = max(slice_count, int(image.GetDimensions()[2]))
+                if node.IsA("vtkMRMLSegmentationNode") and str(node.GetName() or "").startswith("SolidBody"):
+                    label_count += int(node.GetSegmentation().GetNumberOfSegments())
             except Exception:
                 pass
-        return "Name : %s\nImported :\nUpdated :\nSlices : %d" % (name, slice_count)
+        return "Name : %s\nImported :\nUpdated :\nSlices : %d\nLabels : %d" % (name, slice_count, label_count)
 
     def save_scene(self):
         try:
