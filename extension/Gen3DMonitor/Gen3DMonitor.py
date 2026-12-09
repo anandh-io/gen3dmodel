@@ -159,13 +159,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             url = ""
         data_nodes = self._scene_data_nodes()
         name = self._scene_name() or "Untitled scene"
-        try:
-            modified = bool(scene.GetModifiedSinceRead())
-        except Exception:
-            modified = False
-        return "Scene: %s  •  Nodes: %d  •  %s" % (
-            name, len(data_nodes), "Modified" if modified else "Saved"
-        )
+        return "Name : %s\nImported :\nUpdated :\nSlices : %d" % (name, len(data_nodes))
 
     def save_scene(self):
         try:
