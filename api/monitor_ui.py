@@ -259,15 +259,11 @@ class MonitorPanel(qt.QWidget):
         self.endSliceLabel.visible = False
         self.startCorrection = qt.QPushButton("Start Slice")
         self.endCorrection = qt.QPushButton("End Slice")
-        self.startCorrection.setMinimumHeight(28)
-        self.endCorrection.setMinimumHeight(28)
-        self.startCorrection.setMinimumWidth(92)
-        self.endCorrection.setMinimumWidth(82)
-        self.startCorrection.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 3px 10px; }")
-        self.endCorrection.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 3px 10px; }")
-        range_row.addStretch(1)
-        range_row.addWidget(self.startCorrection)
-        range_row.addWidget(self.endCorrection)
+        self.sliceActionButton = qt.QPushButton("Start Slice")
+        self.sliceActionButton.setMinimumHeight(36)
+        self.sliceActionButton.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
+        self.sliceActionButton.connect("clicked()", self.toggle_slice)
+        range_row.addWidget(self.sliceActionButton)
         editor_layout.addLayout(range_row)
         self.editorHint = qt.QLabel("Select Start Slice to begin correction timing.")
         self.editorHint.setObjectName("MonitorHint")
@@ -464,7 +460,7 @@ class MonitorPanel(qt.QWidget):
     def _set_editor_content_visible(self, visible):
         for widget in (
             self.previousSlice, self.currentSlice, self.nextSlice,
-            self.startCorrection, self.endCorrection,
+            self.sliceActionButton,
             self.segmentEditorWidget,
         ):
             if widget is not None:
@@ -480,8 +476,13 @@ class MonitorPanel(qt.QWidget):
         active = bool(state.get("active"))
         self.previousSlice.enabled = not active
         self.nextSlice.enabled = not active
-        self.startCorrection.enabled = not active
-        self.endCorrection.enabled = active
+        self.sliceActionButton.enabled = True
+        if active:
+            self.sliceActionButton.text = "End Slice"
+            self.sliceActionButton.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
+        else:
+            self.sliceActionButton.text = "Start Slice"
+            self.sliceActionButton.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
         # Keep the explicit selectors usable like the standard Slicer editor;
         # while timing is active, selection changes are ignored until End
         # Slice so the tracked correction target remains stable.
@@ -508,6 +509,16 @@ class MonitorPanel(qt.QWidget):
         ender = getattr(self.host, "end_slice_correction", None)
         if ender is not None and ender(self.segmentEditorWidget):
             self._update_editor_state()
+
+    def toggle_slice(self):
+        try:
+            active = bool(self.host.editor_state().get("active"))
+        except Exception:
+            active = False
+        if active:
+            self.end_slice()
+        else:
+            self.start_slice()
 
     def _refresh_scene_actions(self):
         has_scene = bool(self.host.has_scene())
