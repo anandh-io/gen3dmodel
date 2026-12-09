@@ -2,6 +2,7 @@
 import json
 import queue
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -129,6 +130,55 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def has_scene(self):
         return self._scene_name().startswith("HN_")
 
+    @staticmethod
+    def _now_iso():
+        return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+    def _metadata_node(self, create=False):
+        nodes = slicer.mrmlScene.GetNodesByClass("vtkMRMLScriptedModuleNode")
+        for index in range(nodes.GetNumberOfItems()):
+            node = nodes.GetItemAsObject(index)
+            if node is not None and node.GetAttribute("Gen3DMonitor.Metadata") == "1":
+                return node
+        if create:
+            node = slicer.mrmlScene.AddNewNode("vtkMRMLScriptedModuleNode", "Gen3DMonitor_Metadata")
+            node.SetAttribute("Gen3DMonitor.Metadata", "1")
+            return node
+        return None
+
+    def _metadata(self):
+        node = self._metadata_node(False)
+        if node is None:
+            return {}, None
+        try:
+            value = json.loads(str(node.GetAttribute("Gen3DMonitor.MetadataJson") or "{}"))
+            return value if isinstance(value, dict) else {}, node
+        except Exception:
+            return {}, node
+
+    def start_patient_session(self):
+        if not self.has_scene():
+            return False
+        metadata, node = self._metadata()
+        now = self._now_iso()
+        if not metadata.get("created_at"):
+            metadata["created_at"] = now
+            metadata["started_at"] = now
+        metadata["updated_at"] = now
+        metadata.setdefault("schema_version", "1.0")
+        metadata.setdefault("patient_id", self._scene_name())
+        metadata.setdefault("session", {})
+        metadata["session"]["started_at"] = metadata.get("started_at")
+        metadata["session"]["last_updated_at"] = now
+        if node is None:
+            node = self._metadata_node(True)
+        node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
+        return True
+
+    def patient_session_started(self):
+        metadata, _ = self._metadata()
+        return bool(metadata.get("created_at") or metadata.get("started_at"))
+
     def _scene_data_nodes(self):
         nodes = []
         for class_name in (
@@ -170,10 +220,19 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     label_count += int(node.GetSegmentation().GetNumberOfSegments())
             except Exception:
                 pass
-        return "Name : %s\nImported :\nUpdated :\nSlices : %d\nLabels : %d" % (name, slice_count, label_count)
+        metadata, _ = self._metadata()
+        created = metadata.get("created_at", "")
+        updated = metadata.get("updated_at", "")
+        return "Name : %s\nCreated : %s\nUpdated : %s\nSlices : %d\nLabels : %d" % (name, created, updated, slice_count, label_count)
 
     def save_scene(self):
         try:
+            metadata, node = self._metadata()
+            if node is not None and metadata.get("created_at"):
+                now = self._now_iso()
+                metadata["updated_at"] = now
+                metadata.setdefault("session", {})["last_updated_at"] = now
+                node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
             slicer.util.saveScene()
         except Exception as error:
             slicer.util.errorDisplay("Could not save the current scene: %s" % error)

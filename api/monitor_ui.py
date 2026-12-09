@@ -187,8 +187,9 @@ class MonitorPanel(qt.QWidget):
         self.actionSave = qt.QPushButton("Save")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
+        self.actionStart = qt.QPushButton("Get Started")
         for button in (self.actionLogout, self.actionReload, self.actionSave,
-                       self.actionImport, self.actionClose):
+                       self.actionImport, self.actionClose, self.actionStart):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
             button.setMinimumHeight(26)
         self.actionReload.setFixedHeight(26)
@@ -203,9 +204,11 @@ class MonitorPanel(qt.QWidget):
         self.actionSave.connect("clicked()", self.save_scene)
         self.actionImport.connect("clicked()", self.import_scene)
         self.actionClose.connect("clicked()", self.close_scene)
+        self.actionStart.connect("clicked()", self.start_patient_session)
         action_row_layout.addWidget(self.actionLogout)
         action_row_layout.addWidget(self.actionReload)
         action_row_layout.addWidget(self.actionSave)
+        action_row_layout.addWidget(self.actionStart)
         action_row_layout.addWidget(self.actionImport)
         action_row_layout.addWidget(self.actionClose)
         action_column = qt.QWidget()
@@ -329,14 +332,23 @@ class MonitorPanel(qt.QWidget):
     def save_scene(self):
         self.host.save_scene()
 
+    def start_patient_session(self):
+        starter = getattr(self.host, "start_patient_session", None)
+        if starter is not None and starter():
+            self._refresh_scene_actions()
+
     def _refresh_scene_actions(self):
         has_scene = bool(self.host.has_scene())
+        started = bool(getattr(self.host, "patient_session_started", lambda: False)())
         self.actionImport.enabled = not has_scene
         self.actionImport.visible = not has_scene
         self.actionClose.enabled = has_scene
         self.actionClose.visible = has_scene
         self.actionClose.text = "Remove Scene"
         self.actionSave.enabled = has_scene
+        self.actionStart.visible = has_scene
+        self.actionStart.enabled = has_scene
+        self.actionStart.text = "Continue" if started else "Get Started"
         if has_scene:
             lines = self.host.scene_info().split("\n")
             formatted = []
