@@ -353,14 +353,14 @@ class Panel(qt.QWidget):
         apply_layout = qt.QVBoxLayout(self.applyContainer)
         apply_layout.setContentsMargins(0, 0, 0, 0)
         apply_layout.setSpacing(6)
-        # The panel itself was delivered by the API, so the initial state is
-        # already known to be online. Background checks only change it when a
-        # failure is confirmed; they never leave the UI stuck on "Checking…".
+        # Keep connectivity private until the user verifies an access key.
+        # Login plus a successful API check are required before Online appears.
         self.apiStatusButton = qt.QPushButton("Offline")
         self.apiStatusButton.setEnabled(False)
         self.apiStatusButton.setFixedSize(112, 24)
         self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: 600; }")
         self.apiStatusButton.setObjectName("Gen3DApiStatusButton")
+        self.apiStatusButton.visible = False
         apply_layout.addWidget(self.apiStatusButton)
         self.reload = qt.QPushButton()
         self.reload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
@@ -575,6 +575,17 @@ class Panel(qt.QWidget):
         usage_key_layout.setContentsMargins(0, 0, 0, 0)
         usage_key_layout.setSpacing(5)
         usage_key_layout.addWidget(self.usageSecret, 1)
+        self.usageVerify = qt.QPushButton("Verify")
+        self.usageVerify.setFixedWidth(78)
+        self.usageVerify.connect("clicked()", self._verify_access_key)
+        usage_key_layout.addWidget(self.usageVerify)
+        self.usageVerified = qt.QLabel("✓")
+        self.usageVerified.setToolTip("Access key verified")
+        self.usageVerified.setAlignment(qt.Qt.AlignCenter)
+        self.usageVerified.setFixedSize(24, 24)
+        self.usageVerified.setStyleSheet("QLabel { color: #16A34A; font-size: 18px; font-weight: bold; }")
+        self.usageVerified.visible = False
+        usage_key_layout.addWidget(self.usageVerified)
         self.usageEdit = qt.QToolButton()
         self.usageEdit.setText("✎")
         self.usageEdit.setToolTip("Edit saved access key")
@@ -588,9 +599,6 @@ class Panel(qt.QWidget):
         usage_action_layout = qt.QHBoxLayout(usage_action_row)
         usage_action_layout.setContentsMargins(0, 0, 0, 0)
         usage_action_layout.setSpacing(5)
-        self.usageVerify = qt.QPushButton("Verify")
-        self.usageVerify.setFixedWidth(78)
-        self.usageVerify.connect("clicked()", self._verify_access_key)
         self.usageLogin = qt.QPushButton("Login")
         self.usageLogin.setFixedWidth(78)
         self.usageLogin.enabled = False
@@ -601,7 +609,6 @@ class Panel(qt.QWidget):
         self.usageLogout.enabled = False
         self.usageLogout.visible = False
         self.usageLogout.connect("clicked()", self._logout_team)
-        usage_action_layout.addWidget(self.usageVerify)
         usage_action_layout.addWidget(self.usageLogin)
         usage_action_layout.addWidget(self.usageLogout)
         usage_action_layout.addStretch(1)
@@ -614,8 +621,11 @@ class Panel(qt.QWidget):
         if self._access_verified:
             self.usageSecret.setReadOnly(True)
             self.usageVerify.enabled = False
+            self.usageVerify.visible = False
+            self.usageVerified.visible = True
             self.usageEdit.enabled = True
             self.usageEdit.visible = True
+            self.apiStatusButton.visible = True
             self.usageLogin.enabled = True
             self.usageLogin.visible = True
             self.usageLogout.visible = True
@@ -623,6 +633,9 @@ class Panel(qt.QWidget):
         else:
             self.usageEdit.enabled = False
             self.usageEdit.visible = False
+            self.usageVerify.visible = True
+            self.usageVerified.visible = False
+            self.apiStatusButton.visible = False
             self.usageLogin.visible = False
             self.usageLogout.visible = False
         layout.addWidget(usage_section)
@@ -714,8 +727,11 @@ class Panel(qt.QWidget):
             self._team_logged_in = False
             self.usageSecret.setReadOnly(True)
             self.usageVerify.enabled = False
+            self.usageVerify.visible = False
+            self.usageVerified.visible = True
             self.usageEdit.enabled = True
             self.usageEdit.visible = True
+            self.apiStatusButton.visible = True
             self.usageLogin.enabled = True
             self.usageLogout.enabled = False
             self.usageLogin.visible = True
@@ -729,6 +745,9 @@ class Panel(qt.QWidget):
             self.usageLogin.visible = False
             self.usageLogout.visible = False
             self.usageEdit.enabled = False
+            self.usageVerify.visible = True
+            self.usageVerified.visible = False
+            self.apiStatusButton.visible = False
             self.usageStatus.setText("Access key not recognised. Enter the test key and verify again.")
             self._set_api_button_state(False)
 
@@ -739,8 +758,11 @@ class Panel(qt.QWidget):
         self.usageSecret.enabled = True
         self.usageSecret.selectAll()
         self.usageVerify.enabled = True
+        self.usageVerify.visible = True
+        self.usageVerified.visible = False
         self.usageEdit.enabled = False
         self.usageEdit.visible = False
+        self.apiStatusButton.visible = False
         self.usageLogin.enabled = False
         self.usageLogout.enabled = False
         self.usageLogin.visible = False
@@ -774,6 +796,8 @@ class Panel(qt.QWidget):
         self._api_last_success = bool(success)
         authenticated_online = bool(success) and self._access_verified and self._team_logged_in
         self._api_status_offline = not authenticated_online
+        if hasattr(self, "apiStatusButton"):
+            self.apiStatusButton.visible = bool(self._access_verified)
         self._set_api_button_state(authenticated_online)
         if hasattr(self, "usageStatus") and self._team_logged_in:
             self.usageStatus.setText("Logged in. API online." if authenticated_online else "Logged in, but API is offline or unavailable.")
