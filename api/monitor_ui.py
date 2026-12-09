@@ -434,8 +434,15 @@ class MonitorPanel(qt.QWidget):
     def _populate_editor_choices(self):
         segmentation_choices = getattr(self.host, "editor_segmentation_choices", lambda: [])()
         volume_choices = getattr(self.host, "editor_volume_choices", lambda: [])()
-        selected_segmentation = str(self.segmentationSelect.currentData() or "") if self.segmentationSelect.count > 0 else ""
-        selected_volume = str(self.sourceVolumeSelect.currentData() or "") if self.sourceVolumeSelect.count > 0 else ""
+        selected_segmentation = ""
+        selected_volume = ""
+        try:
+            if self.segmentationSelect.currentIndex() >= 0:
+                selected_segmentation = str(self.segmentationSelect.itemData(self.segmentationSelect.currentIndex()) or "")
+            if self.sourceVolumeSelect.currentIndex() >= 0:
+                selected_volume = str(self.sourceVolumeSelect.itemData(self.sourceVolumeSelect.currentIndex()) or "")
+        except Exception:
+            pass
         self.segmentationSelect.blockSignals(True)
         self.sourceVolumeSelect.blockSignals(True)
         self.segmentationSelect.clear()
