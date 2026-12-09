@@ -141,8 +141,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if node is not None and node.GetAttribute("Gen3DMonitor.Metadata") == "1":
                 return node
         if create:
-            # Slicer 5.12 does not expose AddNewNode on vtkMRMLScene.
-            node = slicer.mrmlScene.CreateNode("vtkMRMLScriptedModuleNode")
+            # Some Slicer Python builds expose neither AddNewNode nor
+            # CreateNode on vtkMRMLScene; construct the MRML node directly.
+            node = slicer.vtkMRMLScriptedModuleNode()
             node.SetName("Gen3DMonitor_Metadata")
             slicer.mrmlScene.AddNode(node)
             node.SetAttribute("Gen3DMonitor.Metadata", "1")
