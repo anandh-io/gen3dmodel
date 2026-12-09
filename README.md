@@ -48,6 +48,20 @@ Defaults are read from the processing source. There are no generated defaults or
 4. The backend validates settings and returns a Python artifact assembled from `solidbody_pipeline`.
 5. Slicer verifies the artifact digest and runs it against the selected CT. CT data stays local.
 
+## Confirmed local Slicer installation
+
+The currently running Slicer 5.12.4 loads the extension from:
+
+```text
+D:\KS_ANANDH\HN_PROJECT\3D_Slicer\Installed_Extentions\Gen3DModel-extension\Gen3DModel\Gen3DModel.py
+```
+
+This is separate from the workspace source at
+`3D_Slicer_Scripts\extension\Gen3DModel\Gen3DModel.py`. After changing the
+loader, synchronize the workspace file to the installed path and reload the
+Gen3DModel module (or restart Slicer). Verify the loaded path with
+`slicer.util.modulePath("Gen3DModel")` in Slicer's Python Console.
+
 ## Run the API
 
 From this directory:

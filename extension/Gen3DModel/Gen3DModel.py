@@ -578,29 +578,20 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.runButton.enabled = False
         self.show3DButton.enabled = False
         results = self.results
-        request_started = time.monotonic()
-        print("Gen3DModel transport: request raised %s; waiting for response" % path, flush=True)
         def work():
             try:
                 response = fetch(path, token, payload)
-                print("Gen3DModel transport: response received %s in %.3f s" %
-                      (path, time.monotonic() - request_started), flush=True)
                 results.put((True, response))
             except Exception as error:
-                print("Gen3DModel transport: request failed %s after %.3f s: %s" %
-                      (path, time.monotonic() - request_started, error), flush=True)
                 results.put((False, error))
         threading.Thread(target=work, daemon=True).start()
 
     def check_api_status(self, done):
         """Check the lightweight server version endpoint without blocking UI."""
         if self.healthPending:
-            print("Gen3DModel API status: skipped; previous request still pending", flush=True)
             return
         self.healthPending = True
-        started = time.monotonic()
         status_url = BASE_URL + "/version"
-        print("Gen3DModel API status: worker started (%s; timeout=3 s)" % status_url, flush=True)
         token = self.token.text.strip() if hasattr(self, "token") else ""
         def work():
             try:
@@ -609,20 +600,13 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                     headers["Authorization"] = "Bearer " + token
                 request = Request(status_url, headers=headers)
                 with build_opener(NoRedirect()).open(request, timeout=3) as response:
-                    http_status = getattr(response, "status", None) or response.getcode()
                     payload = json.loads(response.read(128 * 1024).decode("utf-8"))
                     if payload.get("api") != NAME:
                         raise RuntimeError("Unexpected API identity")
-                print("Gen3DModel API status: online HTTP %s in %.3f s (%s)" %
-                      (http_status, time.monotonic() - started, status_url), flush=True)
                 self.healthResults.put((done, True, payload))
             except HTTPError as error:
-                print("Gen3DModel API status: HTTP %s after %.3f s (%s)" %
-                      (error.code, time.monotonic() - started, status_url), flush=True)
                 self.healthResults.put((done, False, error))
             except Exception as error:
-                print("Gen3DModel API status: %s after %.3f s (%s)" %
-                      (error, time.monotonic() - started, status_url), flush=True)
                 self.healthResults.put((done, False, error))
         threading.Thread(target=work, daemon=True).start()
 
@@ -701,8 +685,6 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             while True:
                 callback, success, value = self.healthResults.get_nowait()
                 self.healthPending = False
-                print("Gen3DModel API status: callback delivered (%s)" %
-                      ("success" if success else "failure"), flush=True)
                 callback(success, value)
         except queue.Empty:
             pass

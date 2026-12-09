@@ -611,17 +611,11 @@ class Panel(qt.QWidget):
         self._sync_editor()
 
     def _check_api_status(self):
-        print("Gen3DModel API status monitor: check requested", flush=True)
         checker = getattr(self.host, "check_api_status", None)
         if checker is not None:
             checker(self._api_status_result)
 
     def _api_status_result(self, success, value):
-        if not success:
-            print("Gen3DModel API status callback: Offline - %s" % value, flush=True)
-        else:
-            api_version = value.get("api_version", "unknown") if isinstance(value, dict) else "unknown"
-            print("Gen3DModel API status callback: Online - server version %s" % api_version, flush=True)
         self._api_status_offline = not bool(success)
         if hasattr(self, "apiStatusButton"):
             if success:
@@ -1600,7 +1594,6 @@ class Panel(qt.QWidget):
             self.processingProgress.setWindowModality(qt.Qt.ApplicationModal)
             self.processingProgress.show()
             self.status.text = "Requesting processing script…"
-            print("Gen3DModel request raised: POST /pipeline; waiting for response", flush=True)
             slicer.app.processEvents()
             self.host.request("/pipeline", {"schema_version": METADATA["schema_version"],
                                            "configuration": values}, self.complete)
@@ -1609,7 +1602,6 @@ class Panel(qt.QWidget):
 
     def complete(self, response):
         try:
-            print("Gen3DModel response received: /pipeline", flush=True)
             print("Gen3DModel startup: API request took %.3f s" % (time.monotonic() - getattr(self, "_processing_started", time.monotonic())), flush=True)
             progress = getattr(self, "processingProgress", None)
             if progress is not None:
