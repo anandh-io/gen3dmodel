@@ -645,7 +645,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 metadata["updated_at"] = now
                 metadata.setdefault("session", {})["last_updated_at"] = now
                 node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
-            slicer.util.saveScene()
+            filename = str(slicer.mrmlScene.GetURL() or "")
+            if not filename:
+                slicer.util.errorDisplay("The current scene has no file path. Use Save Scene once to choose a filename.")
+                return
+            if not slicer.util.saveScene(filename):
+                raise RuntimeError("Slicer could not save the scene to %s" % filename)
         except Exception as error:
             slicer.util.errorDisplay("Could not save the current scene: %s" % error)
 
