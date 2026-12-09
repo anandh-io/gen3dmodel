@@ -11,6 +11,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 import qt
 import slicer
+import vtk
 from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadableModuleWidget
 
 BASE_URL = "https://scripts-iitmed.vercel.app"
@@ -645,14 +646,52 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 image = node.GetImageData()
                 if image is not None and node.IsA("vtkMRMLScalarVolumeNode"):
                     slice_count = max(slice_count, int(image.GetDimensions()[2]))
-                if node.IsA("vtkMRMLSegmentationNode") and str(node.GetName() or "").startswith("SolidBody"):
-                    label_count += int(node.GetSegmentation().GetNumberOfSegments())
             except Exception:
                 pass
+        try:
+            segmentations = scene.GetNodesByClass("vtkMRMLSegmentationNode")
+            for index in range(segmentations.GetNumberOfItems()):
+                node = segmentations.GetItemAsObject(index)
+                if node is None or not str(node.GetName() or "").startswith("SolidBody"):
+                    continue
+                ids = vtk.vtkStringArray()
+                node.GetSegmentation().GetSegmentIDs(ids)
+                label_count += int(ids.GetNumberOfValues())
+        except Exception:
+            pass
         metadata, _ = self._metadata()
-        created = metadata.get("created_at", "")
-        updated = metadata.get("updated_at", "")
-        return "Name : %s\nCreated : %s\nUpdated : %s\nSlices : %d\nLabels : %d" % (name, created, updated, slice_count, label_count)
+        created = self._relative_time(metadata.get("created_at"))
+        updated = self._relative_time(metadata.get("updated_at"))
+        return "Name : %s\nStarted : %s\nLast Updated : %s\nSlices : %d\nLabels : %d" % (name, created, updated, slice_count, label_count)
+
+    @staticmethod
+    def _relative_time(value):
+        if not value:
+            return "-NA-"
+        try:
+            timestamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            seconds = max(0, int((datetime.now(timezone.utc) - timestamp).total_seconds()))
+            if seconds < 60:
+                return "Just now"
+            if seconds < 3600:
+                count = max(1, seconds // 60)
+                return "%d minute%s ago" % (count, "" if count == 1 else "s")
+            if seconds < 86400:
+                count = max(1, seconds // 3600)
+                return "%d hour%s ago" % (count, "" if count == 1 else "s")
+            if seconds < 604800:
+                count = max(1, seconds // 86400)
+                return "%d day%s ago" % (count, "" if count == 1 else "s")
+            if seconds < 2592000:
+                count = max(1, seconds // 604800)
+                return "%d week%s ago" % (count, "" if count == 1 else "s")
+            if seconds < 31536000:
+                count = max(1, seconds // 2592000)
+                return "%d month%s ago" % (count, "" if count == 1 else "s")
+            count = max(1, seconds // 31536000)
+            return "%d year%s ago" % (count, "" if count == 1 else "s")
+        except Exception:
+            return "-NA-"
 
     def save_scene(self):
         try:

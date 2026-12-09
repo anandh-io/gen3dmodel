@@ -212,6 +212,7 @@ class MonitorPanel(qt.QWidget):
         action_row_layout.addWidget(self.actionClose)
         action_row_layout.addStretch(1)
         action_column = qt.QWidget()
+        action_column.setMaximumWidth(180)
         action_column_layout = qt.QVBoxLayout(action_column)
         action_column_layout.setContentsMargins(0, 0, 0, 0)
         action_column_layout.addWidget(action_row)
@@ -230,6 +231,7 @@ class MonitorPanel(qt.QWidget):
         editor_layout.setContentsMargins(8, 6, 8, 6)
         editor_layout.setSpacing(5)
         self.editorStartButton = qt.QPushButton("Get Started")
+        self.editorStartButton.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; }")
         self.editorStartButton.connect("clicked()", self.start_patient_session)
         editor_layout.addWidget(self.editorStartButton)
         navigation = qt.QHBoxLayout()
@@ -517,7 +519,7 @@ class MonitorPanel(qt.QWidget):
                     formatted.append(line)
             self.sceneInfo.text = "<div style='line-height:1.35;'>%s</div>" % "<br>".join(formatted)
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
-            self.sceneInfo.setStyleSheet("color: #1F2937; font-size: 12px; border: none; padding: 2px;")
+            self.sceneInfo.setStyleSheet("color: #1F2937; font-size: 13px; border: none; padding: 2px;")
             self.sceneInfo.setMinimumHeight(78)
         else:
             self.sceneInfo.text = "No Uploads"
