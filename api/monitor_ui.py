@@ -427,8 +427,11 @@ class MonitorPanel(qt.QWidget):
         self.nextSlice.enabled = not active
         self.startCorrection.enabled = not active
         self.endCorrection.enabled = active
-        self.segmentationSelect.enabled = not active
-        self.sourceVolumeSelect.enabled = not active
+        # Keep the explicit selectors usable like the standard Slicer editor;
+        # while timing is active, selection changes are ignored until End
+        # Slice so the tracked correction target remains stable.
+        self.segmentationSelect.enabled = True
+        self.sourceVolumeSelect.enabled = True
         self.editorHint.text = "Correction active: scrolling is locked for this slice." if active else "Select Start Slice to begin correction timing."
 
     def _populate_editor_choices(self):
