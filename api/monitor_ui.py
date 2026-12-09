@@ -238,17 +238,20 @@ class MonitorPanel(qt.QWidget):
         navigation.setSpacing(8)
         self.previousSlice = qt.QPushButton("Previous")
         self.nextSlice = qt.QPushButton("Next")
-        self.currentSlice = qt.QLabel("Slice: —")
-        self.currentSlice.setAlignment(qt.Qt.AlignCenter)
-        self.currentSlice.setStyleSheet("font-size: 13px; font-weight: 600; color: #1F2937;")
-        self.previousSlice.setMinimumHeight(28)
-        self.nextSlice.setMinimumHeight(28)
-        self.previousSlice.setMinimumWidth(78)
-        self.nextSlice.setMinimumWidth(78)
-        self.previousSlice.setStyleSheet("QPushButton { background: #E8F1FB; color: #185A9D; border: 1px solid #8AB6E6; border-radius: 6px; padding: 3px 10px; }")
-        self.nextSlice.setStyleSheet("QPushButton { background: #E8F1FB; color: #185A9D; border: 1px solid #8AB6E6; border-radius: 6px; padding: 3px 10px; }")
+        self.sliceInput = qt.QSpinBox()
+        self.sliceInput.setRange(0, 999999)
+        self.sliceInput.setAlignment(qt.Qt.AlignCenter)
+        self.sliceInput.setMinimumHeight(32)
+        self.sliceInput.setMinimumWidth(100)
+        self.sliceInput.setToolTip("Enter a zero-based axial slice number")
+        self.previousSlice.setMinimumHeight(32)
+        self.nextSlice.setMinimumHeight(32)
+        self.previousSlice.setMinimumWidth(96)
+        self.nextSlice.setMinimumWidth(96)
+        self.previousSlice.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
+        self.nextSlice.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
         navigation.addWidget(self.previousSlice)
-        navigation.addWidget(self.currentSlice, 1)
+        navigation.addWidget(self.sliceInput, 1)
         navigation.addWidget(self.nextSlice)
         editor_layout.addLayout(navigation)
         range_row = qt.QHBoxLayout()
@@ -258,7 +261,7 @@ class MonitorPanel(qt.QWidget):
         self.startSliceLabel.visible = False
         self.endSliceLabel.visible = False
         self.startCorrection = qt.QPushButton("Start Slice")
-        self.endCorrection = qt.QPushButton("End Slice")
+        self.endCorrection = qt.QPushButton("Stop Slice")
         self.sliceActionButton = qt.QPushButton("Start Slice")
         self.sliceActionButton.setMinimumHeight(36)
         self.sliceActionButton.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
@@ -286,6 +289,7 @@ class MonitorPanel(qt.QWidget):
             self.editorHint.text = "Segment Editor unavailable: %s" % error
         self.previousSlice.connect("clicked()", self.previous_slice)
         self.nextSlice.connect("clicked()", self.next_slice)
+        self.sliceInput.connect("editingFinished()", self.go_to_slice)
         self.startCorrection.connect("clicked()", self.start_slice)
         self.endCorrection.connect("clicked()", self.end_slice)
         self.editorSection.visible = False
@@ -459,7 +463,7 @@ class MonitorPanel(qt.QWidget):
 
     def _set_editor_content_visible(self, visible):
         for widget in (
-            self.previousSlice, self.currentSlice, self.nextSlice,
+            self.previousSlice, self.sliceInput, self.nextSlice,
             self.sliceActionButton,
             self.segmentEditorWidget,
         ):
@@ -469,20 +473,29 @@ class MonitorPanel(qt.QWidget):
     def _update_editor_state(self):
         state_getter = getattr(self.host, "editor_state", None)
         state = state_getter() if state_getter is not None else {}
-        current = state.get("current_slice", "—")
-        self.currentSlice.text = "Slice: %s" % current
+        current = state.get("current_slice", 0)
+        self.sliceInput.blockSignals(True)
+        self.sliceInput.value = int(current)
+        self.sliceInput.blockSignals(False)
         self.startSliceLabel.text = "Start slice: %s" % (state.get("start_slice") if state.get("start_slice") is not None else "—")
         self.endSliceLabel.text = "End slice: %s" % (state.get("end_slice") if state.get("end_slice") is not None else "—")
         active = bool(state.get("active"))
         self.previousSlice.enabled = not active
         self.nextSlice.enabled = not active
+        self.sliceInput.enabled = not active
         self.sliceActionButton.enabled = True
         if active:
-            self.sliceActionButton.text = "End Slice"
+            self.sliceActionButton.text = "Stop Slice"
             self.sliceActionButton.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
         else:
             self.sliceActionButton.text = "Start Slice"
-            self.sliceActionButton.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
+            self.sliceActionButton.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
+
+    def go_to_slice(self):
+        setter = getattr(self.host, "set_slice_index", None)
+        if setter is not None:
+            setter(int(self.sliceInput.value))
+        self._update_editor_state()
         # Keep the explicit selectors usable like the standard Slicer editor;
         # while timing is active, selection changes are ignored until End
         # Slice so the tracked correction target remains stable.
