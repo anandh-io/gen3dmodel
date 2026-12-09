@@ -595,10 +595,12 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
     def check_api_status(self, done):
         """Check the lightweight server version endpoint without blocking UI."""
         if self.healthPending:
+            print("Gen3DModel API status: skipped; previous request still pending", flush=True)
             return
         self.healthPending = True
         started = time.monotonic()
         status_url = BASE_URL + "/version"
+        print("Gen3DModel API status: worker started (%s; timeout=3 s)" % status_url, flush=True)
         token = self.token.text.strip() if hasattr(self, "token") else ""
         def work():
             try:
@@ -699,6 +701,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             while True:
                 callback, success, value = self.healthResults.get_nowait()
                 self.healthPending = False
+                print("Gen3DModel API status: callback delivered (%s)" %
+                      ("success" if success else "failure"), flush=True)
                 callback(success, value)
         except queue.Empty:
             pass
