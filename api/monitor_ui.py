@@ -221,6 +221,55 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = False
         layout.addWidget(self.actionsSection)
 
+        self.editorSection = ctk.ctkCollapsibleButton()
+        self.editorSection.text = "Editor"
+        self.editorSection.collapsed = False
+        self.editorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        self.editorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
+        editor_layout = qt.QVBoxLayout(self.editorSection)
+        editor_layout.setContentsMargins(8, 6, 8, 6)
+        editor_layout.setSpacing(5)
+        navigation = qt.QHBoxLayout()
+        self.previousSlice = qt.QPushButton("Previous")
+        self.nextSlice = qt.QPushButton("Next")
+        self.currentSlice = qt.QLabel("Slice: —")
+        self.currentSlice.setAlignment(qt.Qt.AlignCenter)
+        navigation.addWidget(self.previousSlice)
+        navigation.addWidget(self.currentSlice, 1)
+        navigation.addWidget(self.nextSlice)
+        editor_layout.addLayout(navigation)
+        range_row = qt.QHBoxLayout()
+        self.startSliceLabel = qt.QLabel("Start slice: —")
+        self.endSliceLabel = qt.QLabel("End slice: —")
+        self.startCorrection = qt.QPushButton("Start Slice")
+        self.endCorrection = qt.QPushButton("End Slice")
+        range_row.addWidget(self.startSliceLabel)
+        range_row.addWidget(self.endSliceLabel)
+        range_row.addStretch(1)
+        range_row.addWidget(self.startCorrection)
+        range_row.addWidget(self.endCorrection)
+        editor_layout.addLayout(range_row)
+        self.editorHint = qt.QLabel("Select Start Slice to begin correction timing.")
+        self.editorHint.setObjectName("MonitorHint")
+        self.editorHint.wordWrap = True
+        editor_layout.addWidget(self.editorHint)
+        self.segmentEditorWidget = None
+        self._editor_shown = False
+        try:
+            self.segmentEditorWidget = slicer.qMRMLSegmentEditorWidget()
+            self.segmentEditorWidget.setMinimumHeight(260)
+            if not self.host.configure_segment_editor(self.segmentEditorWidget):
+                self.editorHint.text = "No SolidBody segmentation is available in this scene."
+            editor_layout.addWidget(self.segmentEditorWidget)
+        except Exception as error:
+            self.editorHint.text = "Segment Editor unavailable: %s" % error
+        self.previousSlice.connect("clicked()", self.previous_slice)
+        self.nextSlice.connect("clicked()", self.next_slice)
+        self.startCorrection.connect("clicked()", self.start_slice)
+        self.endCorrection.connect("clicked()", self.end_slice)
+        self.editorSection.visible = False
+        layout.addWidget(self.editorSection)
+
         self.dashboard = qt.QLabel("")
         self.dashboard.setObjectName("MonitorHint")
         self.dashboard.wordWrap = True
@@ -301,6 +350,8 @@ class MonitorPanel(qt.QWidget):
         self.editToken.visible = False
         self.sessionRow.visible = False
         self.actionsSection.visible = False
+        self._editor_shown = False
+        self.editorSection.visible = False
         self.authHint.text = "Enter the token and click Verify."
         self.authHint.visible = True
 
@@ -326,6 +377,8 @@ class MonitorPanel(qt.QWidget):
         self.accessSection.visible = True
         self.acknowledgementSection.visible = True
         self.actionsSection.visible = False
+        self._editor_shown = False
+        self.editorSection.visible = False
         self.dashboard.visible = False
         self.statusDot.visible = True
 
@@ -335,10 +388,63 @@ class MonitorPanel(qt.QWidget):
     def start_patient_session(self):
         starter = getattr(self.host, "start_patient_session", None)
         if starter is not None and starter():
+            focus = getattr(self.host, "focus_axial_view", None)
+            if focus is not None:
+                focus()
+            self._show_editor()
             self._refresh_scene_actions()
+
+    def _show_editor(self):
+        self._editor_shown = True
+        if self.segmentEditorWidget is not None:
+            try:
+                self.host.configure_segment_editor(self.segmentEditorWidget)
+            except Exception as error:
+                self.editorHint.text = "Segment Editor unavailable: %s" % error
+        self.editorSection.visible = True
+        self._update_editor_state()
+
+    def _update_editor_state(self):
+        state_getter = getattr(self.host, "editor_state", None)
+        state = state_getter() if state_getter is not None else {}
+        current = state.get("current_slice", "—")
+        self.currentSlice.text = "Slice: %s" % current
+        self.startSliceLabel.text = "Start slice: %s" % (state.get("start_slice") if state.get("start_slice") is not None else "—")
+        self.endSliceLabel.text = "End slice: %s" % (state.get("end_slice") if state.get("end_slice") is not None else "—")
+        active = bool(state.get("active"))
+        self.previousSlice.enabled = not active
+        self.nextSlice.enabled = not active
+        self.startCorrection.enabled = not active
+        self.endCorrection.enabled = active
+        self.editorHint.text = "Correction active: scrolling is locked for this slice." if active else "Select Start Slice to begin correction timing."
+
+    def previous_slice(self):
+        stepper = getattr(self.host, "step_slice", None)
+        if stepper is not None:
+            stepper(-1)
+        self._update_editor_state()
+
+    def next_slice(self):
+        stepper = getattr(self.host, "step_slice", None)
+        if stepper is not None:
+            stepper(1)
+        self._update_editor_state()
+
+    def start_slice(self):
+        starter = getattr(self.host, "start_slice_correction", None)
+        if starter is not None and starter(self.segmentEditorWidget):
+            self._update_editor_state()
+
+    def end_slice(self):
+        ender = getattr(self.host, "end_slice_correction", None)
+        if ender is not None and ender(self.segmentEditorWidget):
+            self._update_editor_state()
 
     def _refresh_scene_actions(self):
         has_scene = bool(self.host.has_scene())
+        if not has_scene:
+            self._editor_shown = False
+            self.editorSection.visible = False
         started = bool(getattr(self.host, "patient_session_started", lambda: False)())
         self.actionImport.enabled = not has_scene
         self.actionImport.visible = not has_scene
@@ -370,11 +476,21 @@ class MonitorPanel(qt.QWidget):
 
     def import_scene(self):
         self.host.import_scene()
+        self._editor_shown = False
+        self.editorSection.visible = False
         self._refresh_scene_actions()
 
     def close_scene(self):
+        if self.segmentEditorWidget is not None:
+            try:
+                self.segmentEditorWidget.setSegmentationNode(None)
+                self.segmentEditorWidget.setSourceVolumeNode(None)
+            except Exception:
+                pass
         if self.host.has_scene():
             self.host.close_scene()
+        self._editor_shown = False
+        self.editorSection.visible = False
         self._refresh_scene_actions()
 
     def _status_result(self, success, value):

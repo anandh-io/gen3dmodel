@@ -2,6 +2,7 @@
 import json
 import queue
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
@@ -52,6 +53,11 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.layout.setSpacing(5)
         self.results = queue.Queue()
         self.pending = False
+        self._slice_lock_active = False
+        self._slice_lock_offset = None
+        self._slice_observer_tag = None
+        self._slice_start_monotonic = None
+        self._slice_active_index = None
         self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
         self.loading = qt.QLabel("Loading Gen3D Monitor…")
         self.layout.addWidget(self.loading)
@@ -183,6 +189,182 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         metadata, _ = self._metadata()
         return bool(metadata.get("created_at") or metadata.get("started_at"))
 
+    def _solidbody_segmentation(self):
+        nodes = slicer.mrmlScene.GetNodesByClass("vtkMRMLSegmentationNode")
+        for index in range(nodes.GetNumberOfItems()):
+            node = nodes.GetItemAsObject(index)
+            if node is not None and str(node.GetName() or "").startswith("SolidBody"):
+                return node
+        return None
+
+    def _source_volume(self):
+        nodes = slicer.mrmlScene.GetNodesByClass("vtkMRMLScalarVolumeNode")
+        for index in range(nodes.GetNumberOfItems()):
+            node = nodes.GetItemAsObject(index)
+            if node is not None and node.GetImageData() is not None:
+                return node
+        return None
+
+    def configure_segment_editor(self, editor_widget):
+        """Bind the embedded editor to the existing SolidBody and CT nodes."""
+        segmentation = self._solidbody_segmentation()
+        volume = self._source_volume()
+        if segmentation is None or volume is None:
+            return False
+        editor_widget.setMRMLScene(slicer.mrmlScene)
+        editor_widget.setSegmentationNode(segmentation)
+        editor_widget.setSourceVolumeNode(volume)
+        editor_widget.setEnabled(False)
+        return True
+
+    def _slice_view(self):
+        try:
+            return slicer.app.layoutManager().sliceWidget("Red")
+        except Exception:
+            return None
+
+    def _slice_bounds(self):
+        widget = self._slice_view()
+        if widget is None:
+            return 0.0, 1.0
+        logic = widget.sliceLogic()
+        bounds = [0.0] * 6
+        try:
+            logic.GetLowestVolumeSliceBounds(bounds)
+            low, high = sorted((float(bounds[4]), float(bounds[5])))
+            if high > low:
+                return low, high
+        except Exception:
+            pass
+        volume = self._source_volume()
+        if volume is not None and volume.GetImageData() is not None:
+            dims = volume.GetImageData().GetDimensions()
+            spacing = abs(float(volume.GetSpacing()[2])) or 1.0
+            origin = float(volume.GetOrigin()[2])
+            return origin, origin + max(0, dims[2] - 1) * spacing
+        return 0.0, 1.0
+
+    def current_slice_index(self):
+        widget = self._slice_view()
+        volume = self._source_volume()
+        if widget is None or volume is None or volume.GetImageData() is None:
+            return 0
+        low, high = self._slice_bounds()
+        spacing = abs(float(volume.GetSpacing()[2])) or 1.0
+        index = int(round((float(widget.sliceLogic().GetSliceNode().GetSliceOffset()) - low) / spacing))
+        return max(0, min(int(volume.GetImageData().GetDimensions()[2]) - 1, index))
+
+    def set_slice_index(self, index):
+        widget = self._slice_view()
+        volume = self._source_volume()
+        if widget is None or volume is None or volume.GetImageData() is None:
+            return False
+        if self._slice_lock_active:
+            return False
+        count = int(volume.GetImageData().GetDimensions()[2])
+        index = max(0, min(count - 1, int(index)))
+        low, _ = self._slice_bounds()
+        spacing = abs(float(volume.GetSpacing()[2])) or 1.0
+        widget.sliceLogic().GetSliceNode().SetSliceOffset(low + index * spacing)
+        self._update_editor_metadata(current_slice=index)
+        return True
+
+    def step_slice(self, delta):
+        return self.set_slice_index(self.current_slice_index() + int(delta))
+
+    def editor_state(self):
+        metadata, _ = self._metadata()
+        editor = metadata.get("editor", {}) if isinstance(metadata, dict) else {}
+        return {
+            "current_slice": self.current_slice_index(),
+            "start_slice": editor.get("start_slice"),
+            "end_slice": editor.get("end_slice"),
+            "active": bool(self._slice_lock_active),
+        }
+
+    def _slice_modified(self, caller, event):
+        if self._slice_lock_active and self._slice_lock_offset is not None:
+            try:
+                node = caller
+                if abs(float(node.GetSliceOffset()) - self._slice_lock_offset) > 1e-6:
+                    node.SetSliceOffset(self._slice_lock_offset)
+            except Exception:
+                pass
+
+    def _update_editor_metadata(self, **values):
+        metadata, node = self._metadata()
+        if node is None:
+            return
+        editor = metadata.setdefault("editor", {})
+        editor.update(values)
+        metadata["updated_at"] = self._now_iso()
+        node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
+
+    def start_slice_correction(self, editor_widget=None):
+        if self._slice_lock_active or not self.has_scene():
+            return False
+        widget = self._slice_view()
+        if widget is None:
+            return False
+        index = self.current_slice_index()
+        node = widget.sliceLogic().GetSliceNode()
+        self._slice_lock_offset = float(node.GetSliceOffset())
+        self._slice_lock_active = True
+        self._slice_start_monotonic = time.monotonic()
+        self._slice_active_index = index
+        self._slice_observer_tag = node.AddObserver("ModifiedEvent", self._slice_modified)
+        if editor_widget is not None:
+            editor_widget.setEnabled(True)
+        self._update_editor_metadata(start_slice=index, current_slice=index)
+        return True
+
+    def end_slice_correction(self, editor_widget=None):
+        if not self._slice_lock_active or self._slice_active_index is None:
+            return False
+        elapsed = max(0.0, time.monotonic() - float(self._slice_start_monotonic or time.monotonic()))
+        metadata, node = self._metadata()
+        if node is not None:
+            editor = metadata.setdefault("editor", {})
+            slices = editor.setdefault("slices", {})
+            key = str(self._slice_active_index)
+            record = slices.setdefault(key, {"duration_seconds": 0.0, "visits": 0})
+            record["duration_seconds"] = round(float(record.get("duration_seconds", 0.0)) + elapsed, 3)
+            record["visits"] = int(record.get("visits", 0)) + 1
+            editor["end_slice"] = self._slice_active_index
+            editor["current_slice"] = self._slice_active_index
+            metadata["updated_at"] = self._now_iso()
+            node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
+        widget = self._slice_view()
+        if widget is not None and self._slice_observer_tag is not None:
+            try:
+                widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_observer_tag)
+            except Exception:
+                pass
+        self._slice_observer_tag = None
+        self._slice_lock_active = False
+        self._slice_lock_offset = None
+        self._slice_start_monotonic = None
+        self._slice_active_index = None
+        if editor_widget is not None:
+            editor_widget.setEnabled(False)
+        return True
+
+    def focus_axial_view(self):
+        """Put the primary Red slice view on axial and fit the loaded scene."""
+        try:
+            layout_manager = slicer.app.layoutManager()
+            slice_widget = layout_manager.sliceWidget("Red")
+            if slice_widget is None:
+                return False
+            slice_logic = slice_widget.sliceLogic()
+            slice_node = slice_logic.GetSliceNode()
+            slice_node.SetOrientationToAxial()
+            slice_logic.FitSliceToAll()
+            slice_widget.setFocus()
+            return True
+        except Exception:
+            return False
+
     def _scene_data_nodes(self):
         nodes = []
         for class_name in (
@@ -276,6 +458,14 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def close_scene(self):
         try:
+            widget = self._slice_view()
+            if widget is not None and self._slice_observer_tag is not None:
+                widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_observer_tag)
+            self._slice_observer_tag = None
+            self._slice_lock_active = False
+            self._slice_lock_offset = None
+            self._slice_start_monotonic = None
+            self._slice_active_index = None
             slicer.mrmlScene.Clear(0)
         except Exception as error:
             slicer.util.errorDisplay("Could not close the current scene: %s" % error)
