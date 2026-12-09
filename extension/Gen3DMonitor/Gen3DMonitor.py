@@ -31,6 +31,11 @@ class Gen3DMonitor(ScriptedLoadableModule):
 
 class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def setup(self):
+        # Remove Slicer's generic developer Help & Acknowledgement panel;
+        # the API-owned monitor UI provides its own acknowledgement section.
+        for box in self.parent.findChildren("ctkCollapsibleButton"):
+            if "Help" in box.text and "Acknowledg" in box.text:
+                box.hide()
         self.layout.setAlignment(qt.Qt.AlignTop)
         self.layout.setSpacing(5)
         self.results = queue.Queue()
@@ -76,7 +81,18 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.request("/monitor/ui", None, self.install_ui)
 
     def reload_monitor_ui(self):
-        self.load_ui()
+        # Reload both the installed extension Python file and the API-owned UI.
+        # Defer until the current Qt callback returns so Slicer can safely
+        # tear down this widget before constructing the fresh module instance.
+        qt.QTimer.singleShot(0, self._reload_module)
+
+    def _reload_module(self):
+        try:
+            slicer.util.reloadScriptedModule("Gen3DMonitor")
+            slicer.util.selectModule("Gen3DMonitor")
+        except Exception as error:
+            self.loading.text = "Could not reload Gen3DMonitor: %s" % error
+            self.loading.show()
 
     def install_ui(self, success, value):
         if not success:
@@ -97,6 +113,27 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def check_monitor_status(self, callback):
         self.request("/version", None, lambda success, value: callback(success, value))
+
+    def has_scene(self):
+        return slicer.mrmlScene.GetNumberOfNodes() > 0
+
+    def save_scene(self):
+        try:
+            slicer.util.saveScene()
+        except Exception as error:
+            slicer.util.errorDisplay("Could not save the current scene: %s" % error)
+
+    def import_scene(self):
+        try:
+            slicer.util.openLoadSceneDialog()
+        except Exception as error:
+            slicer.util.errorDisplay("Could not open the scene importer: %s" % error)
+
+    def close_scene(self):
+        try:
+            slicer.mrmlScene.Clear(0)
+        except Exception as error:
+            slicer.util.errorDisplay("Could not close the current scene: %s" % error)
 
     def poll(self):
         try:

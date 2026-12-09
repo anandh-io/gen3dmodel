@@ -61,12 +61,6 @@ class MonitorPanel(qt.QWidget):
         heading.addWidget(subtitle)
         header_layout.addLayout(heading)
         header_layout.addStretch(1)
-        self.reloadButton = qt.QPushButton("Reload UI")
-        self.reloadButton.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
-        self.reloadButton.setToolTip("Reload this monitor UI from the API")
-        self.reloadButton.setFixedHeight(26)
-        self.reloadButton.connect("clicked()", self.reload_ui)
-        header_layout.addWidget(self.reloadButton)
         layout.addWidget(header)
 
         acknowledgement = ctk.ctkCollapsibleButton()
@@ -79,8 +73,13 @@ class MonitorPanel(qt.QWidget):
         acknowledgement_text.setStyleSheet("color: #344054; font-size: 11px; padding: 6px 8px 8px 8px;")
         qt.QVBoxLayout(acknowledgement).addWidget(acknowledgement_text)
         layout.addWidget(acknowledgement)
+        self.acknowledgementSection = acknowledgement
 
-        auth = qt.QGroupBox("Access")
+        auth = ctk.ctkCollapsibleButton()
+        auth.text = "Access"
+        auth.collapsed = False
+        auth.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        auth.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
         auth_form = qt.QFormLayout(auth)
         auth_form.setContentsMargins(8, 8, 8, 8)
         key_row = qt.QWidget()
@@ -96,11 +95,18 @@ class MonitorPanel(qt.QWidget):
         key_layout.addWidget(self.tokenEdit, 1)
         key_layout.addWidget(self.verifyButton)
         auth_form.addRow("Access token", key_row)
+        self.reloadButton = qt.QPushButton("Reload")
+        self.reloadButton.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
+        self.reloadButton.setToolTip("Reload this monitor UI from the API")
+        self.reloadButton.setFixedHeight(26)
+        self.reloadButton.connect("clicked()", self.reload_ui)
+        auth_form.addRow(self.reloadButton)
         self.authHint = qt.QLabel("")
         self.authHint.setObjectName("MonitorHint")
         self.authHint.visible = False
         auth_form.addRow(self.authHint)
         layout.addWidget(auth)
+        self.accessSection = auth
 
         self.sessionRow = qt.QWidget()
         session_layout = qt.QHBoxLayout(self.sessionRow)
@@ -117,6 +123,30 @@ class MonitorPanel(qt.QWidget):
         session_layout.addStretch(1)
         self.sessionRow.visible = False
         layout.addWidget(self.sessionRow)
+
+        self.actionsSection = ctk.ctkCollapsibleButton()
+        self.actionsSection.text = "Actions"
+        self.actionsSection.collapsed = False
+        self.actionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
+        actions_layout = qt.QHBoxLayout(self.actionsSection)
+        actions_layout.setContentsMargins(8, 6, 8, 6)
+        actions_layout.setSpacing(5)
+        self.actionLogout = qt.QPushButton("Logout")
+        self.actionSave = qt.QPushButton("Save")
+        self.actionImport = qt.QPushButton("Import Scene")
+        self.actionClose = qt.QPushButton("Close Scene")
+        self.actionLogout.connect("clicked()", self.logout)
+        self.actionSave.connect("clicked()", self.save_scene)
+        self.actionImport.connect("clicked()", self.import_scene)
+        self.actionClose.connect("clicked()", self.close_scene)
+        actions_layout.addWidget(self.actionLogout)
+        actions_layout.addWidget(self.actionSave)
+        actions_layout.addWidget(self.actionImport)
+        actions_layout.addWidget(self.actionClose)
+        actions_layout.addStretch(1)
+        self.actionsSection.visible = False
+        layout.addWidget(self.actionsSection)
 
         self.statusButton = qt.QPushButton("Offline")
         self.statusButton.setEnabled(False)
@@ -183,6 +213,11 @@ class MonitorPanel(qt.QWidget):
         self._logged_in = True
         self.loginButton.enabled = False
         self.logoutButton.enabled = True
+        self.sessionRow.visible = False
+        self.accessSection.visible = False
+        self.acknowledgementSection.visible = False
+        self.actionsSection.visible = True
+        self.actionClose.enabled = bool(self.host.has_scene())
         self.dashboard.visible = True
         self.statusButton.visible = True
         self._status(False)
@@ -192,8 +227,24 @@ class MonitorPanel(qt.QWidget):
         self._logged_in = False
         self.loginButton.enabled = True
         self.logoutButton.enabled = False
+        self.sessionRow.visible = True
+        self.accessSection.visible = True
+        self.acknowledgementSection.visible = True
+        self.actionsSection.visible = False
         self.dashboard.visible = False
         self.statusButton.visible = False
+
+    def save_scene(self):
+        self.host.save_scene()
+
+    def import_scene(self):
+        self.host.import_scene()
+        self.actionClose.enabled = bool(self.host.has_scene())
+
+    def close_scene(self):
+        if self.host.has_scene():
+            self.host.close_scene()
+        self.actionClose.enabled = bool(self.host.has_scene())
 
     def _status_result(self, success, value):
         if self._logged_in:
