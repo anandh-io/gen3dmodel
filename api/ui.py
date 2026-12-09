@@ -286,6 +286,20 @@ class Panel(qt.QWidget):
         layout.addWidget(acknowledgement)
         layout.setAlignment(qt.Qt.AlignTop)
 
+        usage_section = ctk.ctkCollapsibleButton()
+        usage_section.text = "License & Team Usage"
+        usage_section.collapsed = True
+        usage_section.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        usage_section.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid palette(mid); padding-top: 7px; margin-top: 4px; }")
+        usage_label = qt.QLabel(
+            "Internal team access and usage tracking settings will be configured here.\n"
+            "Credential and session controls are reserved for the backend integration."
+        )
+        usage_label.wordWrap = True
+        usage_label.setObjectName("SectionHint")
+        qt.QVBoxLayout(usage_section).addWidget(usage_label)
+        layout.addWidget(usage_section)
+
         def group(title):
             box = ctk.ctkCollapsibleButton()
             box.text = title
