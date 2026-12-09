@@ -98,12 +98,6 @@ class MonitorPanel(qt.QWidget):
         key_layout.addWidget(self.tokenEdit, 1)
         key_layout.addWidget(self.verifyButton)
         auth_form.addRow("Access token", key_row)
-        self.reloadButton = qt.QPushButton("Reload")
-        self.reloadButton.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
-        self.reloadButton.setToolTip("Reload this monitor UI from the API")
-        self.reloadButton.setFixedSize(82, 26)
-        self.reloadButton.connect("clicked()", self.reload_ui)
-        key_layout.addWidget(self.reloadButton)
         self.authHint = qt.QLabel("")
         self.authHint.setObjectName("MonitorHint")
         self.authHint.visible = False
@@ -128,29 +122,43 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.sessionRow)
 
         self.actionsSection = ctk.ctkCollapsibleButton()
-        self.actionsSection.text = "Actions"
+        self.actionsSection.text = "Scene & Actions"
         self.actionsSection.collapsed = False
         self.actionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
         self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
-        actions_layout = qt.QHBoxLayout(self.actionsSection)
+        actions_layout = qt.QVBoxLayout(self.actionsSection)
         actions_layout.setContentsMargins(8, 6, 8, 6)
         actions_layout.setSpacing(5)
+        self.sceneInfo = qt.QLabel("No scene loaded.")
+        self.sceneInfo.setObjectName("MonitorHint")
+        self.sceneInfo.wordWrap = True
+        actions_layout.addWidget(self.sceneInfo)
+        action_row = qt.QWidget()
+        action_row_layout = qt.QHBoxLayout(action_row)
+        action_row_layout.setContentsMargins(0, 0, 0, 0)
+        action_row_layout.setSpacing(5)
         self.actionLogout = qt.QPushButton("Logout")
+        self.actionReload = qt.QPushButton("Reload")
         self.actionSave = qt.QPushButton("Save")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
-        for button, width in ((self.actionLogout, 78), (self.actionSave, 78),
+        for button, width in ((self.actionLogout, 78), (self.actionReload, 78), (self.actionSave, 78),
                               (self.actionImport, 100), (self.actionClose, 100)):
             button.setFixedWidth(width)
         self.actionLogout.connect("clicked()", self.logout)
+        self.actionReload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
+        self.actionReload.setToolTip("Reload the extension and latest UI from the API")
+        self.actionReload.connect("clicked()", self.reload_ui)
         self.actionSave.connect("clicked()", self.save_scene)
         self.actionImport.connect("clicked()", self.import_scene)
         self.actionClose.connect("clicked()", self.close_scene)
-        actions_layout.addWidget(self.actionLogout)
-        actions_layout.addWidget(self.actionSave)
-        actions_layout.addWidget(self.actionImport)
-        actions_layout.addWidget(self.actionClose)
-        actions_layout.addStretch(1)
+        action_row_layout.addWidget(self.actionLogout)
+        action_row_layout.addWidget(self.actionReload)
+        action_row_layout.addWidget(self.actionSave)
+        action_row_layout.addWidget(self.actionImport)
+        action_row_layout.addWidget(self.actionClose)
+        action_row_layout.addStretch(1)
+        actions_layout.addWidget(action_row)
         self.actionsSection.visible = False
         layout.addWidget(self.actionsSection)
 
@@ -170,8 +178,8 @@ class MonitorPanel(qt.QWidget):
     def reload_ui(self):
         reloader = getattr(self.host, "reload_monitor_ui", None)
         if reloader is not None:
-            self.reloadButton.enabled = False
-            self.reloadButton.text = "Loading…"
+            self.actionReload.enabled = False
+            self.actionReload.text = "Loading…"
             reloader()
 
     def _status(self, online):
@@ -223,7 +231,7 @@ class MonitorPanel(qt.QWidget):
         self.accessSection.visible = False
         self.acknowledgementSection.visible = False
         self.actionsSection.visible = True
-        self.actionClose.enabled = bool(self.host.has_scene())
+        self._refresh_scene_actions()
         self.dashboard.visible = True
         self.statusButton.visible = True
         self._status(False)
@@ -243,14 +251,24 @@ class MonitorPanel(qt.QWidget):
     def save_scene(self):
         self.host.save_scene()
 
+    def _refresh_scene_actions(self):
+        has_scene = bool(self.host.has_scene())
+        self.actionImport.enabled = not has_scene
+        self.actionImport.visible = not has_scene
+        self.actionClose.enabled = has_scene
+        self.actionClose.visible = has_scene
+        self.actionClose.text = "Remove Scene"
+        self.actionSave.enabled = has_scene
+        self.sceneInfo.text = self.host.scene_info() if has_scene else "No scene loaded."
+
     def import_scene(self):
         self.host.import_scene()
-        self.actionClose.enabled = bool(self.host.has_scene())
+        self._refresh_scene_actions()
 
     def close_scene(self):
         if self.host.has_scene():
             self.host.close_scene()
-        self.actionClose.enabled = bool(self.host.has_scene())
+        self._refresh_scene_actions()
 
     def _status_result(self, success, value):
         if self._logged_in:

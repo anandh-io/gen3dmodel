@@ -129,6 +129,21 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def has_scene(self):
         return slicer.mrmlScene.GetNumberOfNodes() > 0
 
+    def scene_info(self):
+        scene = slicer.mrmlScene
+        try:
+            url = str(scene.GetURL() or "")
+        except Exception:
+            url = ""
+        name = Path(url).name if url else "Untitled scene"
+        try:
+            modified = bool(scene.GetModifiedSinceRead())
+        except Exception:
+            modified = False
+        return "Scene: %s  •  Nodes: %d  •  %s" % (
+            name, scene.GetNumberOfNodes(), "Modified" if modified else "Saved"
+        )
+
     def save_scene(self):
         try:
             slicer.util.saveScene()
@@ -149,8 +164,19 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if not str(path).lower().endswith(".mrb"):
                 slicer.util.errorDisplay("Please select a Slicer scene file (.mrb).")
                 return
-            if not slicer.util.loadScene(str(path)):
-                slicer.util.errorDisplay("The selected scene could not be loaded.")
+            progress = qt.QProgressDialog("Loading scene…", "", 0, 0, slicer.util.mainWindow())
+            progress.setWindowTitle("Gen3DMonitor")
+            progress.setWindowModality(qt.Qt.ApplicationModal)
+            progress.setCancelButton(None)
+            progress.show()
+            slicer.app.processEvents()
+            try:
+                if not slicer.util.loadScene(str(path)):
+                    slicer.util.errorDisplay("The selected scene could not be loaded.")
+            finally:
+                progress.close()
+                progress.deleteLater()
+                slicer.app.processEvents()
         except Exception as error:
             slicer.util.errorDisplay("Could not open the scene importer: %s" % error)
 
