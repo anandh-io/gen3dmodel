@@ -14,6 +14,9 @@ NAME = "Gen3DModel"
 VERSION = 2.0
 DISPLAY_NAME = "%s v%.1f" % (NAME, VERSION)
 AI_TITLE = NAME + " AI v%.1f" % VERSION
+# UI-only test credential.  Production authentication will replace this
+# check once the team-account endpoint is connected.
+DEMO_ACCESS_KEY = "GEN3D-DEMO-2026"
 
 UI_STYLE = """
 QWidget { font-size: 12px; }
@@ -240,6 +243,10 @@ class Panel(qt.QWidget):
         self.apiStatusTimer.connect("timeout()", self._check_api_status)
         self.apiStatusTimer.start()
         self._api_status_offline = False
+        self._api_last_success = False
+        self._access_verified = False
+        self._team_logged_in = False
+        self._stored_access_key = str(slicer.app.settings().value("Gen3DModel/TeamAccessKey", "") or "")
         print("Gen3DModel API status monitor: started; interval=15 s; endpoint=/version", flush=True)
         qt.QTimer.singleShot(0, self._check_api_status)
         self.tabs = qt.QTabWidget()
@@ -349,10 +356,10 @@ class Panel(qt.QWidget):
         # The panel itself was delivered by the API, so the initial state is
         # already known to be online. Background checks only change it when a
         # failure is confirmed; they never leave the UI stuck on "Checking…".
-        self.apiStatusButton = qt.QPushButton("Online")
+        self.apiStatusButton = qt.QPushButton("Offline")
         self.apiStatusButton.setEnabled(False)
         self.apiStatusButton.setFixedSize(112, 24)
-        self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #22C55E; color: white; border: none; border-radius: 6px; font-weight: 600; }")
+        self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: 600; }")
         self.apiStatusButton.setObjectName("Gen3DApiStatusButton")
         apply_layout.addWidget(self.apiStatusButton)
         self.reload = qt.QPushButton()
@@ -559,26 +566,65 @@ class Panel(qt.QWidget):
         usage_form = qt.QFormLayout(usage_section)
         usage_form.setContentsMargins(8, 6, 8, 6)
         usage_form.setVerticalSpacing(5)
-        usage_method = qt.QComboBox()
-        usage_method.addItems(["Team account", "Access token"])
-        usage_form.addRow("Authentication", usage_method)
-        usage_identity = qt.QLineEdit()
-        usage_identity.setPlaceholderText("Team ID or username")
-        usage_form.addRow("Team / user", usage_identity)
-        usage_secret = qt.QLineEdit()
-        usage_secret.setPlaceholderText("Enter access key")
-        usage_secret.setEchoMode(qt.QLineEdit.Password)
-        usage_form.addRow("Access key", usage_secret)
+        self.usageSecret = qt.QLineEdit()
+        self.usageSecret.setPlaceholderText("Enter access key")
+        self.usageSecret.setEchoMode(qt.QLineEdit.Password)
+        self.usageSecret.setText(self._stored_access_key)
+        usage_key_row = qt.QWidget()
+        usage_key_layout = qt.QHBoxLayout(usage_key_row)
+        usage_key_layout.setContentsMargins(0, 0, 0, 0)
+        usage_key_layout.setSpacing(5)
+        usage_key_layout.addWidget(self.usageSecret, 1)
+        self.usageEdit = qt.QToolButton()
+        self.usageEdit.setText("✎")
+        self.usageEdit.setToolTip("Edit saved access key")
+        self.usageEdit.setFixedSize(28, 26)
+        self.usageEdit.visible = False
+        self.usageEdit.connect("clicked()", self._edit_access_key)
+        usage_key_layout.addWidget(self.usageEdit)
+        usage_form.addRow("Access Key", usage_key_row)
+
         usage_action_row = qt.QWidget()
         usage_action_layout = qt.QHBoxLayout(usage_action_row)
         usage_action_layout.setContentsMargins(0, 0, 0, 0)
-        usage_sign_in = qt.QPushButton("Sign in")
-        usage_status = qt.QLabel("UI only — authentication backend not connected")
-        usage_status.setObjectName("SectionHint")
-        usage_action_layout.addWidget(usage_sign_in)
-        usage_action_layout.addWidget(usage_status, 1)
+        usage_action_layout.setSpacing(5)
+        self.usageVerify = qt.QPushButton("Verify")
+        self.usageVerify.setFixedWidth(78)
+        self.usageVerify.connect("clicked()", self._verify_access_key)
+        self.usageLogin = qt.QPushButton("Login")
+        self.usageLogin.setFixedWidth(78)
+        self.usageLogin.enabled = False
+        self.usageLogin.visible = False
+        self.usageLogin.connect("clicked()", self._login_team)
+        self.usageLogout = qt.QPushButton("Logout")
+        self.usageLogout.setFixedWidth(78)
+        self.usageLogout.enabled = False
+        self.usageLogout.visible = False
+        self.usageLogout.connect("clicked()", self._logout_team)
+        usage_action_layout.addWidget(self.usageVerify)
+        usage_action_layout.addWidget(self.usageLogin)
+        usage_action_layout.addWidget(self.usageLogout)
+        usage_action_layout.addStretch(1)
         usage_form.addRow(usage_action_row)
-        usage_sign_in.setToolTip("Authentication UI placeholder; no credentials are sent or saved yet.")
+        self.usageStatus = qt.QLabel("Access key required. Login is required for Online status.")
+        self.usageStatus.setObjectName("SectionHint")
+        self.usageStatus.wordWrap = True
+        usage_form.addRow(self.usageStatus)
+        self._access_verified = bool(self._stored_access_key == DEMO_ACCESS_KEY)
+        if self._access_verified:
+            self.usageSecret.setReadOnly(True)
+            self.usageVerify.enabled = False
+            self.usageEdit.enabled = True
+            self.usageEdit.visible = True
+            self.usageLogin.enabled = True
+            self.usageLogin.visible = True
+            self.usageLogout.visible = True
+            self.usageStatus.setText("Access key verified. Click Login to start work.")
+        else:
+            self.usageEdit.enabled = False
+            self.usageEdit.visible = False
+            self.usageLogin.visible = False
+            self.usageLogout.visible = False
         layout.addWidget(usage_section)
         results_form = group("Results")
         self.status = qt.QLabel("Ready. Select an input CT and review the settings.")
@@ -645,26 +691,96 @@ class Panel(qt.QWidget):
         self._build_export_tab()
         self._sync_editor()
 
+    def _set_api_button_state(self, online):
+        """Reflect the authenticated API state in the compact status button."""
+        if not hasattr(self, "apiStatusButton"):
+            return
+        if online:
+            self.apiStatusButton.text = "Online"
+            self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #22C55E; color: white; border: none; border-radius: 6px; font-weight: 600; }")
+            self.apiStatusButton.setToolTip("Logged in and API online")
+        else:
+            self.apiStatusButton.text = "Offline"
+            self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: 600; }")
+            self.apiStatusButton.setToolTip("Login and API connectivity are required")
+
+    def _verify_access_key(self):
+        """Verify and persist the UI test key without sending it anywhere."""
+        key = str(self.usageSecret.text or "").strip()
+        if key == DEMO_ACCESS_KEY:
+            slicer.app.settings().setValue("Gen3DModel/TeamAccessKey", key)
+            self._stored_access_key = key
+            self._access_verified = True
+            self._team_logged_in = False
+            self.usageSecret.setReadOnly(True)
+            self.usageVerify.enabled = False
+            self.usageEdit.enabled = True
+            self.usageEdit.visible = True
+            self.usageLogin.enabled = True
+            self.usageLogout.enabled = False
+            self.usageLogin.visible = True
+            self.usageLogout.visible = True
+            self.usageStatus.setText("Access key verified. Click Login to start work.")
+        else:
+            self._access_verified = False
+            self._team_logged_in = False
+            self.usageLogin.enabled = False
+            self.usageLogout.enabled = False
+            self.usageLogin.visible = False
+            self.usageLogout.visible = False
+            self.usageEdit.enabled = False
+            self.usageStatus.setText("Access key not recognised. Enter the test key and verify again.")
+            self._set_api_button_state(False)
+
+    def _edit_access_key(self):
+        self._access_verified = False
+        self._team_logged_in = False
+        self.usageSecret.setReadOnly(False)
+        self.usageSecret.enabled = True
+        self.usageSecret.selectAll()
+        self.usageVerify.enabled = True
+        self.usageEdit.enabled = False
+        self.usageEdit.visible = False
+        self.usageLogin.enabled = False
+        self.usageLogout.enabled = False
+        self.usageLogin.visible = False
+        self.usageLogout.visible = False
+        self.usageStatus.setText("Enter a new access key, then click Verify.")
+        self._set_api_button_state(False)
+
+    def _login_team(self):
+        if not self._access_verified:
+            return
+        self._team_logged_in = True
+        self.usageLogin.enabled = False
+        self.usageLogout.enabled = True
+        self.usageStatus.setText("Logged in. Checking API connection…")
+        self._set_api_button_state(False)
+        self._check_api_status()
+
+    def _logout_team(self):
+        self._team_logged_in = False
+        self.usageLogin.enabled = bool(self._access_verified)
+        self.usageLogout.enabled = False
+        self.usageStatus.setText("Logged out. Login is required for Online status.")
+        self._set_api_button_state(False)
+
     def _check_api_status(self):
         checker = getattr(self.host, "check_api_status", None)
         if checker is not None:
             checker(self._api_status_result)
 
     def _api_status_result(self, success, value):
-        self._api_status_offline = not bool(success)
-        if hasattr(self, "apiStatusButton"):
-            if success:
-                self.apiStatusButton.text = "Online"
-                self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #22C55E; color: white; border: none; border-radius: 6px; font-weight: 600; }")
-                self.apiStatusButton.setToolTip("API online")
-            else:
-                self.apiStatusButton.text = "Offline"
-                self.apiStatusButton.setStyleSheet("QPushButton#Gen3DApiStatusButton, QPushButton#Gen3DApiStatusButton:disabled { background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: 600; }")
-                self.apiStatusButton.setToolTip("API offline or unavailable")
+        self._api_last_success = bool(success)
+        authenticated_online = bool(success) and self._access_verified and self._team_logged_in
+        self._api_status_offline = not authenticated_online
+        self._set_api_button_state(authenticated_online)
+        if hasattr(self, "usageStatus") and self._team_logged_in:
+            self.usageStatus.setText("Logged in. API online." if authenticated_online else "Logged in, but API is offline or unavailable.")
         if success:
             self.apiStatus.visible = True
             self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #22C55E; border: 1px solid #86EFAC; border-radius: 6px; }")
-            self.apiStatus.setToolTip("API online")
+            self.apiStatus.setToolTip("API reachable")
         else:
             self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #EF4444; border: 1px solid #FCA5A5; border-radius: 6px; }")
             self.apiStatus.setToolTip("API offline or unavailable")
