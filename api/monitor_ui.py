@@ -144,9 +144,11 @@ class MonitorPanel(qt.QWidget):
         actions_layout.setContentsMargins(8, 6, 8, 6)
         actions_layout.setSpacing(5)
         content_row = qt.QWidget()
-        content_layout = qt.QVBoxLayout(content_row)
+        content_layout = qt.QHBoxLayout(content_row)
         content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(5)
+        content_layout.setSpacing(10)
+        content_layout.setStretch(0, 1)
+        content_layout.setStretch(1, 1)
         info_column = qt.QWidget()
         info_column.setStyleSheet("QWidget { border: none; background: transparent; }")
         info_layout = qt.QVBoxLayout(info_column)
@@ -174,7 +176,7 @@ class MonitorPanel(qt.QWidget):
         self.sceneInfo.setStyleSheet("color: #222222; font-size: 11px; border: none;")
         self.sceneInfo.setMinimumHeight(100)
         info_layout.addWidget(self.sceneInfo)
-        content_layout.addWidget(info_column)
+        content_layout.addWidget(info_column, 1)
         action_row = qt.QWidget()
         action_row_layout = qt.QVBoxLayout(action_row)
         action_row_layout.setContentsMargins(0, 0, 0, 0)
@@ -200,24 +202,18 @@ class MonitorPanel(qt.QWidget):
         self.actionSave.connect("clicked()", self.save_scene)
         self.actionImport.connect("clicked()", self.import_scene)
         self.actionClose.connect("clicked()", self.close_scene)
-        action_grid = qt.QGridLayout()
-        action_grid.setContentsMargins(0, 0, 0, 0)
-        action_grid.setHorizontalSpacing(5)
-        action_grid.setVerticalSpacing(5)
-        for column in range(3):
-            action_grid.setColumnStretch(column, 1)
-        action_grid.addWidget(self.actionLogout, 0, 0)
-        action_grid.addWidget(self.actionReload, 0, 1)
-        action_grid.addWidget(self.actionSave, 0, 2)
-        action_grid.addWidget(self.actionImport, 1, 0)
-        action_grid.addWidget(self.actionClose, 1, 1)
-        action_row_layout.addLayout(action_grid)
+        action_row_layout.addWidget(self.actionLogout)
+        action_row_layout.addWidget(self.actionReload)
+        action_row_layout.addWidget(self.actionSave)
+        action_row_layout.addWidget(self.actionImport)
+        action_row_layout.addWidget(self.actionClose)
+        action_row_layout.addStretch(1)
         action_column = qt.QWidget()
         action_column_layout = qt.QVBoxLayout(action_column)
         action_column_layout.setContentsMargins(0, 0, 0, 0)
         action_column_layout.addWidget(action_row)
         action_column_layout.addStretch(1)
-        content_layout.addWidget(action_column)
+        content_layout.insertWidget(0, action_column, 1)
         actions_layout.addWidget(content_row)
         self.actionsSection.visible = False
         layout.addWidget(self.actionsSection)
@@ -395,7 +391,15 @@ class MonitorPanel(qt.QWidget):
         self.statusDot.visible = True
 
     def save_scene(self):
-        self.host.save_scene()
+        saved = self.host.save_scene()
+        if saved:
+            self.actionSave.text = "Saved ✓"
+            self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
+            qt.QTimer.singleShot(1800, self._reset_save_button)
+
+    def _reset_save_button(self):
+        self.actionSave.text = "Save"
+        self.actionSave.setStyleSheet("")
 
     def start_patient_session(self):
         starter = getattr(self.host, "start_patient_session", None)

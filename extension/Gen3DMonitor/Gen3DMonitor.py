@@ -651,8 +651,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 return
             if not slicer.util.saveScene(filename):
                 raise RuntimeError("Slicer could not save the scene to %s" % filename)
+            return True
         except Exception as error:
             slicer.util.errorDisplay("Could not save the current scene: %s" % error)
+            return False
 
     def import_scene(self):
         try:
