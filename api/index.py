@@ -105,6 +105,35 @@ async def verify_access_key(request: Request):
     return {"verified": True, **record}
 
 
+@app.post("/monitor/auth/verify")
+async def verify_monitor_access_token(request: Request):
+    """Validate credentials for the separate clinical monitoring module."""
+    try:
+        body = await request.json()
+    except Exception:
+        return {"verified": False}
+    if not isinstance(body, dict) or not isinstance(body.get("access_token"), str):
+        return {"verified": False}
+    access_token = body["access_token"].strip()
+    if not access_token or len(access_token) > 256:
+        return {"verified": False}
+    try:
+        record = database().team_credentials.find_one(
+            {"access_key": access_token},
+            {"_id": 0, "team_name": 1, "user_name": 1, "role": 1},
+        )
+    except Exception:
+        raise HTTPException(status_code=503, detail="Credential service is unavailable.")
+    return {"verified": record is not None, **(record or {})}
+
+
+@app.get("/monitor/ui", response_class=PlainTextResponse)
+def get_monitor_ui_code():
+    """Return only the UI for the separate clinical monitoring module."""
+    source = Path(__file__).with_name("monitor_ui.py").read_text(encoding="utf-8")
+    return PlainTextResponse(source, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/pipeline", openapi_extra={"requestBody": {"required": False, "content": {"application/json": {"schema": request_schema()}}}})
 async def post_pipeline(request: Request):
     raw = bytearray()

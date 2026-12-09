@@ -1,0 +1,166 @@
+"""Server-owned UI for the separate Gen3D clinical monitoring module.
+
+This intentionally contains only access verification, Login/Logout, and the
+online status/dashboard shell. Monitoring metrics can be added later without
+changing the Slicer transport module.
+"""
+import qt
+import slicer
+
+MONITOR_STYLE = """
+QWidget { font-size: 12px; }
+QFrame#MonitorHeader { background: #ECFDF5; border: 1px solid #8ED8BA; border-radius: 6px; }
+QLabel#MonitorTitle { color: #115E59; font-size: 17px; font-weight: bold; }
+QLineEdit { min-height: 24px; padding: 1px 7px; border: 1px solid palette(mid); border-radius: 6px; }
+QPushButton { min-height: 24px; padding: 2px 10px; border: 1px solid #8ED8BA; border-radius: 6px; }
+QPushButton:hover { border-color: #0F766E; }
+QGroupBox { border: none; border-top: 2px solid #8ED8BA; margin-top: 10px; padding-top: 6px; }
+QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 5px; color: #115E59; font-weight: 600; }
+QLabel#MonitorHint { color: palette(mid); font-size: 11px; }
+"""
+
+
+class MonitorPanel(qt.QWidget):
+    def __init__(self, host):
+        super().__init__()
+        self.host = host
+        self._token = ""
+        self._verified = False
+        self._logged_in = False
+        self.setStyleSheet(MONITOR_STYLE)
+        layout = qt.QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(7)
+
+        header = qt.QFrame()
+        header.setObjectName("MonitorHeader")
+        header_layout = qt.QHBoxLayout(header)
+        header_layout.setContentsMargins(10, 7, 10, 7)
+        try:
+            logo = qt.QLabel()
+            logo.setPixmap(self.host.parent.icon.pixmap(34, 34))
+            header_layout.addWidget(logo)
+        except Exception:
+            pass
+        title = qt.QLabel("Gen3D Clinical Monitor")
+        title.setObjectName("MonitorTitle")
+        header_layout.addWidget(title)
+        header_layout.addStretch(1)
+        layout.addWidget(header)
+
+        auth = qt.QGroupBox("Access")
+        auth_form = qt.QFormLayout(auth)
+        auth_form.setContentsMargins(8, 8, 8, 8)
+        key_row = qt.QWidget()
+        key_layout = qt.QHBoxLayout(key_row)
+        key_layout.setContentsMargins(0, 0, 0, 0)
+        key_layout.setSpacing(5)
+        self.tokenEdit = qt.QLineEdit()
+        self.tokenEdit.setEchoMode(qt.QLineEdit.Password)
+        self.tokenEdit.setPlaceholderText("Access token")
+        self.verifyButton = qt.QPushButton("Verify")
+        self.verifyButton.setFixedWidth(78)
+        self.verifyButton.connect("clicked()", self.verify_token)
+        key_layout.addWidget(self.tokenEdit, 1)
+        key_layout.addWidget(self.verifyButton)
+        auth_form.addRow("Access token", key_row)
+        self.authHint = qt.QLabel("")
+        self.authHint.setObjectName("MonitorHint")
+        self.authHint.visible = False
+        auth_form.addRow(self.authHint)
+        layout.addWidget(auth)
+
+        self.sessionRow = qt.QWidget()
+        session_layout = qt.QHBoxLayout(self.sessionRow)
+        session_layout.setContentsMargins(0, 0, 0, 0)
+        session_layout.setSpacing(5)
+        self.loginButton = qt.QPushButton("Login")
+        self.logoutButton = qt.QPushButton("Logout")
+        self.loginButton.enabled = False
+        self.logoutButton.enabled = False
+        self.loginButton.connect("clicked()", self.login)
+        self.logoutButton.connect("clicked()", self.logout)
+        session_layout.addWidget(self.loginButton)
+        session_layout.addWidget(self.logoutButton)
+        session_layout.addStretch(1)
+        self.sessionRow.visible = False
+        layout.addWidget(self.sessionRow)
+
+        self.statusButton = qt.QPushButton("Offline")
+        self.statusButton.setEnabled(False)
+        self.statusButton.setFixedHeight(26)
+        self.statusButton.visible = False
+        layout.addWidget(self.statusButton)
+
+        self.dashboard = qt.QLabel("Monitoring dashboard is ready for the next implementation phase.")
+        self.dashboard.setObjectName("MonitorHint")
+        self.dashboard.wordWrap = True
+        self.dashboard.visible = False
+        layout.addWidget(self.dashboard)
+        layout.addStretch(1)
+
+    def _status(self, online):
+        self.statusButton.text = "Online" if online else "Offline"
+        color = "#16A34A" if online else "#DC2626"
+        self.statusButton.setStyleSheet("QPushButton { background: %s; color: white; border: none; font-weight: 600; }" % color)
+
+    def verify_token(self):
+        token = str(self.tokenEdit.text or "").strip()
+        if not token:
+            self.authHint.text = "Enter an access token."
+            self.authHint.visible = True
+            return
+        self.verifyButton.enabled = False
+        self.verifyButton.text = "Verifying…"
+        self.tokenEdit.enabled = False
+        self.authHint.text = ""
+        self.authHint.visible = False
+        self.host.verify_monitor_token(token, self._token_result)
+
+    def _token_result(self, success, value):
+        self.verifyButton.enabled = True
+        self.verifyButton.text = "Verify"
+        self.tokenEdit.enabled = True
+        if success:
+            self._token = str(self.tokenEdit.text or "").strip()
+            self._verified = True
+            self.sessionRow.visible = True
+            self.loginButton.enabled = True
+            self.logoutButton.enabled = False
+            self.authHint.text = "Access token verified. Click Login to start monitoring."
+            self.authHint.visible = True
+        else:
+            self._verified = False
+            self._logged_in = False
+            self.sessionRow.visible = False
+            self.statusButton.visible = False
+            self.dashboard.visible = False
+            self.authHint.text = "Access token is invalid or unavailable."
+            self.authHint.visible = True
+
+    def login(self):
+        if not self._verified:
+            return
+        self._logged_in = True
+        self.loginButton.enabled = False
+        self.logoutButton.enabled = True
+        self.dashboard.visible = True
+        self.statusButton.visible = True
+        self._status(False)
+        self.host.check_monitor_status(self._status_result)
+
+    def logout(self):
+        self._logged_in = False
+        self.loginButton.enabled = True
+        self.logoutButton.enabled = False
+        self.dashboard.visible = False
+        self.statusButton.visible = False
+
+    def _status_result(self, success, value):
+        if self._logged_in:
+            self.statusButton.visible = True
+            self._status(bool(success))
+
+
+def create_panel(host):
+    return MonitorPanel(host)

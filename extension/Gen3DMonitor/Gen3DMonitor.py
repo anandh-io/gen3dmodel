@@ -1,0 +1,109 @@
+"""Minimal API-owned clinical monitoring shell for 3D Slicer."""
+import json
+import queue
+import threading
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+import qt
+import slicer
+from slicer.ScriptedLoadableModule import ScriptedLoadableModule, ScriptedLoadableModuleWidget
+
+BASE_URL = "https://scripts-iitmed.vercel.app"
+NAME = "Gen3DMonitor"
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class Gen3DMonitor(ScriptedLoadableModule):
+    def __init__(self, parent):
+        super().__init__(parent)
+        parent.title = NAME
+        parent.icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
+        parent.categories = ["Segmentation"]
+        parent.contributors = ["Anandh S (IIT Madras)"]
+        parent.helpText = "Clinical monitoring shell for Gen3DModel workflows."
+
+
+class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
+    def setup(self):
+        self.layout.setAlignment(qt.Qt.AlignTop)
+        self.layout.setSpacing(5)
+        self.results = queue.Queue()
+        self.pending = False
+        self.loading = qt.QLabel("Loading Gen3D Monitor…")
+        self.layout.addWidget(self.loading)
+        self.content = qt.QWidget()
+        self.contentLayout = qt.QVBoxLayout(self.content)
+        self.contentLayout.setContentsMargins(0, 0, 0, 0)
+        self.layout.addWidget(self.content, 1)
+        self.timer = qt.QTimer(self)
+        self.timer.setInterval(100)
+        self.timer.connect("timeout()", self.poll)
+        self.timer.start()
+        qt.QTimer.singleShot(0, self.load_ui)
+
+    def request(self, path, payload, callback):
+        if self.pending:
+            return
+        self.pending = True
+        data = None
+        headers = {"Accept": "application/json"}
+        if payload is not None:
+            data = json.dumps(payload, allow_nan=False).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        def work():
+            try:
+                request = Request(BASE_URL + path, data=data, headers=headers)
+                with build_opener(NoRedirect()).open(request, timeout=15) as response:
+                    raw = response.read(4 * 1024 * 1024 + 1)
+                    if len(raw) > 4 * 1024 * 1024:
+                        raise ValueError("Monitor API response is too large")
+                    value = raw.decode("utf-8")
+                self.results.put((callback, True, value))
+            except Exception as error:
+                self.results.put((callback, False, error))
+        threading.Thread(target=work, daemon=True).start()
+
+    def load_ui(self):
+        self.loading.text = "Loading Gen3D Monitor…"
+        self.request("/monitor/ui", None, self.install_ui)
+
+    def install_ui(self, success, value):
+        if not success:
+            self.loading.text = "Unable to load Gen3D Monitor UI: %s" % value
+            return
+        namespace = {"__name__": "gen3dmonitor_remote_ui"}
+        exec(compile(value, "<Gen3DMonitor API UI>", "exec"), namespace)
+        self.panel = namespace["create_panel"](self)
+        self.contentLayout.addWidget(self.panel)
+        self.loading.hide()
+
+    def verify_monitor_token(self, token, callback):
+        self.request("/monitor/auth/verify", {"access_token": token}, callback)
+
+    def check_monitor_status(self, callback):
+        self.request("/version", None, lambda success, value: callback(success, value))
+
+    def poll(self):
+        try:
+            callback, success, value = self.results.get_nowait()
+        except queue.Empty:
+            return
+        self.pending = False
+        try:
+            callback(success, value if not success or not isinstance(value, str) else self._decode(value))
+        except Exception as error:
+            if hasattr(self, "loading"):
+                self.loading.text = "Gen3D Monitor error: %s" % error
+
+    @staticmethod
+    def _decode(value):
+        try:
+            return json.loads(value)
+        except Exception:
+            return value
