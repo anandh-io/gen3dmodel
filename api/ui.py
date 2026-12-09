@@ -570,6 +570,7 @@ class Panel(qt.QWidget):
         self.usageSecret.setPlaceholderText("Enter access key")
         self.usageSecret.setEchoMode(qt.QLineEdit.Password)
         self.usageSecret.setText(self._stored_access_key)
+        self.usageSecret.setStyleSheet("QLineEdit { min-height: 22px; padding: 1px 7px; border: 1px solid #AAB4C0; border-radius: 6px; background: #FFFFFF; color: #243447; } QLineEdit:focus { border: 1px solid #1976D2; }")
         usage_key_row = qt.QWidget()
         usage_key_layout = qt.QHBoxLayout(usage_key_row)
         usage_key_layout.setContentsMargins(0, 0, 0, 0)
@@ -577,6 +578,7 @@ class Panel(qt.QWidget):
         usage_key_layout.addWidget(self.usageSecret, 1)
         self.usageVerify = qt.QPushButton("Verify")
         self.usageVerify.setFixedWidth(78)
+        self.usageVerify.setStyleSheet("QPushButton { min-height: 24px; border: 1px solid #AAB4C0; border-radius: 6px; background: palette(button); color: palette(button-text); padding: 2px 8px; } QPushButton:hover { border-color: #1976D2; }")
         self.usageVerify.connect("clicked()", self._verify_access_key)
         usage_key_layout.addWidget(self.usageVerify)
         self.usageVerified = qt.QLabel("✓")
@@ -613,9 +615,10 @@ class Panel(qt.QWidget):
         usage_action_layout.addWidget(self.usageLogout)
         usage_action_layout.addStretch(1)
         usage_form.addRow(usage_action_row)
-        self.usageStatus = qt.QLabel("Access key required. Login is required for Online status.")
+        self.usageStatus = qt.QLabel("")
         self.usageStatus.setObjectName("SectionHint")
         self.usageStatus.wordWrap = True
+        self.usageStatus.visible = False
         usage_form.addRow(self.usageStatus)
         self._access_verified = bool(self._stored_access_key == DEMO_ACCESS_KEY)
         if self._access_verified:
