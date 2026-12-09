@@ -5,12 +5,14 @@ online status/dashboard shell. Monitoring metrics can be added later without
 changing the Slicer transport module.
 """
 import qt
+import ctk
 import slicer
 
 MONITOR_STYLE = """
 QWidget { font-size: 12px; }
 QFrame#MonitorHeader { background: #ECFDF5; border: 1px solid #8ED8BA; border-radius: 6px; }
 QLabel#MonitorTitle { color: #115E59; font-size: 17px; font-weight: bold; }
+QLabel#MonitorSubtitle { color: #0F766E; font-size: 11px; }
 QLineEdit { min-height: 24px; padding: 1px 7px; border: 1px solid palette(mid); border-radius: 6px; }
 QPushButton { min-height: 24px; padding: 2px 10px; border: 1px solid #8ED8BA; border-radius: 6px; }
 QPushButton:hover { border-color: #0F766E; }
@@ -42,11 +44,35 @@ class MonitorPanel(qt.QWidget):
             header_layout.addWidget(logo)
         except Exception:
             pass
-        title = qt.QLabel("Gen3D Clinical Monitor")
+        heading = qt.QVBoxLayout()
+        heading.setSpacing(1)
+        title_row = qt.QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title = qt.QLabel("Gen3DMonitor")
         title.setObjectName("MonitorTitle")
-        header_layout.addWidget(title)
+        title_row.addWidget(title)
+        title_row.addStretch(1)
+        version = qt.QLabel("v1.0")
+        version.setStyleSheet("color: #0F766E; font-size: 10px;")
+        title_row.addWidget(version)
+        heading.addLayout(title_row)
+        subtitle = qt.QLabel("Clinical Team Usage Monitor")
+        subtitle.setObjectName("MonitorSubtitle")
+        heading.addWidget(subtitle)
+        header_layout.addLayout(heading)
         header_layout.addStretch(1)
         layout.addWidget(header)
+
+        acknowledgement = ctk.ctkCollapsibleButton()
+        acknowledgement.text = "Acknowledgement"
+        acknowledgement.collapsed = True
+        acknowledgement.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        acknowledgement.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
+        acknowledgement_text = qt.QLabel("<b>Gen3DMonitor v1.0</b> - Clinical workflow monitoring shell.<br><br>Built for medical teams to review authenticated workflow usage. Monitoring metrics and slice-level audit views will be added through the API in a later phase.")
+        acknowledgement_text.wordWrap = True
+        acknowledgement_text.setStyleSheet("color: #344054; font-size: 11px; padding: 6px 8px 8px 8px;")
+        qt.QVBoxLayout(acknowledgement).addWidget(acknowledgement_text)
+        layout.addWidget(acknowledgement)
 
         auth = qt.QGroupBox("Access")
         auth_form = qt.QFormLayout(auth)
