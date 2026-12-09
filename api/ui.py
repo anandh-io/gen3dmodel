@@ -223,17 +223,8 @@ class Panel(qt.QWidget):
         status_layout.setContentsMargins(0, 0, 0, 0)
         status_layout.setSpacing(5)
         self.statusRow = status_row
-        self.apiStatus = qt.QLabel()
-        self.apiStatus.setObjectName("Gen3DApiStatus")
-        self.apiStatus.setFixedSize(12, 12)
-        self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #22C55E; border: 1px solid #86EFAC; border-radius: 6px; }")
-        self.apiStatus.setAlignment(qt.Qt.AlignCenter)
-        self.apiStatus.setToolTip("Checking API connection…")
         status_layout.addWidget(self.loadingStatus, 1)
         root_layout.addWidget(status_row)
-        self.apiStatusBlink = qt.QTimer(self)
-        self.apiStatusBlink.setInterval(500)
-        self.apiStatusBlink.connect("timeout()", self._blink_api_status)
         self.apiStatusTimer = qt.QTimer(self)
         self.apiStatusTimer.setInterval(15000)
         self.apiStatusTimer.connect("timeout()", self._check_api_status)
@@ -811,19 +802,10 @@ class Panel(qt.QWidget):
         self._set_api_button_state(authenticated_online)
         if hasattr(self, "usageStatus") and self._team_logged_in:
             self.usageStatus.setText("Logged in. API online." if authenticated_online else "Logged in, but API is offline or unavailable.")
-        if success:
-            self.apiStatus.visible = True
-            self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #22C55E; border: 1px solid #86EFAC; border-radius: 6px; }")
-            self.apiStatus.setToolTip("API reachable")
-        else:
-            self.apiStatus.setStyleSheet("QLabel#Gen3DApiStatus { background: #EF4444; border: 1px solid #FCA5A5; border-radius: 6px; }")
-            self.apiStatus.setToolTip("API offline or unavailable")
-            self.apiStatusBlink.stop()
-
     def _blink_api_status(self):
-        # Kept for compatibility with older panel instances; status is now
-        # deliberately static to avoid visual interference with Slicer views.
-        self.apiStatus.visible = True
+        # Kept for compatibility with older panel instances; no floating
+        # indicator widget is created.
+        return
 
     def _build_editor_tab(self):
         self.editorPage = qt.QWidget()

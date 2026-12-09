@@ -41,7 +41,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.contentLayout = qt.QVBoxLayout(self.content)
         self.contentLayout.setContentsMargins(0, 0, 0, 0)
         self.layout.addWidget(self.content, 1)
-        self.timer = qt.QTimer(self)
+        # PythonQt's QTimer wrapper in Slicer accepts the no-argument form.
+        self.timer = qt.QTimer()
         self.timer.setInterval(100)
         self.timer.connect("timeout()", self.poll)
         self.timer.start()
