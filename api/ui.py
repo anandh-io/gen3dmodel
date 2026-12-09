@@ -246,6 +246,7 @@ class Panel(qt.QWidget):
         self.tabs.setDocumentMode(False)
         self.tabs.setTabPosition(qt.QTabWidget.North)
         self.tabs.setUsesScrollButtons(False)
+        self.tabs.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
         self.tabs.setStyleSheet("""
             QTabWidget#Gen3DWorkflowTabs { background: transparent; border: 0; }
             QTabWidget#Gen3DWorkflowTabs::pane { background: palette(base);
@@ -262,7 +263,7 @@ class Panel(qt.QWidget):
                 margin-bottom: -1px; }
             QTabWidget#Gen3DWorkflowTabs QTabBar::tab:!selected { margin-top: 7px; }
         """)
-        root_layout.addWidget(self.tabs, 1)
+        root_layout.addWidget(self.tabs, 0)
         self.pipelinePage = qt.QWidget()
         layout = qt.QVBoxLayout(self.pipelinePage)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -272,19 +273,23 @@ class Panel(qt.QWidget):
 
         acknowledgement = ctk.ctkCollapsibleButton()
         acknowledgement.text = "Acknowledgement"
-        acknowledgement.collapsed = True
+        acknowledgement.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        acknowledgement.collapsed = False
         acknowledgement.setStyleSheet("ctkCollapsibleButton { border-top: none; margin-top: 0px; padding-top: 4px; }")
         acknowledgement_label = qt.QLabel(ACKNOWLEDGEMENT_TEXT)
         acknowledgement_label.wordWrap = True
         acknowledgement_label.setObjectName("AcknowledgementText")
         acknowledgement_label.setMargin(2)
         qt.QVBoxLayout(acknowledgement).addWidget(acknowledgement_label)
+        acknowledgement.collapsed = True
         layout.addWidget(acknowledgement)
+        layout.setAlignment(qt.Qt.AlignTop)
 
         def group(title):
             box = ctk.ctkCollapsibleButton()
             box.text = title
             box.collapsed = False
+            box.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
             box.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid palette(mid); padding-top: 7px; margin-top: 4px; }")
             layout.addWidget(box)
             self.groups[title] = box
