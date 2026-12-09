@@ -40,7 +40,10 @@ class MonitorPanel(qt.QWidget):
         header_layout.setContentsMargins(10, 7, 10, 7)
         try:
             logo = qt.QLabel()
-            logo.setPixmap(self.host.parent.icon.pixmap(34, 34))
+            icon = getattr(self.host, "monitor_icon", None)
+            if icon is None:
+                icon = self.host.parent.icon
+            logo.setPixmap(icon.pixmap(34, 34))
             header_layout.addWidget(logo)
         except Exception:
             pass
@@ -136,6 +139,9 @@ class MonitorPanel(qt.QWidget):
         self.actionSave = qt.QPushButton("Save")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
+        for button, width in ((self.actionLogout, 78), (self.actionSave, 78),
+                              (self.actionImport, 100), (self.actionClose, 100)):
+            button.setFixedWidth(width)
         self.actionLogout.connect("clicked()", self.logout)
         self.actionSave.connect("clicked()", self.save_scene)
         self.actionImport.connect("clicked()", self.import_scene)

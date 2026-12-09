@@ -51,6 +51,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.layout.setSpacing(5)
         self.results = queue.Queue()
         self.pending = False
+        self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
         self.loading = qt.QLabel("Loading Gen3D Monitor…")
         self.layout.addWidget(self.loading)
         self.content = qt.QWidget()
@@ -136,7 +137,20 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def import_scene(self):
         try:
-            slicer.util.openLoadSceneDialog()
+            selected = qt.QFileDialog.getOpenFileName(
+                slicer.util.mainWindow(),
+                "Import Slicer Scene",
+                "",
+                "Slicer scene (*.mrb)",
+            )
+            path = selected[0] if isinstance(selected, (tuple, list)) else selected
+            if not path:
+                return
+            if not str(path).lower().endswith(".mrb"):
+                slicer.util.errorDisplay("Please select a Slicer scene file (.mrb).")
+                return
+            if not slicer.util.loadScene(str(path)):
+                slicer.util.errorDisplay("The selected scene could not be loaded.")
         except Exception as error:
             slicer.util.errorDisplay("Could not open the scene importer: %s" % error)
 
