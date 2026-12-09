@@ -127,10 +127,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.request("/version", None, lambda success, value: callback(success, value))
 
     def has_scene(self):
-        scene = slicer.mrmlScene
-        if str(scene.GetURL() or ""):
-            return True
-        return bool(self._scene_data_nodes())
+        return self._scene_name().upper().startswith("HAN_")
 
     def _scene_data_nodes(self):
         nodes = []
@@ -147,6 +144,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     nodes.append(node)
         return nodes
 
+    def _scene_name(self):
+        url = str(slicer.mrmlScene.GetURL() or "")
+        if url:
+            return Path(url).stem
+        data_nodes = self._scene_data_nodes()
+        return str(data_nodes[0].GetName() or "") if data_nodes else ""
+
     def scene_info(self):
         scene = slicer.mrmlScene
         try:
@@ -154,7 +158,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             url = ""
         data_nodes = self._scene_data_nodes()
-        name = Path(url).stem if url else (str(data_nodes[0].GetName() or "Untitled scene") if data_nodes else "Untitled scene")
+        name = self._scene_name() or "Untitled scene"
         try:
             modified = bool(scene.GetModifiedSinceRead())
         except Exception:

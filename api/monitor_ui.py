@@ -155,9 +155,6 @@ class MonitorPanel(qt.QWidget):
         status_layout.addWidget(self.statusText)
         status_layout.addStretch(1)
         actions_layout.addWidget(status_row)
-        self.statusBlink = qt.QTimer(self)
-        self.statusBlink.setInterval(500)
-        self.statusBlink.connect("timeout()", self._blink_status)
         self.sceneInfo = qt.QLabel("No scene loaded.")
         self.sceneInfo.setObjectName("MonitorHint")
         self.sceneInfo.wordWrap = True
@@ -220,7 +217,7 @@ class MonitorPanel(qt.QWidget):
         self.statusDot.setStyleSheet("QLabel { background: %s; border-radius: 5px; }" % color)
 
     def _blink_status(self):
-        self.statusDot.visible = not self.statusDot.visible
+        self.statusDot.visible = True
 
     def verify_token(self):
         token = str(self.tokenEdit.text or "").strip()
@@ -276,7 +273,6 @@ class MonitorPanel(qt.QWidget):
         self.editToken.visible = False
         self.sessionRow.visible = False
         self.actionsSection.visible = False
-        self.statusBlink.stop()
         self.authHint.text = "Enter the token and click Verify."
         self.authHint.visible = True
 
@@ -292,7 +288,6 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = True
         self._refresh_scene_actions()
         self.dashboard.visible = True
-        self.statusBlink.start()
         self._status(False)
         self.host.check_monitor_status(self._status_result)
 
@@ -305,7 +300,6 @@ class MonitorPanel(qt.QWidget):
         self.acknowledgementSection.visible = True
         self.actionsSection.visible = False
         self.dashboard.visible = False
-        self.statusBlink.stop()
         self.statusDot.visible = True
 
     def save_scene(self):
