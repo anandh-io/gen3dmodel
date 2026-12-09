@@ -286,20 +286,6 @@ class Panel(qt.QWidget):
         layout.addWidget(acknowledgement)
         layout.setAlignment(qt.Qt.AlignTop)
 
-        usage_section = ctk.ctkCollapsibleButton()
-        usage_section.text = "License & Team Usage"
-        usage_section.collapsed = True
-        usage_section.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
-        usage_section.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid palette(mid); padding-top: 7px; margin-top: 4px; }")
-        usage_label = qt.QLabel(
-            "Internal team access and usage tracking settings will be configured here.\n"
-            "Credential and session controls are reserved for the backend integration."
-        )
-        usage_label.wordWrap = True
-        usage_label.setObjectName("SectionHint")
-        qt.QVBoxLayout(usage_section).addWidget(usage_label)
-        layout.addWidget(usage_section)
-
         def group(title):
             box = ctk.ctkCollapsibleButton()
             box.text = title
@@ -565,6 +551,35 @@ class Panel(qt.QWidget):
             button.setFixedSize(100, 30)
             button.connect("clicked()", callback)
             button_layout.addWidget(button)
+        usage_section = ctk.ctkCollapsibleButton()
+        usage_section.text = "License & Team Usage"
+        usage_section.collapsed = True
+        usage_section.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        usage_section.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid palette(mid); padding-top: 7px; margin-top: 4px; }")
+        usage_form = qt.QFormLayout(usage_section)
+        usage_form.setContentsMargins(8, 6, 8, 6)
+        usage_form.setVerticalSpacing(5)
+        usage_method = qt.QComboBox()
+        usage_method.addItems(["Team account", "Access token"])
+        usage_form.addRow("Authentication", usage_method)
+        usage_identity = qt.QLineEdit()
+        usage_identity.setPlaceholderText("Team ID or username")
+        usage_form.addRow("Team / user", usage_identity)
+        usage_secret = qt.QLineEdit()
+        usage_secret.setPlaceholderText("Enter access key")
+        usage_secret.setEchoMode(qt.QLineEdit.Password)
+        usage_form.addRow("Access key", usage_secret)
+        usage_action_row = qt.QWidget()
+        usage_action_layout = qt.QHBoxLayout(usage_action_row)
+        usage_action_layout.setContentsMargins(0, 0, 0, 0)
+        usage_sign_in = qt.QPushButton("Sign in")
+        usage_status = qt.QLabel("UI only — authentication backend not connected")
+        usage_status.setObjectName("SectionHint")
+        usage_action_layout.addWidget(usage_sign_in)
+        usage_action_layout.addWidget(usage_status, 1)
+        usage_form.addRow(usage_action_row)
+        usage_sign_in.setToolTip("Authentication UI placeholder; no credentials are sent or saved yet.")
+        layout.addWidget(usage_section)
         results_form = group("Results")
         self.status = qt.QLabel("Ready. Select an input CT and review the settings.")
         self.status.wordWrap = True
