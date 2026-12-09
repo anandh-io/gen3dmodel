@@ -79,6 +79,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_lock_timer = qt.QTimer()
         self._slice_lock_timer.setInterval(1)
         self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
+        self._editor_parameter_node = None
         self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
         self.loading = qt.QLabel("Loading Gen3D Monitor…")
         self.layout.addWidget(self.loading)
@@ -252,6 +253,56 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             return True
         return False
 
+    def _configure_editor_selectors(self, editor_widget):
+        try:
+            selectors = editor_widget.findChildren(slicer.qMRMLNodeComboBox)
+        except Exception:
+            selectors = []
+        for selector in selectors:
+            try:
+                types = tuple(selector.nodeTypes or ())
+            except Exception:
+                types = ()
+            if "vtkMRMLSegmentationNode" in types:
+                selector.setMRMLScene(slicer.mrmlScene)
+                selector.addEnabled = True
+                selector.removeEnabled = False
+                selector.noneEnabled = True
+                selector.showHidden = True
+            elif "vtkMRMLScalarVolumeNode" in types:
+                selector.setMRMLScene(slicer.mrmlScene)
+                selector.addEnabled = False
+                selector.removeEnabled = False
+                selector.noneEnabled = False
+                selector.showHidden = True
+
+    def _lock_solidbody_selectors(self, editor_widget, lock=True):
+        try:
+            selectors = editor_widget.findChildren(slicer.qMRMLNodeComboBox)
+        except Exception:
+            selectors = []
+        for selector in selectors:
+            try:
+                selector.setEnabled(not lock)
+            except Exception:
+                pass
+
+    def _set_editor_tools_enabled(self, editor_widget, enabled):
+        """Enable/disable native effect and action buttons without touching selectors."""
+        try:
+            children = editor_widget.findChildren(qt.QWidget)
+        except Exception:
+            children = []
+        for child in children:
+            try:
+                class_name = str(child.metaObject().className())
+                if "qMRMLNodeComboBox" in class_name:
+                    continue
+                if class_name in ("QPushButton", "QToolButton") or "EffectButton" in class_name:
+                    child.setEnabled(bool(enabled))
+            except Exception:
+                pass
+
     def node_by_id(self, node_id):
         if not node_id:
             return None
@@ -282,6 +333,17 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         if segmentation is None or volume is None:
             return False
         editor_widget.setMRMLScene(slicer.mrmlScene)
+        if self._editor_parameter_node is None:
+            try:
+                self._editor_parameter_node = slicer.mrmlScene.AddNewNodeByClass(
+                    "vtkMRMLSegmentEditorNode", "Gen3DMonitor Editor"
+                )
+                self._editor_parameter_node.SetAttribute("Gen3DMonitor.Editor", "true")
+            except Exception:
+                self._editor_parameter_node = None
+        if self._editor_parameter_node is not None and hasattr(editor_widget, "setMRMLSegmentEditorNode"):
+            editor_widget.setMRMLSegmentEditorNode(self._editor_parameter_node)
+        self._configure_editor_selectors(editor_widget)
         # Explicitly replace any auto-selected RTSTRUCT.  Set both nodes and
         # repeat the source assignment because qMRMLSegmentEditorWidget may
         # rebuild its source selector when the segmentation changes.
@@ -289,9 +351,11 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
         self._set_editor_node(editor_widget, "setSegmentationNode", segmentation)
         self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
-        # Keep the native Segment Editor selectors usable; the monitoring
-        # controls separately govern when a slice is timed/locked.
-        editor_widget.setEnabled(True)
+        # Keep the entire native editor inactive until Start Slice.
+        editor_widget.setEnabled(False)
+        self._set_editor_tools_enabled(editor_widget, False)
+        if str(segmentation.GetName() or "").startswith("SolidBody"):
+            self._lock_solidbody_selectors(editor_widget, True)
         try:
             selected_segmentation = editor_widget.segmentationNode()
             selected_volume = editor_widget.sourceVolumeNode()
@@ -450,6 +514,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             self._slice_view_disabled = None
             self._slice_widget_disabled = None
         if editor_widget is not None:
+            self._set_editor_tools_enabled(editor_widget, True)
             editor_widget.setEnabled(True)
         self._update_editor_metadata(start_slice=index, current_slice=index)
         return True
@@ -506,7 +571,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_start_monotonic = None
         self._slice_active_index = None
         if editor_widget is not None:
-            editor_widget.setEnabled(True)
+            self._set_editor_tools_enabled(editor_widget, False)
+            editor_widget.setEnabled(False)
         return True
 
     def focus_axial_view(self):
@@ -641,6 +707,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             self._slice_lock_offset = None
             self._slice_start_monotonic = None
             self._slice_active_index = None
+            self._editor_parameter_node = None
             slicer.mrmlScene.Clear(0)
         except Exception as error:
             slicer.util.errorDisplay("Could not close the current scene: %s" % error)
