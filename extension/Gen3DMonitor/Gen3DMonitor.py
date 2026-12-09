@@ -159,7 +159,15 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             url = ""
         data_nodes = self._scene_data_nodes()
         name = self._scene_name() or "Untitled scene"
-        return "Name : %s\nImported :\nUpdated :\nSlices : %d" % (name, len(data_nodes))
+        slice_count = 0
+        for node in data_nodes:
+            try:
+                image = node.GetImageData()
+                if image is not None and node.IsA("vtkMRMLScalarVolumeNode"):
+                    slice_count = max(slice_count, int(image.GetDimensions()[2]))
+            except Exception:
+                pass
+        return "Name : %s\nImported :\nUpdated :\nSlices : %d" % (name, slice_count)
 
     def save_scene(self):
         try:

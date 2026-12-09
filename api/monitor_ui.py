@@ -337,8 +337,8 @@ class MonitorPanel(qt.QWidget):
         if has_scene:
             self.sceneInfo.text = self.host.scene_info()
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
-            self.sceneInfo.setStyleSheet("color: palette(mid); font-size: 11px; border: none;")
-            self.sceneInfo.setMinimumHeight(0)
+            self.sceneInfo.setStyleSheet("color: #222222; font-size: 12px; border: none;")
+            self.sceneInfo.setMinimumHeight(78)
         else:
             self.sceneInfo.text = "No Uploads"
             self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
