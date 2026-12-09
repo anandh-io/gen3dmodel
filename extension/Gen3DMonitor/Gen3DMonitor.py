@@ -33,9 +33,20 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def setup(self):
         # Remove Slicer's generic developer Help & Acknowledgement panel;
         # the API-owned monitor UI provides its own acknowledgement section.
-        for box in self.parent.findChildren("ctkCollapsibleButton"):
-            if "Help" in box.text and "Acknowledg" in box.text:
-                box.hide()
+        # Slicer may place its generic panel on either the widget or its
+        # wrapper parent, depending on the build; hide both variants.
+        roots = [self, self.parent]
+        try:
+            roots.append(self.parent.parent())
+        except Exception:
+            pass
+        for root in roots:
+            try:
+                for box in root.findChildren("ctkCollapsibleButton"):
+                    if "Help" in box.text and "Acknowledg" in box.text:
+                        box.hide()
+            except Exception:
+                pass
         self.layout.setAlignment(qt.Qt.AlignTop)
         self.layout.setSpacing(5)
         self.results = queue.Queue()

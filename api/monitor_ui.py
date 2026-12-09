@@ -98,9 +98,9 @@ class MonitorPanel(qt.QWidget):
         self.reloadButton = qt.QPushButton("Reload")
         self.reloadButton.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
         self.reloadButton.setToolTip("Reload this monitor UI from the API")
-        self.reloadButton.setFixedHeight(26)
+        self.reloadButton.setFixedSize(82, 26)
         self.reloadButton.connect("clicked()", self.reload_ui)
-        auth_form.addRow(self.reloadButton)
+        key_layout.addWidget(self.reloadButton)
         self.authHint = qt.QLabel("")
         self.authHint.setObjectName("MonitorHint")
         self.authHint.visible = False
