@@ -127,7 +127,25 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.request("/version", None, lambda success, value: callback(success, value))
 
     def has_scene(self):
-        return slicer.mrmlScene.GetNumberOfNodes() > 0
+        scene = slicer.mrmlScene
+        if str(scene.GetURL() or ""):
+            return True
+        return bool(self._scene_data_nodes())
+
+    def _scene_data_nodes(self):
+        nodes = []
+        for class_name in (
+            "vtkMRMLScalarVolumeNode",
+            "vtkMRMLSegmentationNode",
+            "vtkMRMLModelNode",
+            "vtkMRMLMarkupsNode",
+        ):
+            collection = slicer.mrmlScene.GetNodesByClass(class_name)
+            for index in range(collection.GetNumberOfItems()):
+                node = collection.GetItemAsObject(index)
+                if node is not None:
+                    nodes.append(node)
+        return nodes
 
     def scene_info(self):
         scene = slicer.mrmlScene
@@ -135,13 +153,14 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             url = str(scene.GetURL() or "")
         except Exception:
             url = ""
-        name = Path(url).name if url else "Untitled scene"
+        data_nodes = self._scene_data_nodes()
+        name = Path(url).stem if url else (str(data_nodes[0].GetName() or "Untitled scene") if data_nodes else "Untitled scene")
         try:
             modified = bool(scene.GetModifiedSinceRead())
         except Exception:
             modified = False
         return "Scene: %s  •  Nodes: %d  •  %s" % (
-            name, scene.GetNumberOfNodes(), "Modified" if modified else "Saved"
+            name, len(data_nodes), "Modified" if modified else "Saved"
         )
 
     def save_scene(self):

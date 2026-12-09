@@ -92,11 +92,25 @@ class MonitorPanel(qt.QWidget):
         self.tokenEdit = qt.QLineEdit()
         self.tokenEdit.setEchoMode(qt.QLineEdit.Password)
         self.tokenEdit.setPlaceholderText("Access token")
+        self.tokenEdit.setText(str(slicer.app.settings().value("Gen3DMonitor/AccessToken", "") or ""))
         self.verifyButton = qt.QPushButton("Verify")
         self.verifyButton.setFixedWidth(78)
         self.verifyButton.connect("clicked()", self.verify_token)
+        self.verifiedMark = qt.QLabel("✓")
+        self.verifiedMark.setAlignment(qt.Qt.AlignCenter)
+        self.verifiedMark.setFixedSize(24, 24)
+        self.verifiedMark.setStyleSheet("QLabel { color: #16A34A; font-size: 18px; font-weight: bold; }")
+        self.verifiedMark.visible = False
+        self.editToken = qt.QToolButton()
+        self.editToken.setText("✎")
+        self.editToken.setToolTip("Edit access token")
+        self.editToken.setFixedSize(28, 26)
+        self.editToken.visible = False
+        self.editToken.connect("clicked()", self.edit_token)
         key_layout.addWidget(self.tokenEdit, 1)
         key_layout.addWidget(self.verifyButton)
+        key_layout.addWidget(self.verifiedMark)
+        key_layout.addWidget(self.editToken)
         auth_form.addRow("Access token", key_row)
         self.authHint = qt.QLabel("")
         self.authHint.setObjectName("MonitorHint")
@@ -129,6 +143,21 @@ class MonitorPanel(qt.QWidget):
         actions_layout = qt.QVBoxLayout(self.actionsSection)
         actions_layout.setContentsMargins(8, 6, 8, 6)
         actions_layout.setSpacing(5)
+        status_row = qt.QWidget()
+        status_layout = qt.QHBoxLayout(status_row)
+        status_layout.setContentsMargins(0, 0, 0, 0)
+        status_layout.setSpacing(5)
+        self.statusDot = qt.QLabel()
+        self.statusDot.setFixedSize(10, 10)
+        self.statusText = qt.QLabel("Offline")
+        self.statusText.setStyleSheet("color: #DC2626; font-weight: 600;")
+        status_layout.addWidget(self.statusDot)
+        status_layout.addWidget(self.statusText)
+        status_layout.addStretch(1)
+        actions_layout.addWidget(status_row)
+        self.statusBlink = qt.QTimer(self)
+        self.statusBlink.setInterval(500)
+        self.statusBlink.connect("timeout()", self._blink_status)
         self.sceneInfo = qt.QLabel("No scene loaded.")
         self.sceneInfo.setObjectName("MonitorHint")
         self.sceneInfo.wordWrap = True
@@ -145,6 +174,11 @@ class MonitorPanel(qt.QWidget):
         for button, width in ((self.actionLogout, 78), (self.actionReload, 78), (self.actionSave, 78),
                               (self.actionImport, 100), (self.actionClose, 100)):
             button.setFixedWidth(width)
+        self.actionReload.setFixedHeight(26)
+        self.actionReload.setIconSize(qt.QSize(13, 13))
+        reload_font = self.actionReload.font
+        reload_font.setPointSize(10)
+        self.actionReload.font = reload_font
         self.actionLogout.connect("clicked()", self.logout)
         self.actionReload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
         self.actionReload.setToolTip("Reload the extension and latest UI from the API")
@@ -162,30 +196,31 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = False
         layout.addWidget(self.actionsSection)
 
-        self.statusButton = qt.QPushButton("Offline")
-        self.statusButton.setEnabled(False)
-        self.statusButton.setFixedHeight(26)
-        self.statusButton.visible = False
-        layout.addWidget(self.statusButton)
-
         self.dashboard = qt.QLabel("Monitoring dashboard is ready for the next implementation phase.")
         self.dashboard.setObjectName("MonitorHint")
         self.dashboard.wordWrap = True
         self.dashboard.visible = False
         layout.addWidget(self.dashboard)
         layout.addStretch(1)
+        stored_token = str(self.tokenEdit.text or "").strip()
+        if stored_token:
+            qt.QTimer.singleShot(0, self.verify_token)
 
     def reload_ui(self):
         reloader = getattr(self.host, "reload_monitor_ui", None)
         if reloader is not None:
             self.actionReload.enabled = False
-            self.actionReload.text = "Loading…"
+            self.actionReload.text = "Reload"
             reloader()
 
     def _status(self, online):
-        self.statusButton.text = "Online" if online else "Offline"
         color = "#16A34A" if online else "#DC2626"
-        self.statusButton.setStyleSheet("QPushButton { background: %s; color: white; border: none; font-weight: 600; }" % color)
+        self.statusText.text = "Online" if online else "Offline"
+        self.statusText.setStyleSheet("color: %s; font-weight: 600;" % color)
+        self.statusDot.setStyleSheet("QLabel { background: %s; border-radius: 5px; }" % color)
+
+    def _blink_status(self):
+        self.statusDot.visible = not self.statusDot.visible
 
     def verify_token(self):
         token = str(self.tokenEdit.text or "").strip()
@@ -206,7 +241,12 @@ class MonitorPanel(qt.QWidget):
         self.tokenEdit.enabled = True
         if success:
             self._token = str(self.tokenEdit.text or "").strip()
+            slicer.app.settings().setValue("Gen3DMonitor/AccessToken", self._token)
             self._verified = True
+            self.tokenEdit.setReadOnly(True)
+            self.verifyButton.visible = False
+            self.verifiedMark.visible = True
+            self.editToken.visible = True
             self.sessionRow.visible = True
             self.loginButton.enabled = True
             self.logoutButton.enabled = False
@@ -215,11 +255,30 @@ class MonitorPanel(qt.QWidget):
         else:
             self._verified = False
             self._logged_in = False
+            self.tokenEdit.setReadOnly(False)
+            self.verifyButton.visible = True
+            self.verifiedMark.visible = False
+            self.editToken.visible = False
             self.sessionRow.visible = False
-            self.statusButton.visible = False
             self.dashboard.visible = False
             self.authHint.text = "Access token is invalid or unavailable."
             self.authHint.visible = True
+
+    def edit_token(self):
+        self._verified = False
+        self._logged_in = False
+        self.tokenEdit.setReadOnly(False)
+        self.tokenEdit.enabled = True
+        self.tokenEdit.selectAll()
+        self.verifyButton.visible = True
+        self.verifyButton.enabled = True
+        self.verifiedMark.visible = False
+        self.editToken.visible = False
+        self.sessionRow.visible = False
+        self.actionsSection.visible = False
+        self.statusBlink.stop()
+        self.authHint.text = "Enter the token and click Verify."
+        self.authHint.visible = True
 
     def login(self):
         if not self._verified:
@@ -233,7 +292,7 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = True
         self._refresh_scene_actions()
         self.dashboard.visible = True
-        self.statusButton.visible = True
+        self.statusBlink.start()
         self._status(False)
         self.host.check_monitor_status(self._status_result)
 
@@ -246,7 +305,8 @@ class MonitorPanel(qt.QWidget):
         self.acknowledgementSection.visible = True
         self.actionsSection.visible = False
         self.dashboard.visible = False
-        self.statusButton.visible = False
+        self.statusBlink.stop()
+        self.statusDot.visible = True
 
     def save_scene(self):
         self.host.save_scene()
@@ -272,7 +332,6 @@ class MonitorPanel(qt.QWidget):
 
     def _status_result(self, success, value):
         if self._logged_in:
-            self.statusButton.visible = True
             self._status(bool(success))
 
 
