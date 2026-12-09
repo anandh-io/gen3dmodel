@@ -270,13 +270,23 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         return True
 
     def step_slice(self, delta):
-        return self.set_slice_index(self.current_slice_index() + int(delta))
+        if self._slice_lock_active:
+            return False
+        metadata, _ = self._metadata()
+        editor = metadata.get("editor", {}) if isinstance(metadata, dict) else {}
+        guided = editor.get("current_slice")
+        if guided is None:
+            guided = self.current_slice_index()
+        return self.set_slice_index(int(guided) + int(delta))
 
     def editor_state(self):
         metadata, _ = self._metadata()
         editor = metadata.get("editor", {}) if isinstance(metadata, dict) else {}
+        guided = editor.get("current_slice")
+        if guided is None:
+            guided = self.current_slice_index()
         return {
-            "current_slice": self.current_slice_index(),
+            "current_slice": int(guided),
             "start_slice": editor.get("start_slice"),
             "end_slice": editor.get("end_slice"),
             "active": bool(self._slice_lock_active),
@@ -306,7 +316,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         widget = self._slice_view()
         if widget is None:
             return False
-        index = self.current_slice_index()
+        metadata, _ = self._metadata()
+        editor = metadata.get("editor", {}) if isinstance(metadata, dict) else {}
+        guided = editor.get("current_slice")
+        index = self.current_slice_index() if guided is None else int(guided)
+        # Restore the JSON-guided slice before locking, ignoring any manual
+        # scrolling that happened after the previous correction ended.
+        self.set_slice_index(index)
         node = widget.sliceLogic().GetSliceNode()
         self._slice_lock_offset = float(node.GetSliceOffset())
         self._slice_lock_active = True
