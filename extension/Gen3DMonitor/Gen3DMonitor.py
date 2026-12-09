@@ -67,10 +67,17 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_lock_active = False
         self._slice_lock_offset = None
         self._slice_observer_tag = None
+        self._slice_interaction_observer_tag = None
         self._slice_start_monotonic = None
         self._slice_active_index = None
         self._slice_view_filter = SliceWheelBlocker()
         self._slice_view_filtered = None
+        self._slice_filtered_objects = []
+        self._slice_view_disabled = None
+        self._slice_widget_disabled = None
+        self._slice_lock_timer = qt.QTimer()
+        self._slice_lock_timer.setInterval(1)
+        self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
         self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
         self.loading = qt.QLabel("Loading Gen3D Monitor…")
         self.layout.addWidget(self.loading)
@@ -212,23 +219,79 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def _source_volume(self):
         nodes = slicer.mrmlScene.GetNodesByClass("vtkMRMLScalarVolumeNode")
+        fallback = None
+        for index in range(nodes.GetNumberOfItems()):
+            node = nodes.GetItemAsObject(index)
+            if node is None or node.GetImageData() is None:
+                continue
+            try:
+                if node.GetLabelMap():
+                    continue
+            except Exception:
+                pass
+            if fallback is None:
+                fallback = node
+            name = str(node.GetName() or "").upper()
+            if "RTSTRUCT" not in name and "SEGMENT" not in name:
+                return node
+        return fallback
+
+    @staticmethod
+    def _set_editor_node(editor_widget, method_name, node):
+        setter = getattr(editor_widget, method_name, None)
+        if callable(setter):
+            setter(node)
+            return True
+        setter = getattr(editor_widget, method_name[:1].upper() + method_name[1:], None)
+        if callable(setter):
+            setter(node)
+            return True
+        return False
+
+    def node_by_id(self, node_id):
+        if not node_id:
+            return None
+        return slicer.mrmlScene.GetNodeByID(str(node_id))
+
+    def editor_segmentation_choices(self):
+        result = []
+        nodes = slicer.mrmlScene.GetNodesByClass("vtkMRMLSegmentationNode")
+        for index in range(nodes.GetNumberOfItems()):
+            node = nodes.GetItemAsObject(index)
+            if node is not None:
+                result.append((str(node.GetID()), str(node.GetName() or node.GetID())))
+        return result
+
+    def editor_volume_choices(self):
+        result = []
+        nodes = slicer.mrmlScene.GetNodesByClass("vtkMRMLScalarVolumeNode")
         for index in range(nodes.GetNumberOfItems()):
             node = nodes.GetItemAsObject(index)
             if node is not None and node.GetImageData() is not None:
-                return node
-        return None
+                result.append((str(node.GetID()), str(node.GetName() or node.GetID())))
+        return result
 
-    def configure_segment_editor(self, editor_widget):
+    def configure_segment_editor(self, editor_widget, segmentation=None, volume=None):
         """Bind the embedded editor to the existing SolidBody and CT nodes."""
-        segmentation = self._solidbody_segmentation()
-        volume = self._source_volume()
+        segmentation = segmentation or self._solidbody_segmentation()
+        volume = volume or self._source_volume()
         if segmentation is None or volume is None:
             return False
         editor_widget.setMRMLScene(slicer.mrmlScene)
-        editor_widget.setSegmentationNode(segmentation)
-        editor_widget.setSourceVolumeNode(volume)
+        # Explicitly replace any auto-selected RTSTRUCT.  Set both nodes and
+        # repeat the source assignment because qMRMLSegmentEditorWidget may
+        # rebuild its source selector when the segmentation changes.
+        self._set_editor_node(editor_widget, "setSegmentationNode", segmentation)
+        self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
+        self._set_editor_node(editor_widget, "setSegmentationNode", segmentation)
+        self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
         editor_widget.setEnabled(False)
-        return True
+        try:
+            selected_segmentation = editor_widget.segmentationNode()
+            selected_volume = editor_widget.sourceVolumeNode()
+            return selected_segmentation == segmentation and selected_volume == volume
+        except Exception:
+            return True
 
     def _slice_view(self):
         try:
@@ -314,6 +377,20 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             except Exception:
                 pass
 
+    def _enforce_slice_lock(self):
+        if not self._slice_lock_active or self._slice_lock_offset is None:
+            return
+        try:
+            widget = self._slice_view()
+            if widget is None:
+                return
+            node = widget.sliceLogic().GetSliceNode()
+            current = float(node.GetSliceOffset())
+            if abs(current - self._slice_lock_offset) > 1e-6:
+                node.SetSliceOffset(float(self._slice_lock_offset))
+        except Exception:
+            pass
+
     def _update_editor_metadata(self, **values):
         metadata, node = self._metadata()
         if node is None:
@@ -342,12 +419,30 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_start_monotonic = time.monotonic()
         self._slice_active_index = index
         self._slice_observer_tag = node.AddObserver("ModifiedEvent", self._slice_modified)
+        self._slice_interaction_observer_tag = node.AddObserver("EndInteractionEvent", self._slice_modified)
+        self._slice_lock_timer.start()
         try:
             slice_view = widget.sliceView()
-            slice_view.installEventFilter(self._slice_view_filter)
+            filter_targets = [slice_view]
+            try:
+                filter_targets.extend(slice_view.findChildren(qt.QWidget))
+            except Exception:
+                pass
+            for target in filter_targets:
+                target.installEventFilter(self._slice_view_filter)
+            self._slice_filtered_objects = filter_targets
+            # Disable the slice view itself while timing.  This prevents
+            # Slicer's VTK interactor from changing the slice underneath the
+            # Qt event filter.
+            slice_view.setEnabled(False)
+            self._slice_view_disabled = slice_view
+            widget.setEnabled(False)
+            self._slice_widget_disabled = widget
             self._slice_view_filtered = slice_view
         except Exception:
             self._slice_view_filtered = None
+            self._slice_view_disabled = None
+            self._slice_widget_disabled = None
         if editor_widget is not None:
             editor_widget.setEnabled(True)
         self._update_editor_metadata(start_slice=index, current_slice=index)
@@ -370,18 +465,36 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             metadata["updated_at"] = self._now_iso()
             node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         widget = self._slice_view()
+        if self._slice_widget_disabled is not None:
+            try:
+                self._slice_widget_disabled.setEnabled(True)
+            except Exception:
+                pass
+            self._slice_widget_disabled = None
+        if self._slice_view_disabled is not None:
+            try:
+                self._slice_view_disabled.setEnabled(True)
+            except Exception:
+                pass
+            self._slice_view_disabled = None
         if self._slice_view_filtered is not None:
             try:
-                self._slice_view_filtered.removeEventFilter(self._slice_view_filter)
+                for target in self._slice_filtered_objects or [self._slice_view_filtered]:
+                    target.removeEventFilter(self._slice_view_filter)
             except Exception:
                 pass
             self._slice_view_filtered = None
+            self._slice_filtered_objects = []
         if widget is not None and self._slice_observer_tag is not None:
             try:
                 widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_observer_tag)
+                if self._slice_interaction_observer_tag is not None:
+                    widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_interaction_observer_tag)
             except Exception:
                 pass
         self._slice_observer_tag = None
+        self._slice_interaction_observer_tag = None
+        self._slice_lock_timer.stop()
         self._slice_lock_active = False
         self._slice_lock_offset = None
         self._slice_start_monotonic = None
@@ -500,12 +613,24 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def close_scene(self):
         try:
             if self._slice_view_filtered is not None:
-                self._slice_view_filtered.removeEventFilter(self._slice_view_filter)
+                for target in self._slice_filtered_objects or [self._slice_view_filtered]:
+                    target.removeEventFilter(self._slice_view_filter)
                 self._slice_view_filtered = None
+                self._slice_filtered_objects = []
+            if self._slice_view_disabled is not None:
+                self._slice_view_disabled.setEnabled(True)
+                self._slice_view_disabled = None
+            if self._slice_widget_disabled is not None:
+                self._slice_widget_disabled.setEnabled(True)
+                self._slice_widget_disabled = None
             widget = self._slice_view()
             if widget is not None and self._slice_observer_tag is not None:
                 widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_observer_tag)
+                if self._slice_interaction_observer_tag is not None:
+                    widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_interaction_observer_tag)
             self._slice_observer_tag = None
+            self._slice_interaction_observer_tag = None
+            self._slice_lock_timer.stop()
             self._slice_lock_active = False
             self._slice_lock_offset = None
             self._slice_start_monotonic = None

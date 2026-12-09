@@ -229,6 +229,15 @@ class MonitorPanel(qt.QWidget):
         editor_layout = qt.QVBoxLayout(self.editorSection)
         editor_layout.setContentsMargins(8, 6, 8, 6)
         editor_layout.setSpacing(5)
+        selectors = qt.QFormLayout()
+        self.segmentationSelect = qt.QComboBox()
+        self.sourceVolumeSelect = qt.QComboBox()
+        selectors.addRow("Segmentation", self.segmentationSelect)
+        selectors.addRow("Source volume", self.sourceVolumeSelect)
+        editor_layout.addLayout(selectors)
+        self._populate_editor_choices()
+        self.segmentationSelect.connect("currentIndexChanged(int)", self.editor_selection_changed)
+        self.sourceVolumeSelect.connect("currentIndexChanged(int)", self.editor_selection_changed)
         navigation = qt.QHBoxLayout()
         self.previousSlice = qt.QPushButton("Previous")
         self.nextSlice = qt.QPushButton("Next")
@@ -396,6 +405,8 @@ class MonitorPanel(qt.QWidget):
 
     def _show_editor(self):
         self._editor_shown = True
+        self._populate_editor_choices()
+        self.editor_selection_changed()
         if self.segmentEditorWidget is not None:
             try:
                 self.host.configure_segment_editor(self.segmentEditorWidget)
@@ -416,7 +427,60 @@ class MonitorPanel(qt.QWidget):
         self.nextSlice.enabled = not active
         self.startCorrection.enabled = not active
         self.endCorrection.enabled = active
+        self.segmentationSelect.enabled = not active
+        self.sourceVolumeSelect.enabled = not active
         self.editorHint.text = "Correction active: scrolling is locked for this slice." if active else "Select Start Slice to begin correction timing."
+
+    def _populate_editor_choices(self):
+        segmentation_choices = getattr(self.host, "editor_segmentation_choices", lambda: [])()
+        volume_choices = getattr(self.host, "editor_volume_choices", lambda: [])()
+        selected_segmentation = str(self.segmentationSelect.currentData() or "") if self.segmentationSelect.count > 0 else ""
+        selected_volume = str(self.sourceVolumeSelect.currentData() or "") if self.sourceVolumeSelect.count > 0 else ""
+        self.segmentationSelect.blockSignals(True)
+        self.sourceVolumeSelect.blockSignals(True)
+        self.segmentationSelect.clear()
+        self.sourceVolumeSelect.clear()
+        solid_index = 0
+        for index, (node_id, name) in enumerate(segmentation_choices):
+            self.segmentationSelect.addItem(name, node_id)
+            if name.startswith("SolidBody"):
+                solid_index = index
+        for node_id, name in volume_choices:
+            self.sourceVolumeSelect.addItem(name, node_id)
+        if segmentation_choices:
+            self.segmentationSelect.setCurrentIndex(next((i for i, item in enumerate(segmentation_choices) if str(item[0]) == selected_segmentation), solid_index))
+        if volume_choices:
+            preferred = next((i for i, item in enumerate(volume_choices) if str(item[0]) == selected_volume), 0)
+            self.sourceVolumeSelect.setCurrentIndex(preferred)
+        self.segmentationSelect.blockSignals(False)
+        self.sourceVolumeSelect.blockSignals(False)
+
+    def _selected_editor_nodes(self):
+        segmentation = None
+        volume = None
+        try:
+            if self.segmentationSelect.currentIndex() >= 0:
+                segmentation = self.host.node_by_id(self.segmentationSelect.itemData(self.segmentationSelect.currentIndex()))
+            if self.sourceVolumeSelect.currentIndex() >= 0:
+                volume = self.host.node_by_id(self.sourceVolumeSelect.itemData(self.sourceVolumeSelect.currentIndex()))
+        except Exception:
+            pass
+        return segmentation, volume
+
+    def editor_selection_changed(self, index=None):
+        if self.segmentEditorWidget is None or self._slice_lock_active_for_ui():
+            return
+        segmentation, volume = self._selected_editor_nodes()
+        configure = getattr(self.host, "configure_segment_editor", None)
+        if configure is not None and segmentation is not None and volume is not None:
+            if not configure(self.segmentEditorWidget, segmentation, volume):
+                self.editorHint.text = "The selected segmentation/source could not be enabled."
+
+    def _slice_lock_active_for_ui(self):
+        try:
+            return bool(self.host.editor_state().get("active"))
+        except Exception:
+            return False
 
     def previous_slice(self):
         stepper = getattr(self.host, "step_slice", None)
@@ -432,6 +496,10 @@ class MonitorPanel(qt.QWidget):
 
     def start_slice(self):
         starter = getattr(self.host, "start_slice_correction", None)
+        segmentation, volume = self._selected_editor_nodes()
+        configure = getattr(self.host, "configure_segment_editor", None)
+        if configure is not None and segmentation is not None and volume is not None:
+            configure(self.segmentEditorWidget, segmentation, volume)
         if starter is not None and starter(self.segmentEditorWidget):
             self._update_editor_state()
 
