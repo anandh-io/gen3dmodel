@@ -136,13 +136,21 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.sessionRow)
 
         self.actionsSection = ctk.ctkCollapsibleButton()
-        self.actionsSection.text = "Scene & Actions"
+        self.actionsSection.text = "Scene and Actions"
         self.actionsSection.collapsed = False
         self.actionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
         self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
         actions_layout = qt.QVBoxLayout(self.actionsSection)
         actions_layout.setContentsMargins(8, 6, 8, 6)
         actions_layout.setSpacing(5)
+        content_row = qt.QWidget()
+        content_layout = qt.QHBoxLayout(content_row)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(16)
+        info_column = qt.QWidget()
+        info_layout = qt.QVBoxLayout(info_column)
+        info_layout.setContentsMargins(0, 0, 0, 0)
+        info_layout.setSpacing(5)
         status_row = qt.QWidget()
         status_layout = qt.QHBoxLayout(status_row)
         status_layout.setContentsMargins(0, 0, 0, 0)
@@ -154,11 +162,14 @@ class MonitorPanel(qt.QWidget):
         status_layout.addWidget(self.statusDot)
         status_layout.addWidget(self.statusText)
         status_layout.addStretch(1)
-        actions_layout.addWidget(status_row)
-        self.sceneInfo = qt.QLabel("No scene loaded.")
+        info_layout.addWidget(status_row)
+        self.sceneInfo = qt.QLabel("No Uploads")
         self.sceneInfo.setObjectName("MonitorHint")
         self.sceneInfo.wordWrap = True
-        actions_layout.addWidget(self.sceneInfo)
+        self.sceneInfo.visible = True
+        info_layout.addWidget(self.sceneInfo)
+        info_layout.addStretch(1)
+        content_layout.addWidget(info_column, 1)
         action_row = qt.QWidget()
         action_row_layout = qt.QHBoxLayout(action_row)
         action_row_layout.setContentsMargins(0, 0, 0, 0)
@@ -189,11 +200,17 @@ class MonitorPanel(qt.QWidget):
         action_row_layout.addWidget(self.actionImport)
         action_row_layout.addWidget(self.actionClose)
         action_row_layout.addStretch(1)
-        actions_layout.addWidget(action_row)
+        action_column = qt.QWidget()
+        action_column_layout = qt.QVBoxLayout(action_column)
+        action_column_layout.setContentsMargins(0, 0, 0, 0)
+        action_column_layout.addWidget(action_row)
+        action_column_layout.addStretch(1)
+        content_layout.addWidget(action_column, 1)
+        actions_layout.addWidget(content_row)
         self.actionsSection.visible = False
         layout.addWidget(self.actionsSection)
 
-        self.dashboard = qt.QLabel("Monitoring dashboard is ready for the next implementation phase.")
+        self.dashboard = qt.QLabel("")
         self.dashboard.setObjectName("MonitorHint")
         self.dashboard.wordWrap = True
         self.dashboard.visible = False
@@ -287,7 +304,6 @@ class MonitorPanel(qt.QWidget):
         self.acknowledgementSection.visible = False
         self.actionsSection.visible = True
         self._refresh_scene_actions()
-        self.dashboard.visible = True
         self._status(False)
         self.host.check_monitor_status(self._status_result)
 
@@ -313,7 +329,7 @@ class MonitorPanel(qt.QWidget):
         self.actionClose.visible = has_scene
         self.actionClose.text = "Remove Scene"
         self.actionSave.enabled = has_scene
-        self.sceneInfo.text = self.host.scene_info() if has_scene else "No scene loaded."
+        self.sceneInfo.text = self.host.scene_info() if has_scene else "No Uploads"
 
     def import_scene(self):
         self.host.import_scene()

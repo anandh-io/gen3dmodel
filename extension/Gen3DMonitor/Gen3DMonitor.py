@@ -127,7 +127,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.request("/version", None, lambda success, value: callback(success, value))
 
     def has_scene(self):
-        return self._scene_name().upper().startswith("HAN_")
+        return self._scene_name().startswith("HN_")
 
     def _scene_data_nodes(self):
         nodes = []
@@ -186,6 +186,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 return
             if not str(path).lower().endswith(".mrb"):
                 slicer.util.errorDisplay("Please select a Slicer scene file (.mrb).")
+                return
+            if not Path(str(path)).stem.startswith("HN_"):
+                slicer.util.errorDisplay("Only scene files with the HN_ prefix are allowed.")
                 return
             progress = qt.QProgressDialog("Loading scene…", "", 0, 0, slicer.util.mainWindow())
             progress.setWindowTitle("Gen3DMonitor")
