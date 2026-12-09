@@ -235,21 +235,36 @@ class MonitorPanel(qt.QWidget):
         self.editorStartButton.connect("clicked()", self.start_patient_session)
         editor_layout.addWidget(self.editorStartButton)
         navigation = qt.QHBoxLayout()
+        navigation.setSpacing(8)
         self.previousSlice = qt.QPushButton("Previous")
         self.nextSlice = qt.QPushButton("Next")
         self.currentSlice = qt.QLabel("Slice: —")
         self.currentSlice.setAlignment(qt.Qt.AlignCenter)
+        self.currentSlice.setStyleSheet("font-size: 13px; font-weight: 600; color: #1F2937;")
+        self.previousSlice.setMinimumHeight(28)
+        self.nextSlice.setMinimumHeight(28)
+        self.previousSlice.setMinimumWidth(78)
+        self.nextSlice.setMinimumWidth(78)
+        self.previousSlice.setStyleSheet("QPushButton { background: #E8F1FB; color: #185A9D; border: 1px solid #8AB6E6; border-radius: 6px; padding: 3px 10px; }")
+        self.nextSlice.setStyleSheet("QPushButton { background: #E8F1FB; color: #185A9D; border: 1px solid #8AB6E6; border-radius: 6px; padding: 3px 10px; }")
         navigation.addWidget(self.previousSlice)
         navigation.addWidget(self.currentSlice, 1)
         navigation.addWidget(self.nextSlice)
         editor_layout.addLayout(navigation)
         range_row = qt.QHBoxLayout()
+        range_row.setSpacing(8)
         self.startSliceLabel = qt.QLabel("Start slice: —")
         self.endSliceLabel = qt.QLabel("End slice: —")
+        self.startSliceLabel.visible = False
+        self.endSliceLabel.visible = False
         self.startCorrection = qt.QPushButton("Start Slice")
         self.endCorrection = qt.QPushButton("End Slice")
-        range_row.addWidget(self.startSliceLabel)
-        range_row.addWidget(self.endSliceLabel)
+        self.startCorrection.setMinimumHeight(28)
+        self.endCorrection.setMinimumHeight(28)
+        self.startCorrection.setMinimumWidth(92)
+        self.endCorrection.setMinimumWidth(82)
+        self.startCorrection.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 3px 10px; }")
+        self.endCorrection.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 3px 10px; }")
         range_row.addStretch(1)
         range_row.addWidget(self.startCorrection)
         range_row.addWidget(self.endCorrection)
@@ -257,12 +272,17 @@ class MonitorPanel(qt.QWidget):
         self.editorHint = qt.QLabel("Select Start Slice to begin correction timing.")
         self.editorHint.setObjectName("MonitorHint")
         self.editorHint.wordWrap = True
-        editor_layout.addWidget(self.editorHint)
+        self.editorHint.visible = False
         self.segmentEditorWidget = None
         self._editor_shown = False
         try:
             self.segmentEditorWidget = slicer.qMRMLSegmentEditorWidget()
-            self.segmentEditorWidget.setMinimumHeight(260)
+            self.segmentEditorWidget.setMinimumHeight(360)
+            try:
+                for table in self.segmentEditorWidget.findChildren(qt.QTableView):
+                    table.setMinimumHeight(260)
+            except Exception:
+                pass
             if not self.host.configure_segment_editor(self.segmentEditorWidget):
                 self.editorHint.text = "No SolidBody segmentation is available in this scene."
             editor_layout.addWidget(self.segmentEditorWidget)
@@ -444,9 +464,8 @@ class MonitorPanel(qt.QWidget):
     def _set_editor_content_visible(self, visible):
         for widget in (
             self.previousSlice, self.currentSlice, self.nextSlice,
-            self.startSliceLabel, self.endSliceLabel,
             self.startCorrection, self.endCorrection,
-            self.editorHint, self.segmentEditorWidget,
+            self.segmentEditorWidget,
         ):
             if widget is not None:
                 widget.visible = bool(visible)
