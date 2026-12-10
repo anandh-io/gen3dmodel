@@ -7,6 +7,7 @@ changing the Slicer transport module.
 import qt
 import ctk
 import slicer
+from datetime import datetime
 
 MONITOR_STYLE = """
 QWidget { font-size: 12px; }
@@ -27,6 +28,9 @@ class MonitorPanel(qt.QWidget):
         super().__init__()
         self.host = host
         self._token = ""
+        self._operator_name = ""
+        self._monitor_session_id = ""
+        self._save_on_logout = False
         self._verified = False
         self._logged_in = False
         self.setStyleSheet(MONITOR_STYLE)
@@ -395,14 +399,31 @@ class MonitorPanel(qt.QWidget):
             lines = ["MONITOR LOG", "=" * 40]
             patient = data.get("patient_id") or data.get("scene_name") or "-"
             lines.append("Patient: %s" % patient)
-            lines.append("Started: %s" % (data.get("started_at") or "-"))
-            lines.append("Last updated: %s" % (data.get("updated_at") or "-"))
+            lines.append("Operators: %s" % (", ".join(str(name) for name in (data.get("operators") or [])) or "-"))
+            login_events = [item for item in (data.get("login_events") or []) if isinstance(item, dict)]
+            today = datetime.now().astimezone().date()
+            today_events = []
+            for item in login_events:
+                try:
+                    parsed = datetime.fromisoformat(str(item.get("login_at", "")).replace("Z", "+00:00")).astimezone()
+                    if parsed.date() == today:
+                        today_events.append((parsed, item))
+                except Exception:
+                    pass
+            first_login = min(today_events, key=lambda pair: pair[0])[1] if today_events else (login_events[0] if login_events else {})
+            lines.append("First login: %s" % self._format_monitor_time(first_login.get("login_at")))
+            lines.append("Started: %s" % self._format_monitor_time(data.get("started_at")))
+            lines.append("Last updated: %s" % self._format_monitor_time(data.get("updated_at")))
             session = data.get("session") if isinstance(data.get("session"), dict) else {}
-            lines.append("Last ended: %s" % (session.get("last_ended_at") or "-"))
+            lines.append("Last ended: %s" % self._format_monitor_time(session.get("last_ended_at")))
             editor = data.get("editor") if isinstance(data.get("editor"), dict) else {}
             lines.append("Current slice: %s" % (editor.get("current_slice") if editor.get("current_slice") is not None else "-"))
-            lines.append("Start slice: %s" % (editor.get("start_slice") if editor.get("start_slice") is not None else "-"))
-            lines.append("End slice: %s" % (editor.get("end_slice") if editor.get("end_slice") is not None else "-"))
+            if login_events:
+                lines.append("")
+                lines.append("LOGIN / LOGOUT LOG")
+                lines.append("-" * 40)
+                for item in login_events:
+                    lines.append("%s: login %s | logout %s" % (item.get("operator") or "-", self._format_monitor_time(item.get("login_at")), self._format_monitor_time(item.get("logout_at"))))
             slices = editor.get("slices") if isinstance(editor.get("slices"), dict) else {}
             lines.append("")
             lines.append("SLICE LOG")
@@ -423,6 +444,19 @@ class MonitorPanel(qt.QWidget):
             self.monitorText.setPlainText("\n".join(lines))
         except Exception as error:
             self.monitorText.setPlainText("Unable to read saved monitor data: %s" % error)
+
+    @staticmethod
+    def _format_monitor_time(value):
+        if not value:
+            return "-"
+        try:
+            text = str(value).strip()
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            if parsed.tzinfo is not None:
+                parsed = parsed.astimezone()
+            return parsed.strftime("%d %b %Y, %I:%M:%S %p")
+        except Exception:
+            return str(value)
 
     def _status(self, online):
         color = "#16A34A" if online else "#DC2626"
@@ -452,6 +486,9 @@ class MonitorPanel(qt.QWidget):
         self.tokenEdit.enabled = True
         if success:
             self._token = str(self.tokenEdit.text or "").strip()
+            self._operator_name = ""
+            if isinstance(value, dict):
+                self._operator_name = str(value.get("user_name") or "").strip()
             slicer.app.settings().setValue("Gen3DMonitor/AccessToken", self._token)
             self._verified = True
             self.tokenEdit.setReadOnly(True)
@@ -463,6 +500,9 @@ class MonitorPanel(qt.QWidget):
             self.logoutButton.enabled = False
             self.authHint.text = "Access token verified. Click Login to start monitoring."
             self.authHint.visible = True
+            setter = getattr(self.host, "set_monitor_operator", None)
+            if setter is not None and self._operator_name:
+                setter(self._operator_name)
         else:
             self._verified = False
             self._logged_in = False
@@ -498,6 +538,9 @@ class MonitorPanel(qt.QWidget):
         if not self._verified:
             return
         self._logged_in = True
+        setter = getattr(self.host, "set_monitor_operator", None)
+        if setter is not None and getattr(self, "_operator_name", ""):
+            setter(self._operator_name)
         self.loginButton.enabled = False
         self.logoutButton.enabled = True
         self.sessionRow.visible = False
@@ -511,9 +554,24 @@ class MonitorPanel(qt.QWidget):
         self._refresh_scene_actions()
         self._refresh_monitor_data()
         self._status(False)
+        login_call = getattr(self.host, "monitor_login", None)
+        if login_call is not None:
+            login_call(self._token, self._monitor_login_result)
         self.host.check_monitor_status(self._status_result)
 
+    def _monitor_login_result(self, success, value):
+        if success and isinstance(value, dict) and value.get("recorded"):
+            self._monitor_session_id = str(value.get("session_id") or "")
+            recorder = getattr(self.host, "record_monitor_login", None)
+            if recorder is not None:
+                recorder(value)
+            self._refresh_monitor_data()
+        elif self._logged_in:
+            self.authHint.text = "Login usage could not be recorded; monitoring remains active."
+            self.authHint.visible = True
+
     def logout(self):
+        self._save_on_logout = False
         if self.host.has_scene():
             dialog = qt.QMessageBox(slicer.util.mainWindow())
             dialog.setWindowTitle("Logout")
@@ -524,10 +582,14 @@ class MonitorPanel(qt.QWidget):
             dialog.exec_()
             clicked = dialog.clickedButton()
             if clicked == save_button:
+                self._save_on_logout = True
                 if not self.host.save_scene():
                     return
             elif clicked != logout_button:
                 return
+        logout_call = getattr(self.host, "monitor_logout", None)
+        if logout_call is not None:
+            logout_call(self._token, self._monitor_session_id, self._monitor_logout_result)
         self._logged_in = False
         self.loginButton.enabled = True
         self.logoutButton.enabled = False
@@ -542,6 +604,14 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
         self.dashboard.visible = False
         self.statusDot.visible = True
+
+    def _monitor_logout_result(self, success, value):
+        if success and isinstance(value, dict):
+            recorder = getattr(self.host, "record_monitor_logout", None)
+            if recorder is not None:
+                recorder(dict(value, session_id=self._monitor_session_id))
+                if self._save_on_logout and self.host.has_scene():
+                    self.host.save_scene()
 
     def save_scene(self):
         saved = self.host.save_scene()
@@ -558,6 +628,9 @@ class MonitorPanel(qt.QWidget):
     def start_patient_session(self):
         starter = getattr(self.host, "start_patient_session", None)
         if starter is not None and starter():
+            setter = getattr(self.host, "set_monitor_operator", None)
+            if setter is not None and self._operator_name:
+                setter(self._operator_name)
             focus = getattr(self.host, "focus_axial_view", None)
             if focus is not None:
                 focus()
@@ -751,6 +824,9 @@ class MonitorPanel(qt.QWidget):
 
     def import_scene(self):
         self.host.import_scene()
+        setter = getattr(self.host, "set_monitor_operator", None)
+        if setter is not None and self._operator_name:
+            setter(self._operator_name)
         self._editor_shown = False
         self.editorSection.visible = True
         self.monitorSection.visible = True
@@ -770,6 +846,9 @@ class MonitorPanel(qt.QWidget):
         dialog.exec_()
         clicked = dialog.clickedButton()
         if clicked == save_button:
+            ender = getattr(self.host, "end_patient_session", None)
+            if ender is not None:
+                ender()
             if not self.host.save_scene():
                 return
         elif clicked != remove_button:

@@ -83,6 +83,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_view_disabled = None
         self._slice_widget_disabled = None
         self._previous_layout = None
+        self._quit_hook_connected = False
+        try:
+            slicer.app.connect("aboutToQuit()", self._on_application_quit)
+            self._quit_hook_connected = True
+        except Exception:
+            pass
         self._slice_lock_timer = qt.QTimer()
         self._slice_lock_timer.setInterval(1)
         self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
@@ -165,6 +171,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def verify_monitor_token(self, token, callback):
         self.request("/monitor/auth/verify", {"access_token": token}, callback)
 
+    def monitor_login(self, token, callback):
+        self.request("/monitor/auth/login", {"access_token": token}, callback)
+
+    def monitor_logout(self, token, session_id, callback=None):
+        self.request("/monitor/auth/logout", {"access_token": token, "session_id": session_id}, callback or (lambda success, value: None))
+
     def check_monitor_status(self, callback):
         self.request("/version", None, lambda success, value: callback(success, value))
 
@@ -244,6 +256,82 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def monitor_data(self):
         metadata, _ = self._metadata()
         return metadata if isinstance(metadata, dict) else {}
+
+    def set_monitor_operator(self, operator_name):
+        """Persist the verified team member on the current scene metadata."""
+        name = str(operator_name or "").strip()
+        if not name or not self.has_scene():
+            return False
+        metadata, node = self._metadata()
+        if node is None:
+            node = self._metadata_node(True)
+        operators = metadata.setdefault("operators", [])
+        if not isinstance(operators, list):
+            operators = []
+            metadata["operators"] = operators
+        if name not in operators:
+            operators.append(name)
+        metadata["updated_at"] = self._now_iso()
+        node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
+        return True
+
+    def record_monitor_login(self, event):
+        if not self.has_scene() or not isinstance(event, dict):
+            return False
+        metadata, node = self._metadata()
+        if node is None:
+            node = self._metadata_node(True)
+        entries = metadata.setdefault("login_events", [])
+        if not isinstance(entries, list):
+            entries = []
+            metadata["login_events"] = entries
+        session_id = str(event.get("session_id") or "")
+        if not any(isinstance(item, dict) and item.get("session_id") == session_id for item in entries):
+            entries.append({"session_id": session_id, "operator": event.get("user_name", ""), "login_at": event.get("login_at"), "logout_at": None})
+        metadata["updated_at"] = self._now_iso()
+        node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
+        return True
+
+    def record_monitor_logout(self, event):
+        if not self.has_scene() or not isinstance(event, dict):
+            return False
+        metadata, node = self._metadata()
+        if node is None:
+            return False
+        entries = metadata.get("login_events") if isinstance(metadata.get("login_events"), list) else []
+        session_id = str(event.get("session_id") or "")
+        for item in reversed(entries):
+            if isinstance(item, dict) and (not session_id or item.get("session_id") == session_id) and not item.get("logout_at"):
+                item["logout_at"] = event.get("logout_at")
+                break
+        metadata["updated_at"] = self._now_iso()
+        node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
+        return True
+
+    def end_patient_session(self):
+        """Record that work on the current patient was explicitly ended."""
+        if not self.has_scene():
+            return False
+        metadata, node = self._metadata()
+        if node is None:
+            node = self._metadata_node(True)
+        now = self._now_iso()
+        metadata.setdefault("session", {})["last_ended_at"] = now
+        metadata["updated_at"] = now
+        node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
+        return True
+
+    def _on_application_quit(self):
+        """Persist the end time when Slicer exits with a saved scene open."""
+        try:
+            if not self.has_scene() or not self.end_patient_session():
+                return
+            filename = str(slicer.mrmlScene.GetURL() or "")
+            if filename:
+                slicer.util.saveScene(filename)
+        except Exception:
+            # Application shutdown must never be blocked by monitoring.
+            pass
 
     def _solidbody_segmentation(self):
         nodes = slicer.mrmlScene.GetNodesByClass("vtkMRMLSegmentationNode")
@@ -699,7 +787,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             editor["end_slice"] = self._slice_active_index
             editor["current_slice"] = self._slice_active_index
             metadata["updated_at"] = self._now_iso()
-            metadata.setdefault("session", {})["last_ended_at"] = metadata["updated_at"]
+            metadata.setdefault("session", {})["last_slice_ended_at"] = metadata["updated_at"]
             node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         widget = self._slice_view()
         if self._slice_widget_disabled is not None:
