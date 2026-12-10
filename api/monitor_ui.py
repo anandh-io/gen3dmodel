@@ -505,13 +505,18 @@ class MonitorPanel(qt.QWidget):
     def _set_monitor_text(self, text):
         """Update the live log without unexpectedly moving the user's scroll."""
         scrollbar = self.monitorText.verticalScrollBar()
-        old_value = scrollbar.value()
-        was_at_bottom = old_value >= scrollbar.maximum() - 2
+        value_attr = getattr(scrollbar, "value", 0)
+        maximum_attr = getattr(scrollbar, "maximum", 0)
+        old_value = int(value_attr() if callable(value_attr) else value_attr)
+        maximum = int(maximum_attr() if callable(maximum_attr) else maximum_attr)
+        was_at_bottom = old_value >= maximum - 2
         self.monitorText.setPlainText(str(text))
+        maximum_attr = getattr(scrollbar, "maximum", 0)
+        maximum = int(maximum_attr() if callable(maximum_attr) else maximum_attr)
         if was_at_bottom:
-            scrollbar.setValue(scrollbar.maximum())
+            scrollbar.setValue(maximum)
         else:
-            scrollbar.setValue(min(old_value, scrollbar.maximum()))
+            scrollbar.setValue(min(old_value, maximum))
 
     def _refresh_login_table(self, events):
         """Show only today's operator login sessions in a compact two-column table."""
