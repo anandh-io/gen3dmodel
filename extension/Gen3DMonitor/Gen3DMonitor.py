@@ -241,6 +241,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         metadata, _ = self._metadata()
         return bool(metadata.get("created_at") or metadata.get("started_at"))
 
+    def monitor_data(self):
+        metadata, _ = self._metadata()
+        return metadata if isinstance(metadata, dict) else {}
+
     def _solidbody_segmentation(self):
         nodes = slicer.mrmlScene.GetNodesByClass("vtkMRMLSegmentationNode")
         for index in range(nodes.GetNumberOfItems()):
@@ -695,6 +699,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             editor["end_slice"] = self._slice_active_index
             editor["current_slice"] = self._slice_active_index
             metadata["updated_at"] = self._now_iso()
+            metadata.setdefault("session", {})["last_ended_at"] = metadata["updated_at"]
             node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         widget = self._slice_view()
         if self._slice_widget_disabled is not None:

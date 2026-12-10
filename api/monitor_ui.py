@@ -338,6 +338,21 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.editorSection)
         self._set_editor_content_visible(False)
 
+        self.monitorSection = ctk.ctkCollapsibleButton()
+        self.monitorSection.text = "Monitor"
+        self.monitorSection.collapsed = False
+        self.monitorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        self.monitorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
+        monitor_layout = qt.QVBoxLayout(self.monitorSection)
+        monitor_layout.setContentsMargins(8, 6, 8, 6)
+        self.monitorText = qt.QPlainTextEdit()
+        self.monitorText.setReadOnly(True)
+        self.monitorText.setMinimumHeight(150)
+        self.monitorText.setPlaceholderText("Saved session data will appear here.")
+        monitor_layout.addWidget(self.monitorText)
+        self.monitorSection.visible = False
+        layout.addWidget(self.monitorSection)
+
         self.dashboard = qt.QLabel("")
         self.dashboard.setObjectName("MonitorHint")
         self.dashboard.wordWrap = True
@@ -362,6 +377,17 @@ class MonitorPanel(qt.QWidget):
     def _refresh_metadata_clock(self):
         if self._logged_in and self.host.has_scene():
             self._refresh_scene_actions()
+            self._refresh_monitor_data()
+
+    def _refresh_monitor_data(self):
+        getter = getattr(self.host, "monitor_data", None)
+        if getter is None:
+            return
+        try:
+            import json
+            self.monitorText.setPlainText(json.dumps(getter(), indent=2, ensure_ascii=False))
+        except Exception as error:
+            self.monitorText.setPlainText("Unable to read saved monitor data: %s" % error)
 
     def _status(self, online):
         color = "#16A34A" if online else "#DC2626"
@@ -444,9 +470,11 @@ class MonitorPanel(qt.QWidget):
         self.acknowledgementSection.visible = False
         self.actionsSection.visible = True
         self.editorSection.visible = True
+        self.monitorSection.visible = True
         self.editorStartButton.visible = not bool(self.host.has_scene())
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
+        self._refresh_monitor_data()
         self._status(False)
         self.host.check_monitor_status(self._status_result)
 
@@ -474,6 +502,7 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = False
         self._editor_shown = False
         self.editorSection.visible = False
+        self.monitorSection.visible = False
         self.editorStartButton.visible = True
         self._set_editor_content_visible(False)
         self.dashboard.visible = False
@@ -484,6 +513,7 @@ class MonitorPanel(qt.QWidget):
         if saved:
             self.actionSave.text = "Saved ✓"
             self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
+            self._refresh_monitor_data()
             qt.QTimer.singleShot(1800, self._reset_save_button)
 
     def _reset_save_button(self):
@@ -498,6 +528,7 @@ class MonitorPanel(qt.QWidget):
                 focus()
             self._show_editor()
             self._refresh_scene_actions()
+            self._refresh_monitor_data()
 
     def _show_editor(self):
         self._editor_shown = True
@@ -632,6 +663,7 @@ class MonitorPanel(qt.QWidget):
             if clearer is not None:
                 clearer(self.segmentEditorWidget)
             self._update_editor_state()
+            self._refresh_monitor_data()
 
     def toggle_slice(self):
         try:
@@ -648,6 +680,7 @@ class MonitorPanel(qt.QWidget):
         if not has_scene:
             self._editor_shown = False
             self.editorSection.visible = False
+            self.monitorSection.visible = False
         started = bool(getattr(self.host, "patient_session_started", lambda: False)())
         self.actionImport.enabled = not has_scene
         self.actionImport.visible = not has_scene
@@ -657,6 +690,7 @@ class MonitorPanel(qt.QWidget):
         self.actionSave.enabled = has_scene
         if has_scene:
             self.editorSection.visible = True
+            self.monitorSection.visible = True
             if not self._editor_shown:
                 self.editorStartButton.visible = True
                 self.editorStartButton.text = "Continue" if started else "Get Started"
@@ -684,6 +718,7 @@ class MonitorPanel(qt.QWidget):
         self.host.import_scene()
         self._editor_shown = False
         self.editorSection.visible = True
+        self.monitorSection.visible = True
         self.editorStartButton.visible = bool(self.host.has_scene())
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
@@ -714,6 +749,7 @@ class MonitorPanel(qt.QWidget):
             self.host.close_scene()
         self._editor_shown = False
         self.editorSection.visible = False
+        self.monitorSection.visible = False
         self.editorStartButton.visible = True
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
