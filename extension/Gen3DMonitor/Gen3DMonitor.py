@@ -74,6 +74,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._monitor_access_token = ""
         self._monitor_session_id = ""
         self._active_scene_path = ""
+        self._working_scene_path = ""
         self._slice_lock_active = False
         self._slice_lock_offset = None
         self._slice_observer_tag = None
@@ -359,7 +360,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 self.monitor_logout_sync(self._monitor_access_token, self._monitor_session_id)
             if self._monitor_access_token:
                 self.sync_monitor_data_sync(self._monitor_access_token, self.monitor_data(), "application_exit")
-            filename = str(slicer.mrmlScene.GetURL() or self._active_scene_path or "")
+            filename = str(self._working_scene_path or "")
+            if not filename:
+                source = str(self._active_scene_path or slicer.mrmlScene.GetURL() or "")
+                if source:
+                    source_path = Path(source)
+                    filename = str(source_path.with_name(source_path.stem + "_monitoring.mrb"))
             if filename:
                 slicer.util.saveScene(filename)
         except Exception:
@@ -980,12 +986,22 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if node is not None and metadata.get("created_at"):
                 now = self._now_iso()
                 node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
-            filename = str(slicer.mrmlScene.GetURL() or self._active_scene_path or "")
+            filename = str(self._working_scene_path or "")
             if not filename:
-                slicer.util.errorDisplay("The current scene has no file path. Use Save Scene once to choose a filename.")
+                source = str(self._active_scene_path or slicer.mrmlScene.GetURL() or "")
+                if source:
+                    source_path = Path(source)
+                    filename = str(source_path.with_name(source_path.stem + "_monitoring.mrb"))
+            if not filename:
+                slicer.util.errorDisplay("The current scene has no file path. Import an HN_ scene first.")
                 return
             if not slicer.util.saveScene(filename):
                 raise RuntimeError("Slicer could not save the scene to %s" % filename)
+            self._working_scene_path = filename
+            try:
+                slicer.mrmlScene.SetURL(filename)
+            except Exception:
+                pass
             return True
         except Exception as error:
             slicer.util.errorDisplay("Could not save the current scene: %s" % error)
@@ -1019,6 +1035,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     slicer.util.errorDisplay("The selected scene could not be loaded.")
                 else:
                     self._active_scene_path = str(path)
+                    imported_stem = Path(self._active_scene_path).stem
+                    self._working_scene_path = self._active_scene_path if imported_stem.lower().endswith("_monitoring") else ""
                     if not str(slicer.mrmlScene.GetURL() or ""):
                         slicer.mrmlScene.SetURL(self._active_scene_path)
             finally:
@@ -1065,6 +1083,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             except Exception:
                 pass
             self._active_scene_path = ""
+            self._working_scene_path = ""
         except Exception as error:
             slicer.util.errorDisplay("Could not close the current scene: %s" % error)
 
