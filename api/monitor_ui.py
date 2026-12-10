@@ -348,6 +348,7 @@ class MonitorPanel(qt.QWidget):
         self.monitorText = qt.QPlainTextEdit()
         self.monitorText.setReadOnly(True)
         self.monitorText.setMinimumHeight(150)
+        self.monitorText.setLineWrapMode(qt.QPlainTextEdit.NoWrap)
         self.monitorText.setPlaceholderText("Saved session data will appear here.")
         monitor_layout.addWidget(self.monitorText)
         self.monitorSection.visible = False
@@ -360,7 +361,10 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.dashboard)
         layout.addStretch(1)
         self.metadataTimer = qt.QTimer()
-        self.metadataTimer.setInterval(30000)
+        # MRML metadata can change while the user is editing.  Poll lightly so
+        # the log reflects those changes within about one second without
+        # adding an MRML observer to the remotely supplied UI.
+        self.metadataTimer.setInterval(1000)
         self.metadataTimer.connect("timeout()", self._refresh_metadata_clock)
         self.metadataTimer.start()
         stored_token = str(self.tokenEdit.text or "").strip()
@@ -384,8 +388,39 @@ class MonitorPanel(qt.QWidget):
         if getter is None:
             return
         try:
-            import json
-            self.monitorText.setPlainText(json.dumps(getter(), indent=2, ensure_ascii=False))
+            data = getter() or {}
+            if not isinstance(data, dict) or not data:
+                self.monitorText.setPlainText("No monitor data recorded yet.")
+                return
+            lines = ["MONITOR LOG", "=" * 40]
+            patient = data.get("patient_id") or data.get("scene_name") or "-"
+            lines.append("Patient: %s" % patient)
+            lines.append("Started: %s" % (data.get("started_at") or "-"))
+            lines.append("Last updated: %s" % (data.get("updated_at") or "-"))
+            session = data.get("session") if isinstance(data.get("session"), dict) else {}
+            lines.append("Last ended: %s" % (session.get("last_ended_at") or "-"))
+            editor = data.get("editor") if isinstance(data.get("editor"), dict) else {}
+            lines.append("Current slice: %s" % (editor.get("current_slice") if editor.get("current_slice") is not None else "-"))
+            lines.append("Start slice: %s" % (editor.get("start_slice") if editor.get("start_slice") is not None else "-"))
+            lines.append("End slice: %s" % (editor.get("end_slice") if editor.get("end_slice") is not None else "-"))
+            slices = editor.get("slices") if isinstance(editor.get("slices"), dict) else {}
+            lines.append("")
+            lines.append("SLICE LOG")
+            lines.append("-" * 40)
+            if slices:
+                def slice_key(value):
+                    try:
+                        return int(value)
+                    except Exception:
+                        return str(value)
+                for index in sorted(slices, key=slice_key):
+                    record = slices.get(index) if isinstance(slices.get(index), dict) else {}
+                    duration = float(record.get("duration_seconds", 0.0) or 0.0)
+                    visits = int(record.get("visits", 0) or 0)
+                    lines.append("Slice %s: %.3f seconds | visits: %d" % (index, duration, visits))
+            else:
+                lines.append("No completed slice records yet.")
+            self.monitorText.setPlainText("\n".join(lines))
         except Exception as error:
             self.monitorText.setPlainText("Unable to read saved monitor data: %s" % error)
 
