@@ -71,6 +71,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.layout.setSpacing(5)
         self.results = queue.Queue()
         self.pending = False
+        self._monitor_access_token = ""
         self._slice_lock_active = False
         self._slice_lock_offset = None
         self._slice_observer_tag = None
@@ -169,6 +170,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.loading.hide()
 
     def verify_monitor_token(self, token, callback):
+        self._monitor_access_token = str(token or "").strip()
         self.request("/monitor/auth/verify", {"access_token": token}, callback)
 
     def monitor_login(self, token, callback):
@@ -176,6 +178,16 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def monitor_logout(self, token, session_id, callback=None):
         self.request("/monitor/auth/logout", {"access_token": token, "session_id": session_id}, callback or (lambda success, value: None))
+
+    def sync_monitor_data(self, token, metadata, trigger, callback=None):
+        self.request("/monitor/sync", {"access_token": token, "metadata": metadata, "trigger": trigger}, callback or (lambda success, value: None))
+
+    def sync_monitor_data_sync(self, token, metadata, trigger):
+        """Best-effort synchronous final snapshot for application shutdown."""
+        payload = json.dumps({"access_token": token, "metadata": metadata, "trigger": trigger}, allow_nan=False).encode("utf-8")
+        request = Request(BASE_URL + "/monitor/sync", data=payload, headers={"Accept": "application/json", "Content-Type": "application/json"})
+        with build_opener(NoRedirect()).open(request, timeout=4) as response:
+            response.read(1024 * 1024)
 
     def check_monitor_status(self, callback):
         self.request("/version", None, lambda success, value: callback(success, value))
@@ -326,6 +338,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         try:
             if not self.has_scene() or not self.end_patient_session():
                 return
+            if self._monitor_access_token:
+                self.sync_monitor_data_sync(self._monitor_access_token, self.monitor_data(), "application_exit")
             filename = str(slicer.mrmlScene.GetURL() or "")
             if filename:
                 slicer.util.saveScene(filename)

@@ -187,6 +187,31 @@ async def record_monitor_logout(request: Request):
         raise HTTPException(status_code=503, detail="Usage log service is unavailable.") from error
 
 
+@app.post("/monitor/sync")
+async def sync_monitor_metadata(request: Request):
+    """Store a monitoring metadata snapshot without storing the access key."""
+    try:
+        body = await request.json()
+        body = body if isinstance(body, dict) else {}
+        record = _monitor_credential(body.get("access_token"))
+        metadata_snapshot = body.get("metadata")
+        if record is None or not isinstance(metadata_snapshot, dict):
+            return {"synced": False, "verified": False}
+        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        database().monitor_metadata_sync.insert_one({
+            "team_name": record.get("team_name", ""),
+            "user_name": record.get("user_name", ""),
+            "role": record.get("role", ""),
+            "patient_id": metadata_snapshot.get("patient_id", ""),
+            "synced_at": now,
+            "trigger": str(body.get("trigger") or "interval"),
+            "metadata": metadata_snapshot,
+        })
+        return {"synced": True, "synced_at": now, "user_name": record.get("user_name", "")}
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="Metadata sync service is unavailable.") from error
+
+
 @app.get("/monitor/ui", response_class=PlainTextResponse)
 def get_monitor_ui_code():
     """Return only the UI for the separate clinical monitoring module."""

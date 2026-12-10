@@ -31,6 +31,7 @@ class MonitorPanel(qt.QWidget):
         self._operator_name = ""
         self._monitor_session_id = ""
         self._save_on_logout = False
+        self._last_sync_at = None
         self._verified = False
         self._logged_in = False
         self.setStyleSheet(MONITOR_STYLE)
@@ -169,6 +170,9 @@ class MonitorPanel(qt.QWidget):
         self.statusText.setStyleSheet("color: #DC2626; font-weight: 600;")
         status_layout.addWidget(self.statusDot)
         status_layout.addWidget(self.statusText)
+        self.syncText = qt.QLabel("Not synced")
+        self.syncText.setStyleSheet("color: palette(mid); font-size: 11px;")
+        status_layout.addWidget(self.syncText)
         status_layout.addStretch(1)
         info_layout.addWidget(status_row)
         self.sceneInfo = qt.QLabel("No Uploads")
@@ -382,6 +386,9 @@ class MonitorPanel(qt.QWidget):
         self.metadataTimer.setInterval(1000)
         self.metadataTimer.connect("timeout()", self._refresh_metadata_clock)
         self.metadataTimer.start()
+        self.syncTimer = qt.QTimer()
+        self.syncTimer.setInterval(120000)
+        self.syncTimer.connect("timeout()", self._sync_monitor_data)
         stored_token = str(self.tokenEdit.text or "").strip()
         if stored_token:
             qt.QTimer.singleShot(0, self.verify_token)
@@ -397,6 +404,40 @@ class MonitorPanel(qt.QWidget):
         if self._logged_in and self.host.has_scene():
             self._refresh_scene_actions()
             self._refresh_monitor_data()
+            self._refresh_sync_text()
+
+    def _refresh_sync_text(self):
+        if self._last_sync_at is None:
+            return
+        seconds = max(0, int((datetime.now().astimezone() - self._last_sync_at).total_seconds()))
+        if seconds < 5:
+            text = "Synced just now"
+        elif seconds < 60:
+            text = "Synced %d seconds ago" % seconds
+        elif seconds < 3600:
+            text = "Synced %d minutes ago" % max(1, seconds // 60)
+        else:
+            text = "Synced %d hours ago" % max(1, seconds // 3600)
+        self.syncText.text = text
+
+    def _sync_monitor_data(self, trigger="interval"):
+        if not self._logged_in or not self.host.has_scene():
+            return
+        sync = getattr(self.host, "sync_monitor_data", None)
+        getter = getattr(self.host, "monitor_data", None)
+        if sync is None or getter is None:
+            return
+        self.syncText.text = "Syncing…"
+        sync(self._token, getter(), trigger, self._sync_result)
+
+    def _sync_result(self, success, value):
+        if success and isinstance(value, dict) and value.get("synced"):
+            self._last_sync_at = datetime.now().astimezone()
+            self.syncText.setStyleSheet("color: #16A34A; font-size: 11px;")
+            self._refresh_sync_text()
+        else:
+            self.syncText.text = "Sync unavailable"
+            self.syncText.setStyleSheet("color: #B45309; font-size: 11px;")
 
     def _refresh_monitor_data(self):
         getter = getattr(self.host, "monitor_data", None)
@@ -582,10 +623,12 @@ class MonitorPanel(qt.QWidget):
         self._refresh_scene_actions()
         self._refresh_monitor_data()
         self._status(False)
+        self.syncTimer.start()
         login_call = getattr(self.host, "monitor_login", None)
         if login_call is not None:
             login_call(self._token, self._monitor_login_result)
         self.host.check_monitor_status(self._status_result)
+        self._sync_monitor_data("login")
 
     def _monitor_login_result(self, success, value):
         if success and isinstance(value, dict) and value.get("recorded"):
@@ -616,9 +659,11 @@ class MonitorPanel(qt.QWidget):
             elif clicked != logout_button:
                 return
         logout_call = getattr(self.host, "monitor_logout", None)
+        self._sync_monitor_data("logout")
         if logout_call is not None:
             logout_call(self._token, self._monitor_session_id, self._monitor_logout_result)
         self._logged_in = False
+        self.syncTimer.stop()
         self.loginButton.enabled = True
         self.logoutButton.enabled = False
         self.sessionRow.visible = True
@@ -647,6 +692,7 @@ class MonitorPanel(qt.QWidget):
             self.actionSave.text = "Saved ✓"
             self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
             self._refresh_monitor_data()
+            self._sync_monitor_data("save")
             qt.QTimer.singleShot(1800, self._reset_save_button)
 
     def _reset_save_button(self):
@@ -881,6 +927,7 @@ class MonitorPanel(qt.QWidget):
                 return
         elif clicked != remove_button:
             return
+        self._sync_monitor_data("close")
         if self.segmentEditorWidget is not None:
             try:
                 self.segmentEditorWidget.setSegmentationNode(None)
