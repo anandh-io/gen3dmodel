@@ -346,6 +346,10 @@ class MonitorPanel(qt.QWidget):
         self.dashboard.visible = False
         layout.addWidget(self.dashboard)
         layout.addStretch(1)
+        self.metadataTimer = qt.QTimer()
+        self.metadataTimer.setInterval(30000)
+        self.metadataTimer.connect("timeout()", self._refresh_metadata_clock)
+        self.metadataTimer.start()
         stored_token = str(self.tokenEdit.text or "").strip()
         if stored_token:
             qt.QTimer.singleShot(0, self.verify_token)
@@ -356,6 +360,10 @@ class MonitorPanel(qt.QWidget):
             self.actionReload.enabled = False
             self.actionReload.text = "Reload"
             reloader()
+
+    def _refresh_metadata_clock(self):
+        if self._logged_in and self.host.has_scene():
+            self._refresh_scene_actions()
 
     def _status(self, online):
         color = "#16A34A" if online else "#DC2626"
