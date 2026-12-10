@@ -248,8 +248,9 @@ class MonitorPanel(qt.QWidget):
         self.nextSlice.setMinimumHeight(32)
         self.previousSlice.setMinimumWidth(96)
         self.nextSlice.setMinimumWidth(96)
-        self.previousSlice.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
-        self.nextSlice.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
+        nav_style = "QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; } QPushButton:disabled { background: #E5E7EB; color: #6B7280; border: 1px solid #D1D5DB; }"
+        self.previousSlice.setStyleSheet(nav_style)
+        self.nextSlice.setStyleSheet(nav_style)
         navigation.addWidget(self.previousSlice)
         navigation.addWidget(self.sliceInput, 1)
         navigation.addWidget(self.nextSlice)

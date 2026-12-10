@@ -322,7 +322,22 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 if "qMRMLNodeComboBox" in class_name:
                     continue
                 if class_name in ("QPushButton", "QToolButton") or "EffectButton" in class_name:
-                    child.setEnabled(bool(enabled))
+                    if not enabled:
+                        child.setEnabled(False)
+                        continue
+                    def _value(name):
+                        value = getattr(child, name, "")
+                        return value() if callable(value) else value
+                    descriptor = " ".join((
+                        str(_value("toolTip") or ""),
+                        str(_value("text") or ""),
+                        str(_value("objectName") or ""),
+                        class_name,
+                    )).lower()
+                    allowed = any(token in descriptor for token in (
+                        "paint", "point", "erase", "undo", "redo", "mouse", "select"
+                    ))
+                    child.setEnabled(bool(allowed))
             except Exception:
                 pass
 
@@ -377,8 +392,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         # Keep the entire native editor inactive until Start Slice.
         editor_widget.setEnabled(False)
         self._set_editor_tools_enabled(editor_widget, False)
-        if str(segmentation.GetName() or "").startswith("SolidBody"):
-            self._lock_solidbody_selectors(editor_widget, True)
+        # Keep the automatically selected segmentation and CT fixed for this
+        # monitoring workflow; users cannot switch either native dropdown.
+        self._lock_solidbody_selectors(editor_widget, True)
         try:
             selected_segmentation = editor_widget.segmentationNode()
             selected_volume = editor_widget.sourceVolumeNode()
