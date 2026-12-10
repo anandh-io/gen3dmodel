@@ -374,7 +374,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             return []
         ids = vtk.vtkStringArray()
         segmentation.GetSegmentation().GetSegmentIDs(ids)
-        return [(ids.GetValue(i), segmentation.GetSegmentation().GetSegment(ids.GetValue(i)).GetName()) for i in range(ids.GetNumberOfValues())]
+        choices = []
+        for i in range(ids.GetNumberOfValues()):
+            segment_id = ids.GetValue(i)
+            segment = segmentation.GetSegmentation().GetSegment(segment_id)
+            color = segment.GetColor() if segment is not None else (0.6, 0.6, 0.6)
+            choices.append((segment_id, segment.GetName() if segment is not None else segment_id, color))
+        return choices
 
     def select_editor_segment(self, segment_id):
         if self._editor_parameter_node is not None and segment_id:
@@ -391,6 +397,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 setter(effect_name or "")
         except Exception:
             pass
+
+    def clear_editor_effect(self, editor_widget):
+        self.set_editor_effect(editor_widget, None)
 
     def editor_undo(self, editor_widget):
         try:

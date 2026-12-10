@@ -294,6 +294,7 @@ class MonitorPanel(qt.QWidget):
             button.setMinimumWidth(105)
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
             button.setStyleSheet("QPushButton { background: #F8FAFC; color: #1F2937; border: 1px solid #94A3B8; border-radius: 6px; padding: 5px 8px; text-align: left; } QPushButton:hover { background: #E0F2FE; } QPushButton:disabled { background: #E5E7EB; color: #9CA3AF; border-color: #D1D5DB; }")
+            button.setLayoutDirection(qt.Qt.RightToLeft)
             tool_column.addWidget(button)
         try:
             self.mouseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowCursor))
@@ -528,9 +529,18 @@ class MonitorPanel(qt.QWidget):
         choices = getattr(self.host, "editor_segment_choices", lambda: [])()
         self.labelList.blockSignals(True)
         self.labelList.clear()
-        for segment_id, name in choices:
+        for entry in choices:
+            segment_id, name = entry[0], entry[1]
             item = qt.QListWidgetItem(str(name))
             item.setData(qt.Qt.UserRole, str(segment_id))
+            if len(entry) > 2:
+                try:
+                    color = entry[2]
+                    pixmap = qt.QPixmap(12, 12)
+                    pixmap.fill(qt.QColor.fromRgbF(float(color[0]), float(color[1]), float(color[2])))
+                    item.setData(qt.Qt.DecorationRole, pixmap)
+                except Exception:
+                    pass
             self.labelList.addItem(item)
         if self.labelList.count > 0:
             self.labelList.setCurrentRow(0)
@@ -618,6 +628,9 @@ class MonitorPanel(qt.QWidget):
     def end_slice(self):
         ender = getattr(self.host, "end_slice_correction", None)
         if ender is not None and ender(self.segmentEditorWidget):
+            clearer = getattr(self.host, "clear_editor_effect", None)
+            if clearer is not None:
+                clearer(self.segmentEditorWidget)
             self._update_editor_state()
 
     def toggle_slice(self):
