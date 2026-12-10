@@ -269,31 +269,48 @@ class MonitorPanel(qt.QWidget):
         self.sliceActionButton.connect("clicked()", self.toggle_slice)
         range_row.addWidget(self.sliceActionButton)
         editor_layout.addLayout(range_row)
+        editor_controls = qt.QHBoxLayout()
+        editor_controls.setSpacing(10)
+        label_column = qt.QVBoxLayout()
         label_heading = qt.QLabel("Labels")
-        label_heading.setStyleSheet("font-weight: 600; color: #1F2937;")
-        editor_layout.addWidget(label_heading)
+        label_heading.setStyleSheet("font-weight: 600; color: #1F2937; font-size: 12px;")
+        label_column.addWidget(label_heading)
         self.labelList = qt.QListWidget()
-        self.labelList.setMinimumHeight(110)
-        self.labelList.setMaximumHeight(180)
+        self.labelList.setMinimumHeight(170)
+        self.labelList.setMinimumWidth(220)
+        self.labelList.setStyleSheet("QListWidget { border: 1px solid #9CA3AF; border-radius: 6px; background: #FFFFFF; } QListWidget::item { padding: 4px 7px; } QListWidget::item:selected { background: #1976D2; color: white; }")
         self.labelList.connect("currentRowChanged(int)", self.select_editor_label)
-        editor_layout.addWidget(self.labelList)
-        tool_row = qt.QHBoxLayout()
-        tool_row.setSpacing(5)
+        label_column.addWidget(self.labelList)
+        editor_controls.addLayout(label_column, 3)
+        tool_column = qt.QVBoxLayout()
+        tool_column.setSpacing(6)
         self.mouseTool = qt.QPushButton("Mouse")
-        self.paintTool = qt.QPushButton("Point")
+        self.paintTool = qt.QPushButton("Paint")
         self.eraseTool = qt.QPushButton("Erase")
         self.undoTool = qt.QPushButton("Undo")
         self.redoTool = qt.QPushButton("Redo")
         for button in (self.mouseTool, self.paintTool, self.eraseTool, self.undoTool, self.redoTool):
-            button.setMinimumHeight(28)
+            button.setMinimumHeight(32)
+            button.setMinimumWidth(105)
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
-            tool_row.addWidget(button)
+            button.setStyleSheet("QPushButton { background: #F8FAFC; color: #1F2937; border: 1px solid #94A3B8; border-radius: 6px; padding: 5px 8px; text-align: left; } QPushButton:hover { background: #E0F2FE; } QPushButton:disabled { background: #E5E7EB; color: #9CA3AF; border-color: #D1D5DB; }")
+            tool_column.addWidget(button)
+        try:
+            self.mouseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowCursor))
+            self.paintTool.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogApplyButton))
+            self.eraseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_TrashIcon))
+            self.undoTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowBack))
+            self.redoTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowForward))
+        except Exception:
+            pass
         self.mouseTool.connect("clicked()", lambda: self.activate_editor_effect(None))
         self.paintTool.connect("clicked()", lambda: self.activate_editor_effect("Paint"))
         self.eraseTool.connect("clicked()", lambda: self.activate_editor_effect("Erase"))
         self.undoTool.connect("clicked()", self.undo_editor)
         self.redoTool.connect("clicked()", self.redo_editor)
-        editor_layout.addLayout(tool_row)
+        tool_column.addStretch(1)
+        editor_controls.addLayout(tool_column, 2)
+        editor_layout.addLayout(editor_controls)
         self.editorHint = qt.QLabel("Select Start Slice to begin correction timing.")
         self.editorHint.setObjectName("MonitorHint")
         self.editorHint.wordWrap = True
@@ -302,7 +319,7 @@ class MonitorPanel(qt.QWidget):
         self._editor_shown = False
         try:
             self.segmentEditorWidget = slicer.qMRMLSegmentEditorWidget()
-            self.segmentEditorWidget.setMinimumHeight(360)
+            self.segmentEditorWidget.setMinimumHeight(1)
             try:
                 for table in self.segmentEditorWidget.findChildren(qt.QTableView):
                     table.setMinimumHeight(260)
@@ -311,6 +328,7 @@ class MonitorPanel(qt.QWidget):
             if not self.host.configure_segment_editor(self.segmentEditorWidget):
                 self.editorHint.text = "No SolidBody segmentation is available in this scene."
             editor_layout.addWidget(self.segmentEditorWidget)
+            self.segmentEditorWidget.visible = False
         except Exception as error:
             self.editorHint.text = "Segment Editor unavailable: %s" % error
         self.previousSlice.connect("clicked()", self.previous_slice)
@@ -494,7 +512,6 @@ class MonitorPanel(qt.QWidget):
             self.sliceActionButton,
             self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
             self.undoTool, self.redoTool,
-            self.segmentEditorWidget,
         ):
             if widget is not None:
                 widget.visible = bool(visible)
