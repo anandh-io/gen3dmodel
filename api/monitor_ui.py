@@ -296,14 +296,20 @@ class MonitorPanel(qt.QWidget):
             button.setStyleSheet("QPushButton { background: #F8FAFC; color: #1F2937; border: 1px solid #94A3B8; border-radius: 6px; padding: 5px 8px; text-align: left; } QPushButton:hover { background: #E0F2FE; } QPushButton:disabled { background: #E5E7EB; color: #9CA3AF; border-color: #D1D5DB; }")
             button.setLayoutDirection(qt.Qt.RightToLeft)
             tool_column.addWidget(button)
-        try:
-            self.mouseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowCursor))
-            self.paintTool.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogApplyButton))
-            self.eraseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_TrashIcon))
-            self.undoTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowBack))
-            self.redoTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowForward))
-        except Exception:
-            pass
+        for button, icon_names in (
+            (self.mouseTool, ("SP_ArrowCursor", "SP_DialogResetButton")),
+            (self.paintTool, ("SP_DialogApplyButton", "SP_FileDialogDetailedView")),
+            (self.eraseTool, ("SP_TrashIcon", "SP_DialogCancelButton")),
+            (self.undoTool, ("SP_ArrowBack", "SP_DialogYesButton")),
+            (self.redoTool, ("SP_ArrowForward", "SP_DialogYesButton")),
+        ):
+            for icon_name in icon_names:
+                try:
+                    standard_icon = getattr(qt.QStyle, icon_name)
+                    button.setIcon(self.style().standardIcon(standard_icon))
+                    break
+                except Exception:
+                    continue
         self.mouseTool.connect("clicked()", lambda: self.activate_editor_effect(None))
         self.paintTool.connect("clicked()", lambda: self.activate_editor_effect("Paint"))
         self.eraseTool.connect("clicked()", lambda: self.activate_editor_effect("Erase"))
