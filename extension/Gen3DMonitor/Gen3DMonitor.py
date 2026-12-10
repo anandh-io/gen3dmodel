@@ -350,6 +350,60 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             except Exception:
                 pass
 
+    def _hide_native_editor_controls(self, editor_widget):
+        """Leave the Segment Editor engine, but hide its unrestricted UI."""
+        try:
+            children = editor_widget.findChildren(qt.QWidget)
+        except Exception:
+            children = []
+        for child in children:
+            try:
+                class_name = str(child.metaObject().className())
+                if "NodeComboBox" in class_name or "EffectButton" in class_name or "SegmentsTable" in class_name:
+                    child.hide()
+                elif class_name in ("QPushButton", "QToolButton"):
+                    descriptor = "%s %s %s" % (str(getattr(child, "toolTip", "") or ""), str(getattr(child, "text", "") or ""), class_name)
+                    if not any(token in descriptor.lower() for token in ("undo", "redo")):
+                        child.hide()
+            except Exception:
+                pass
+
+    def editor_segment_choices(self):
+        segmentation = self._solidbody_segmentation()
+        if segmentation is None:
+            return []
+        ids = vtk.vtkStringArray()
+        segmentation.GetSegmentation().GetSegmentIDs(ids)
+        return [(ids.GetValue(i), segmentation.GetSegmentation().GetSegment(ids.GetValue(i)).GetName()) for i in range(ids.GetNumberOfValues())]
+
+    def select_editor_segment(self, segment_id):
+        if self._editor_parameter_node is not None and segment_id:
+            self._editor_parameter_node.SetSelectedSegmentID(str(segment_id))
+
+    def set_editor_effect(self, editor_widget, effect_name):
+        try:
+            setter = getattr(editor_widget, "setActiveEffectByName", None)
+            if callable(setter):
+                setter(effect_name or "")
+                return
+            setter = getattr(editor_widget, "setActiveEffect", None)
+            if callable(setter):
+                setter(effect_name or "")
+        except Exception:
+            pass
+
+    def editor_undo(self, editor_widget):
+        try:
+            editor_widget.undo()
+        except Exception:
+            pass
+
+    def editor_redo(self, editor_widget):
+        try:
+            editor_widget.redo()
+        except Exception:
+            pass
+
     def node_by_id(self, node_id):
         if not node_id:
             return None
@@ -404,6 +458,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         # Keep the automatically selected segmentation and CT fixed for this
         # monitoring workflow; users cannot switch either native dropdown.
         self._lock_solidbody_selectors(editor_widget, True)
+        self._hide_native_editor_controls(editor_widget)
         try:
             selected_segmentation = editor_widget.segmentationNode()
             selected_volume = editor_widget.sourceVolumeNode()

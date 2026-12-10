@@ -269,6 +269,31 @@ class MonitorPanel(qt.QWidget):
         self.sliceActionButton.connect("clicked()", self.toggle_slice)
         range_row.addWidget(self.sliceActionButton)
         editor_layout.addLayout(range_row)
+        label_heading = qt.QLabel("Labels")
+        label_heading.setStyleSheet("font-weight: 600; color: #1F2937;")
+        editor_layout.addWidget(label_heading)
+        self.labelList = qt.QListWidget()
+        self.labelList.setMinimumHeight(110)
+        self.labelList.setMaximumHeight(180)
+        self.labelList.connect("currentRowChanged(int)", self.select_editor_label)
+        editor_layout.addWidget(self.labelList)
+        tool_row = qt.QHBoxLayout()
+        tool_row.setSpacing(5)
+        self.mouseTool = qt.QPushButton("Mouse")
+        self.paintTool = qt.QPushButton("Point")
+        self.eraseTool = qt.QPushButton("Erase")
+        self.undoTool = qt.QPushButton("Undo")
+        self.redoTool = qt.QPushButton("Redo")
+        for button in (self.mouseTool, self.paintTool, self.eraseTool, self.undoTool, self.redoTool):
+            button.setMinimumHeight(28)
+            button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
+            tool_row.addWidget(button)
+        self.mouseTool.connect("clicked()", lambda: self.activate_editor_effect(None))
+        self.paintTool.connect("clicked()", lambda: self.activate_editor_effect("Paint"))
+        self.eraseTool.connect("clicked()", lambda: self.activate_editor_effect("Erase"))
+        self.undoTool.connect("clicked()", self.undo_editor)
+        self.redoTool.connect("clicked()", self.redo_editor)
+        editor_layout.addLayout(tool_row)
         self.editorHint = qt.QLabel("Select Start Slice to begin correction timing.")
         self.editorHint.setObjectName("MonitorHint")
         self.editorHint.wordWrap = True
@@ -454,6 +479,7 @@ class MonitorPanel(qt.QWidget):
         self._editor_shown = True
         self.editorStartButton.visible = False
         self._set_editor_content_visible(True)
+        self._populate_custom_labels()
         if self.segmentEditorWidget is not None:
             try:
                 self.host.configure_segment_editor(self.segmentEditorWidget)
@@ -466,10 +492,52 @@ class MonitorPanel(qt.QWidget):
         for widget in (
             self.previousSlice, self.sliceInput, self.nextSlice,
             self.sliceActionButton,
+            self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
+            self.undoTool, self.redoTool,
             self.segmentEditorWidget,
         ):
             if widget is not None:
                 widget.visible = bool(visible)
+
+    def _populate_custom_labels(self):
+        choices = getattr(self.host, "editor_segment_choices", lambda: [])()
+        self.labelList.blockSignals(True)
+        self.labelList.clear()
+        for segment_id, name in choices:
+            item = qt.QListWidgetItem(str(name))
+            item.setData(qt.Qt.UserRole, str(segment_id))
+            self.labelList.addItem(item)
+        if self.labelList.count > 0:
+            self.labelList.setCurrentRow(0)
+        self.labelList.blockSignals(False)
+
+    def select_editor_label(self, row):
+        if row < 0:
+            return
+        try:
+            item = self.labelList.item(row)
+            segment_id = item.data(qt.Qt.UserRole)
+            self.host.select_editor_segment(segment_id)
+        except Exception:
+            pass
+
+    def activate_editor_effect(self, effect_name):
+        if self._slice_lock_active_for_ui():
+            self.host.set_editor_effect(self.segmentEditorWidget, effect_name)
+
+    def undo_editor(self):
+        if self._slice_lock_active_for_ui():
+            self.host.editor_undo(self.segmentEditorWidget)
+
+    def redo_editor(self):
+        if self._slice_lock_active_for_ui():
+            self.host.editor_redo(self.segmentEditorWidget)
+
+    def _slice_lock_active_for_ui(self):
+        try:
+            return bool(self.host.editor_state().get("active"))
+        except Exception:
+            return False
 
     def _update_editor_state(self):
         state_getter = getattr(self.host, "editor_state", None)
@@ -485,6 +553,9 @@ class MonitorPanel(qt.QWidget):
         self.nextSlice.enabled = not active
         self.sliceInput.enabled = not active
         self.sliceActionButton.enabled = True
+        for button in (self.mouseTool, self.paintTool, self.eraseTool, self.undoTool, self.redoTool):
+            button.enabled = active
+        self.labelList.enabled = active
         if active:
             self.sliceActionButton.text = "Stop Slice"
             self.sliceActionButton.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
