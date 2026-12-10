@@ -503,6 +503,9 @@ class MonitorPanel(qt.QWidget):
         self._editor_shown = True
         self.editorStartButton.visible = False
         self._set_editor_content_visible(True)
+        prepare = getattr(self.host, "prepare_free_slice_view", None)
+        if prepare is not None:
+            prepare()
         self._populate_custom_labels()
         if self.segmentEditorWidget is not None:
             try:

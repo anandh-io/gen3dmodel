@@ -577,11 +577,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         try:
             layout_manager = slicer.app.layoutManager()
             if self._previous_layout is None:
-                self._previous_layout = int(layout_manager.layout)
+                previous = getattr(layout_manager, "layout")
+                self._previous_layout = int(previous() if callable(previous) else previous)
             layout_manager.setLayout(slicer.vtkMRMLLayout.OneUpRedSliceView)
             layout_manager.sliceWidget("Red").setFocus()
+            return True
         except Exception:
-            pass
+            return False
 
     def _restore_previous_layout(self):
         if self._previous_layout is None:
@@ -591,6 +593,20 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             pass
         self._previous_layout = None
+
+    def prepare_free_slice_view(self):
+        """Ensure the pre-timing Red view is interactive and not locked."""
+        if self._slice_lock_active:
+            return False
+        self._restore_previous_layout()
+        try:
+            widget = self._slice_view()
+            if widget is not None:
+                widget.setEnabled(True)
+                widget.sliceView().setEnabled(True)
+            return True
+        except Exception:
+            return False
 
     def _update_editor_metadata(self, **values):
         metadata, node = self._metadata()
