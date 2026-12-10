@@ -73,10 +73,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.pending = False
         self._monitor_access_token = ""
         self._monitor_session_id = ""
+        self._active_scene_path = ""
         self._slice_lock_active = False
         self._slice_lock_offset = None
         self._slice_observer_tag = None
         self._slice_interaction_observer_tag = None
+        self._segmentation_observer_tag = None
         self._slice_start_monotonic = None
         self._slice_active_index = None
         self._slice_view_filter = SliceWheelBlocker()
@@ -257,7 +259,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         if not metadata.get("created_at"):
             metadata["created_at"] = now
             metadata["started_at"] = now
-        metadata["updated_at"] = now
         metadata.setdefault("schema_version", "1.0")
         metadata.setdefault("patient_id", self._scene_name())
         metadata.setdefault("session", {})
@@ -290,7 +291,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             metadata["operators"] = operators
         if name not in operators:
             operators.append(name)
-        metadata["updated_at"] = self._now_iso()
         node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         return True
 
@@ -307,7 +307,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         session_id = str(event.get("session_id") or "")
         if not any(isinstance(item, dict) and item.get("session_id") == session_id for item in entries):
             entries.append({"session_id": session_id, "operator": event.get("user_name", ""), "login_at": event.get("login_at"), "logout_at": None})
-        metadata["updated_at"] = self._now_iso()
         node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         return True
 
@@ -323,7 +322,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if isinstance(item, dict) and (not session_id or item.get("session_id") == session_id) and not item.get("logout_at"):
                 item["logout_at"] = event.get("logout_at")
                 break
-        metadata["updated_at"] = self._now_iso()
         node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         return True
 
@@ -336,9 +334,21 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             node = self._metadata_node(True)
         now = self._now_iso()
         metadata.setdefault("session", {})["last_ended_at"] = now
-        metadata["updated_at"] = now
         node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         return True
+
+    def touch_editor_updated(self):
+        """Update only the correction-interaction timestamp."""
+        metadata, node = self._metadata()
+        if node is None:
+            return False
+        metadata["updated_at"] = self._now_iso()
+        node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
+        return True
+
+    def _segmentation_modified(self, caller, event):
+        if self._slice_lock_active:
+            self.touch_editor_updated()
 
     def _on_application_quit(self):
         """Persist the end time when Slicer exits with a saved scene open."""
@@ -349,7 +359,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 self.monitor_logout_sync(self._monitor_access_token, self._monitor_session_id)
             if self._monitor_access_token:
                 self.sync_monitor_data_sync(self._monitor_access_token, self.monitor_data(), "application_exit")
-            filename = str(slicer.mrmlScene.GetURL() or "")
+            filename = str(slicer.mrmlScene.GetURL() or self._active_scene_path or "")
             if filename:
                 slicer.util.saveScene(filename)
         except Exception:
@@ -643,7 +653,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         low, _ = self._slice_bounds()
         spacing = abs(float(volume.GetSpacing()[2])) or 1.0
         widget.sliceLogic().GetSliceNode().SetSliceOffset(low + index * spacing)
-        self._update_editor_metadata(current_slice=index)
+        self._update_editor_metadata(touch_updated=False, current_slice=index)
         return True
 
     def step_slice(self, delta):
@@ -732,13 +742,14 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             return False
 
-    def _update_editor_metadata(self, **values):
+    def _update_editor_metadata(self, touch_updated=True, **values):
         metadata, node = self._metadata()
         if node is None:
             return
         editor = metadata.setdefault("editor", {})
         editor.update(values)
-        metadata["updated_at"] = self._now_iso()
+        if touch_updated:
+            metadata["updated_at"] = self._now_iso()
         node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
 
     def start_slice_correction(self, editor_widget=None):
@@ -766,6 +777,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_active_index = index
         self._slice_observer_tag = node.AddObserver("ModifiedEvent", self._slice_modified)
         self._slice_interaction_observer_tag = node.AddObserver("EndInteractionEvent", self._slice_modified)
+        segmentation = self._solidbody_segmentation()
+        if segmentation is not None:
+            self._segmentation_observer_tag = segmentation.AddObserver("ModifiedEvent", self._segmentation_modified)
         self._slice_lock_timer.start()
         try:
             slice_view = widget.sliceView()
@@ -840,8 +854,15 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_interaction_observer_tag)
             except Exception:
                 pass
+        segmentation = self._solidbody_segmentation()
+        if segmentation is not None and self._segmentation_observer_tag is not None:
+            try:
+                segmentation.RemoveObserver(self._segmentation_observer_tag)
+            except Exception:
+                pass
         self._slice_observer_tag = None
         self._slice_interaction_observer_tag = None
+        self._segmentation_observer_tag = None
         self._slice_lock_timer.stop()
         self._restore_previous_layout()
         self._slice_lock_active = False
@@ -958,10 +979,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             metadata, node = self._metadata()
             if node is not None and metadata.get("created_at"):
                 now = self._now_iso()
-                metadata["updated_at"] = now
-                metadata.setdefault("session", {})["last_updated_at"] = now
                 node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
-            filename = str(slicer.mrmlScene.GetURL() or "")
+            filename = str(slicer.mrmlScene.GetURL() or self._active_scene_path or "")
             if not filename:
                 slicer.util.errorDisplay("The current scene has no file path. Use Save Scene once to choose a filename.")
                 return
@@ -998,6 +1017,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             try:
                 if not slicer.util.loadScene(str(path)):
                     slicer.util.errorDisplay("The selected scene could not be loaded.")
+                else:
+                    self._active_scene_path = str(path)
+                    if not str(slicer.mrmlScene.GetURL() or ""):
+                        slicer.mrmlScene.SetURL(self._active_scene_path)
             finally:
                 progress.close()
                 progress.deleteLater()
@@ -1023,8 +1046,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_observer_tag)
                 if self._slice_interaction_observer_tag is not None:
                     widget.sliceLogic().GetSliceNode().RemoveObserver(self._slice_interaction_observer_tag)
+            segmentation = self._solidbody_segmentation()
+            if segmentation is not None and self._segmentation_observer_tag is not None:
+                segmentation.RemoveObserver(self._segmentation_observer_tag)
             self._slice_observer_tag = None
             self._slice_interaction_observer_tag = None
+            self._segmentation_observer_tag = None
             self._slice_lock_timer.stop()
             self._slice_lock_active = False
             self._slice_lock_offset = None
@@ -1037,6 +1064,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 slicer.mrmlScene.SetURL("")
             except Exception:
                 pass
+            self._active_scene_path = ""
         except Exception as error:
             slicer.util.errorDisplay("Could not close the current scene: %s" % error)
 

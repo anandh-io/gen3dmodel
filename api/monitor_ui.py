@@ -819,14 +819,24 @@ class MonitorPanel(qt.QWidget):
     def activate_editor_effect(self, effect_name):
         if self._slice_lock_active_for_ui():
             self.host.set_editor_effect(self.segmentEditorWidget, effect_name)
+            if effect_name in ("Paint", "Erase"):
+                toucher = getattr(self.host, "touch_editor_updated", None)
+                if toucher is not None:
+                    toucher()
 
     def undo_editor(self):
         if self._slice_lock_active_for_ui():
             self.host.editor_undo(self.segmentEditorWidget)
+            toucher = getattr(self.host, "touch_editor_updated", None)
+            if toucher is not None:
+                toucher()
 
     def redo_editor(self):
         if self._slice_lock_active_for_ui():
             self.host.editor_redo(self.segmentEditorWidget)
+            toucher = getattr(self.host, "touch_editor_updated", None)
+            if toucher is not None:
+                toucher()
 
     def _slice_lock_active_for_ui(self):
         try:
