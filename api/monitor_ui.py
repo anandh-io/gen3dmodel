@@ -282,41 +282,30 @@ class MonitorPanel(qt.QWidget):
         self.labelList.connect("currentRowChanged(int)", self.select_editor_label)
         label_column.addWidget(self.labelList)
         editor_controls.addLayout(label_column, 3)
-        tool_column = qt.QVBoxLayout()
-        tool_column.setSpacing(6)
-        self.mouseTool = qt.QPushButton("Mouse")
-        self.paintTool = qt.QPushButton("Paint")
-        self.eraseTool = qt.QPushButton("Erase")
-        self.undoTool = qt.QPushButton("Undo")
-        self.redoTool = qt.QPushButton("Redo")
+        tool_grid = qt.QGridLayout()
+        tool_grid.setContentsMargins(0, 0, 0, 0)
+        tool_grid.setHorizontalSpacing(6)
+        tool_grid.setVerticalSpacing(6)
+        self.mouseTool = qt.QPushButton("Mouse  ⌖")
+        self.paintTool = qt.QPushButton("Paint  ✎")
+        self.eraseTool = qt.QPushButton("Erase  ⌫")
+        self.undoTool = qt.QPushButton("Undo  ↶")
+        self.redoTool = qt.QPushButton("Redo  ↷")
         for button in (self.mouseTool, self.paintTool, self.eraseTool, self.undoTool, self.redoTool):
-            button.setMinimumHeight(32)
-            button.setMinimumWidth(105)
-            button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
+            button.setFixedSize(92, 36)
+            button.setLayoutDirection(qt.Qt.LeftToRight)
             button.setStyleSheet("QPushButton { background: #F8FAFC; color: #1F2937; border: 1px solid #94A3B8; border-radius: 6px; padding: 5px 8px; text-align: left; } QPushButton:hover { background: #E0F2FE; } QPushButton:disabled { background: #E5E7EB; color: #9CA3AF; border-color: #D1D5DB; }")
-            button.setLayoutDirection(qt.Qt.RightToLeft)
-            tool_column.addWidget(button)
-        for button, icon_names in (
-            (self.mouseTool, ("SP_ArrowCursor", "SP_DialogResetButton")),
-            (self.paintTool, ("SP_DialogApplyButton", "SP_FileDialogDetailedView")),
-            (self.eraseTool, ("SP_TrashIcon", "SP_DialogCancelButton")),
-            (self.undoTool, ("SP_ArrowBack", "SP_DialogYesButton")),
-            (self.redoTool, ("SP_ArrowForward", "SP_DialogYesButton")),
-        ):
-            for icon_name in icon_names:
-                try:
-                    standard_icon = getattr(qt.QStyle, icon_name)
-                    button.setIcon(self.style().standardIcon(standard_icon))
-                    break
-                except Exception:
-                    continue
+        tool_grid.addWidget(self.mouseTool, 0, 0)
+        tool_grid.addWidget(self.paintTool, 0, 1)
+        tool_grid.addWidget(self.eraseTool, 1, 0)
+        tool_grid.addWidget(self.undoTool, 2, 0)
+        tool_grid.addWidget(self.redoTool, 2, 1)
         self.mouseTool.connect("clicked()", lambda: self.activate_editor_effect(None))
         self.paintTool.connect("clicked()", lambda: self.activate_editor_effect("Paint"))
         self.eraseTool.connect("clicked()", lambda: self.activate_editor_effect("Erase"))
         self.undoTool.connect("clicked()", self.undo_editor)
         self.redoTool.connect("clicked()", self.redo_editor)
-        tool_column.addStretch(1)
-        editor_controls.addLayout(tool_column, 2)
+        editor_controls.addLayout(tool_grid, 2)
         editor_layout.addLayout(editor_controls)
         self.editorHint = qt.QLabel("Select Start Slice to begin correction timing.")
         self.editorHint.setObjectName("MonitorHint")
