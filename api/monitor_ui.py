@@ -355,6 +355,17 @@ class MonitorPanel(qt.QWidget):
         self.monitorText.setLineWrapMode(qt.QPlainTextEdit.NoWrap)
         self.monitorText.setPlaceholderText("Saved session data will appear here.")
         monitor_layout.addWidget(self.monitorText)
+        self.monitorTable = qt.QTableWidget(0, 2)
+        self.monitorTable.setHorizontalHeaderLabels(["Operator", "Login / Logout"])
+        self.monitorTable.setEditTriggers(qt.QAbstractItemView.NoEditTriggers)
+        self.monitorTable.setSelectionMode(qt.QAbstractItemView.NoSelection)
+        self.monitorTable.setMinimumHeight(90)
+        try:
+            self.monitorTable.horizontalHeader().setStretchLastSection(True)
+            self.monitorTable.horizontalHeader().setSectionResizeMode(0, qt.QHeaderView.ResizeToContents)
+        except Exception:
+            pass
+        monitor_layout.addWidget(self.monitorTable)
         self.monitorSection.visible = False
         layout.addWidget(self.monitorSection)
 
@@ -418,12 +429,6 @@ class MonitorPanel(qt.QWidget):
             lines.append("Last ended: %s" % self._format_monitor_time(session.get("last_ended_at")))
             editor = data.get("editor") if isinstance(data.get("editor"), dict) else {}
             lines.append("Current slice: %s" % (editor.get("current_slice") if editor.get("current_slice") is not None else "-"))
-            if login_events:
-                lines.append("")
-                lines.append("LOGIN / LOGOUT LOG")
-                lines.append("-" * 40)
-                for item in login_events:
-                    lines.append("%s: login %s | logout %s" % (item.get("operator") or "-", self._format_monitor_time(item.get("login_at")), self._format_monitor_time(item.get("logout_at"))))
             slices = editor.get("slices") if isinstance(editor.get("slices"), dict) else {}
             lines.append("")
             lines.append("SLICE LOG")
@@ -442,8 +447,31 @@ class MonitorPanel(qt.QWidget):
             else:
                 lines.append("No completed slice records yet.")
             self.monitorText.setPlainText("\n".join(lines))
+            self._refresh_login_table(login_events)
         except Exception as error:
             self.monitorText.setPlainText("Unable to read saved monitor data: %s" % error)
+
+    def _refresh_login_table(self, events):
+        """Show only today's operator login sessions in a compact two-column table."""
+        self.monitorTable.setRowCount(0)
+        today = datetime.now().astimezone().date()
+        current_day = []
+        for event in events or []:
+            try:
+                logged_in = datetime.fromisoformat(str(event.get("login_at", "")).replace("Z", "+00:00")).astimezone()
+                if logged_in.date() == today:
+                    current_day.append((logged_in, event))
+            except Exception:
+                continue
+        current_day.sort(key=lambda pair: pair[0])
+        self.monitorTable.setRowCount(len(current_day))
+        for row, (logged_in, event) in enumerate(current_day):
+            operator = str(event.get("operator") or "-")
+            login_text = self._format_monitor_time(event.get("login_at"))
+            logout_text = self._format_monitor_time(event.get("logout_at"))
+            self.monitorTable.setItem(row, 0, qt.QTableWidgetItem(operator))
+            self.monitorTable.setItem(row, 1, qt.QTableWidgetItem("Login: %s\nLogout: %s" % (login_text, logout_text)))
+        self.monitorTable.setVisible(bool(current_day))
 
     @staticmethod
     def _format_monitor_time(value):
