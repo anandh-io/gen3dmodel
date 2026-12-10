@@ -349,13 +349,15 @@ class MonitorPanel(qt.QWidget):
         self.monitorSection = ctk.ctkCollapsibleButton()
         self.monitorSection.text = "Monitor"
         self.monitorSection.collapsed = False
-        self.monitorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        self.monitorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Preferred)
         self.monitorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
         monitor_layout = qt.QVBoxLayout(self.monitorSection)
         monitor_layout.setContentsMargins(8, 6, 8, 6)
         self.monitorText = qt.QPlainTextEdit()
         self.monitorText.setReadOnly(True)
-        self.monitorText.setMinimumHeight(150)
+        self.monitorText.setMinimumHeight(260)
+        self.monitorText.setMaximumHeight(560)
+        self.monitorText.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Expanding)
         self.monitorText.setLineWrapMode(qt.QPlainTextEdit.NoWrap)
         self.monitorText.setPlaceholderText("Saved session data will appear here.")
         monitor_layout.addWidget(self.monitorText)
@@ -454,7 +456,7 @@ class MonitorPanel(qt.QWidget):
         try:
             data = getter() or {}
             if not isinstance(data, dict) or not data:
-                self.monitorText.setPlainText("No monitor data recorded yet.")
+                self._set_monitor_text("No monitor data recorded yet.")
                 return
             lines = ["MONITOR LOG", "=" * 40]
             patient = data.get("patient_id") or data.get("scene_name") or "-"
@@ -495,10 +497,21 @@ class MonitorPanel(qt.QWidget):
                     lines.append("Slice %s: %.3f seconds | visits: %d" % (index, duration, visits))
             else:
                 lines.append("No completed slice records yet.")
-            self.monitorText.setPlainText("\n".join(lines))
+            self._set_monitor_text("\n".join(lines))
             self._refresh_login_table(login_events)
         except Exception as error:
-            self.monitorText.setPlainText("Unable to read saved monitor data: %s" % error)
+            self._set_monitor_text("Unable to read saved monitor data: %s" % error)
+
+    def _set_monitor_text(self, text):
+        """Update the live log without unexpectedly moving the user's scroll."""
+        scrollbar = self.monitorText.verticalScrollBar()
+        old_value = scrollbar.value()
+        was_at_bottom = old_value >= scrollbar.maximum() - 2
+        self.monitorText.setPlainText(str(text))
+        if was_at_bottom:
+            scrollbar.setValue(scrollbar.maximum())
+        else:
+            scrollbar.setValue(min(old_value, scrollbar.maximum()))
 
     def _refresh_login_table(self, events):
         """Show only today's operator login sessions in a compact two-column table."""
