@@ -110,9 +110,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         qt.QTimer.singleShot(0, self.load_ui)
 
     def request(self, path, payload, callback):
-        if self.pending:
-            return
-        self.pending = True
         data = None
         headers = {"Accept": "application/json"}
         if payload is not None:

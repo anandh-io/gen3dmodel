@@ -389,6 +389,9 @@ class MonitorPanel(qt.QWidget):
         self.syncTimer = qt.QTimer()
         self.syncTimer.setInterval(120000)
         self.syncTimer.connect("timeout()", self._sync_monitor_data)
+        self.statusTimer = qt.QTimer()
+        self.statusTimer.setInterval(15000)
+        self.statusTimer.connect("timeout()", self._check_api_health)
         stored_token = str(self.tokenEdit.text or "").strip()
         if stored_token:
             qt.QTimer.singleShot(0, self.verify_token)
@@ -439,6 +442,10 @@ class MonitorPanel(qt.QWidget):
         else:
             self.syncText.text = "Sync unavailable"
             self.syncText.setStyleSheet("color: #B45309; font-size: 11px;")
+
+    def _check_api_health(self):
+        if self._logged_in:
+            self.host.check_monitor_status(self._status_result)
 
     def _refresh_monitor_data(self):
         getter = getattr(self.host, "monitor_data", None)
@@ -625,6 +632,7 @@ class MonitorPanel(qt.QWidget):
         self._refresh_monitor_data()
         self._status(False)
         self.syncTimer.start()
+        self.statusTimer.start()
         login_call = getattr(self.host, "monitor_login", None)
         if login_call is not None:
             login_call(self._token, self._monitor_login_result)
@@ -666,6 +674,7 @@ class MonitorPanel(qt.QWidget):
         self._sync_monitor_data("logout")
         self._logged_in = False
         self.syncTimer.stop()
+        self.statusTimer.stop()
         self.loginButton.enabled = True
         self.logoutButton.enabled = False
         self.sessionRow.visible = True
