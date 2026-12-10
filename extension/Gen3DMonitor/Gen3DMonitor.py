@@ -2,6 +2,7 @@
 import json
 import importlib
 import queue
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -136,6 +137,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def _reload_module(self):
         try:
             importlib.invalidate_caches()
+            loaded_module = sys.modules.get("Gen3DMonitor")
+            if loaded_module is not None:
+                importlib.reload(loaded_module)
             slicer.util.reloadScriptedModule("Gen3DMonitor")
             # Selecting after the reload gives Slicer a fresh widget instance;
             # the delayed call avoids re-entering the current Qt callback.
@@ -579,7 +583,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if self._previous_layout is None:
                 previous = getattr(layout_manager, "layout")
                 self._previous_layout = int(previous() if callable(previous) else previous)
-            layout_manager.setLayout(slicer.vtkMRMLLayout.OneUpRedSliceView)
+            try:
+                one_up_red = slicer.vtkMRMLLayout.OneUpRedSliceView
+            except Exception:
+                # Slicer 5.12.4 uses layout id 6 for one-up Red slice view.
+                one_up_red = 6
+            layout_manager.setLayout(one_up_red)
             layout_manager.sliceWidget("Red").setFocus()
             return True
         except Exception:
