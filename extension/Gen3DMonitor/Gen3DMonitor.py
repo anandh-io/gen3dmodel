@@ -309,6 +309,15 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 selector.setEnabled(not lock)
             except Exception:
                 pass
+        # PythonQt may not expose qMRMLNodeComboBox as a findChildren type;
+        # apply the same lock by class name for those wrappers.
+        try:
+            for child in editor_widget.findChildren(qt.QWidget):
+                class_name = str(child.metaObject().className())
+                if "NodeComboBox" in class_name:
+                    child.setEnabled(not lock)
+        except Exception:
+            pass
 
     def _set_editor_tools_enabled(self, editor_widget, enabled):
         """Enable/disable native effect and action buttons without touching selectors."""
@@ -321,7 +330,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 class_name = str(child.metaObject().className())
                 if "qMRMLNodeComboBox" in class_name:
                     continue
-                if class_name in ("QPushButton", "QToolButton") or "EffectButton" in class_name:
+                if ("Button" in class_name or "Effect" in class_name) and "NodeComboBox" not in class_name:
                     if not enabled:
                         child.setEnabled(False)
                         continue
@@ -335,7 +344,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                         class_name,
                     )).lower()
                     allowed = any(token in descriptor for token in (
-                        "paint", "point", "erase", "undo", "redo", "mouse", "select"
+                        "paint", "point", "erase", "undo", "redo", "mouse", "select", "pointer"
                     ))
                     child.setEnabled(bool(allowed))
             except Exception:
@@ -578,6 +587,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         if editor_widget is not None:
             self._set_editor_tools_enabled(editor_widget, True)
             editor_widget.setEnabled(True)
+            self._lock_solidbody_selectors(editor_widget, True)
         self._update_editor_metadata(start_slice=index, current_slice=index)
         return True
 
