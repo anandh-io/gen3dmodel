@@ -72,6 +72,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.results = queue.Queue()
         self.pending = False
         self._monitor_access_token = ""
+        self._monitor_session_id = ""
         self._slice_lock_active = False
         self._slice_lock_offset = None
         self._slice_observer_tag = None
@@ -176,8 +177,17 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def monitor_login(self, token, callback):
         self.request("/monitor/auth/login", {"access_token": token}, callback)
 
+    def set_monitor_session_id(self, session_id):
+        self._monitor_session_id = str(session_id or "")
+
     def monitor_logout(self, token, session_id, callback=None):
         self.request("/monitor/auth/logout", {"access_token": token, "session_id": session_id}, callback or (lambda success, value: None))
+
+    def monitor_logout_sync(self, token, session_id):
+        payload = json.dumps({"access_token": token, "session_id": session_id}, allow_nan=False).encode("utf-8")
+        request = Request(BASE_URL + "/monitor/auth/logout", data=payload, headers={"Accept": "application/json", "Content-Type": "application/json"})
+        with build_opener(NoRedirect()).open(request, timeout=4) as response:
+            return self._decode(response.read(1024 * 1024).decode("utf-8"))
 
     def sync_monitor_data(self, token, metadata, trigger, callback=None):
         self.request("/monitor/sync", {"access_token": token, "metadata": metadata, "trigger": trigger}, callback or (lambda success, value: None))
@@ -338,6 +348,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         try:
             if not self.has_scene() or not self.end_patient_session():
                 return
+            if self._monitor_access_token and self._monitor_session_id:
+                self.monitor_logout_sync(self._monitor_access_token, self._monitor_session_id)
             if self._monitor_access_token:
                 self.sync_monitor_data_sync(self._monitor_access_token, self.monitor_data(), "application_exit")
             filename = str(slicer.mrmlScene.GetURL() or "")

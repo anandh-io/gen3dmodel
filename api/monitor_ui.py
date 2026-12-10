@@ -394,6 +394,7 @@ class MonitorPanel(qt.QWidget):
             qt.QTimer.singleShot(0, self.verify_token)
 
     def reload_ui(self):
+        self._logout_usage_session()
         reloader = getattr(self.host, "reload_monitor_ui", None)
         if reloader is not None:
             self.actionReload.enabled = False
@@ -633,6 +634,9 @@ class MonitorPanel(qt.QWidget):
     def _monitor_login_result(self, success, value):
         if success and isinstance(value, dict) and value.get("recorded"):
             self._monitor_session_id = str(value.get("session_id") or "")
+            setter = getattr(self.host, "set_monitor_session_id", None)
+            if setter is not None:
+                setter(self._monitor_session_id)
             recorder = getattr(self.host, "record_monitor_login", None)
             if recorder is not None:
                 recorder(value)
@@ -658,10 +662,8 @@ class MonitorPanel(qt.QWidget):
                     return
             elif clicked != logout_button:
                 return
-        logout_call = getattr(self.host, "monitor_logout", None)
+        self._logout_usage_session()
         self._sync_monitor_data("logout")
-        if logout_call is not None:
-            logout_call(self._token, self._monitor_session_id, self._monitor_logout_result)
         self._logged_in = False
         self.syncTimer.stop()
         self.loginButton.enabled = True
@@ -677,6 +679,24 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
         self.dashboard.visible = False
         self.statusDot.visible = True
+
+    def _logout_usage_session(self):
+        if not getattr(self, "_monitor_session_id", "") or not getattr(self, "_token", ""):
+            return
+        result = None
+        sync = getattr(self.host, "monitor_logout_sync", None)
+        if sync is not None:
+            try:
+                result = sync(self._token, self._monitor_session_id)
+            except Exception:
+                result = None
+        if isinstance(result, dict):
+            recorder = getattr(self.host, "record_monitor_logout", None)
+            if recorder is not None:
+                recorder(dict(result, session_id=self._monitor_session_id))
+                if self._save_on_logout and self.host.has_scene():
+                    self.host.save_scene()
+        self._monitor_session_id = ""
 
     def _monitor_logout_result(self, success, value):
         if success and isinstance(value, dict):
