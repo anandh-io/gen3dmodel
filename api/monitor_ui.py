@@ -289,7 +289,7 @@ class MonitorPanel(qt.QWidget):
             self.editorHint.text = "Segment Editor unavailable: %s" % error
         self.previousSlice.connect("clicked()", self.previous_slice)
         self.nextSlice.connect("clicked()", self.next_slice)
-        self.sliceInput.connect("editingFinished()", self.go_to_slice)
+        self.sliceInput.connect("valueChanged(int)", self.go_to_slice)
         self.startCorrection.connect("clicked()", self.start_slice)
         self.endCorrection.connect("clicked()", self.end_slice)
         self.editorSection.visible = False
@@ -491,10 +491,10 @@ class MonitorPanel(qt.QWidget):
             self.sliceActionButton.text = "Start Slice"
             self.sliceActionButton.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
 
-    def go_to_slice(self):
+    def go_to_slice(self, value=None):
         setter = getattr(self.host, "set_slice_index", None)
         if setter is not None:
-            setter(int(self.sliceInput.value))
+            setter(int(self.sliceInput.value if value is None else value))
         self._update_editor_state()
         # Keep the explicit selectors usable like the standard Slicer editor;
         # while timing is active, selection changes are ignored until End

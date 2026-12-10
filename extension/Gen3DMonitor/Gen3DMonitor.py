@@ -23,6 +23,10 @@ class SliceWheelBlocker(qt.QObject):
     def eventFilter(self, watched, event):
         try:
             if event.type() == qt.QEvent.Wheel:
+                # Allow modified-wheel zoom gestures while blocking the
+                # unmodified wheel gesture that changes slice number.
+                if event.modifiers() != qt.Qt.NoModifier:
+                    return False
                 return True
         except Exception:
             pass
@@ -77,6 +81,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_filtered_objects = []
         self._slice_view_disabled = None
         self._slice_widget_disabled = None
+        self._previous_layout = None
         self._slice_lock_timer = qt.QTimer()
         self._slice_lock_timer.setInterval(1)
         self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
@@ -479,6 +484,25 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             pass
 
+    def _enter_single_red_layout(self):
+        try:
+            layout_manager = slicer.app.layoutManager()
+            if self._previous_layout is None:
+                self._previous_layout = int(layout_manager.layout)
+            layout_manager.setLayout(slicer.vtkMRMLLayout.OneUpRedSliceView)
+            layout_manager.sliceWidget("Red").setFocus()
+        except Exception:
+            pass
+
+    def _restore_previous_layout(self):
+        if self._previous_layout is None:
+            return
+        try:
+            slicer.app.layoutManager().setLayout(int(self._previous_layout))
+        except Exception:
+            pass
+        self._previous_layout = None
+
     def _update_editor_metadata(self, **values):
         metadata, node = self._metadata()
         if node is None:
@@ -501,6 +525,11 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         # Restore the JSON-guided slice before locking, ignoring any manual
         # scrolling that happened after the previous correction ended.
         self.set_slice_index(index)
+        self._enter_single_red_layout()
+        widget = self._slice_view()
+        if widget is None:
+            self._restore_previous_layout()
+            return False
         node = widget.sliceLogic().GetSliceNode()
         self._slice_lock_offset = float(node.GetSliceOffset())
         self._slice_lock_active = True
@@ -519,13 +548,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             for target in filter_targets:
                 target.installEventFilter(self._slice_view_filter)
             self._slice_filtered_objects = filter_targets
-            # Disable the slice view itself while timing.  This prevents
-            # Slicer's VTK interactor from changing the slice underneath the
-            # Qt event filter.
-            slice_view.setEnabled(False)
-            self._slice_view_disabled = slice_view
-            widget.setEnabled(False)
-            self._slice_widget_disabled = widget
+            # Keep the view enabled so zoom/pan remain available.  Wheel
+            # events are filtered and the MRML watchdog prevents slice drift.
+            slice_view.setEnabled(True)
+            self._slice_view_disabled = None
+            widget.setEnabled(True)
+            self._slice_widget_disabled = None
             self._slice_view_filtered = slice_view
         except Exception:
             self._slice_view_filtered = None
@@ -584,6 +612,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_observer_tag = None
         self._slice_interaction_observer_tag = None
         self._slice_lock_timer.stop()
+        self._restore_previous_layout()
         self._slice_lock_active = False
         self._slice_lock_offset = None
         self._slice_start_monotonic = None
@@ -770,6 +799,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             self._slice_lock_offset = None
             self._slice_start_monotonic = None
             self._slice_active_index = None
+            self._restore_previous_layout()
             self._editor_parameter_node = None
             slicer.mrmlScene.Clear(0)
             try:
