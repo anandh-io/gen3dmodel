@@ -39,6 +39,7 @@ class MonitorPanel(qt.QWidget):
         layout = qt.QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(7)
+        layout.setAlignment(qt.Qt.AlignTop)
 
         def custom_icon(name, fallback):
             provider = getattr(self.host, "custom_icon", None)
@@ -103,6 +104,7 @@ class MonitorPanel(qt.QWidget):
         acknowledgement.text = "Acknowledgement"
         acknowledgement.collapsed = True
         acknowledgement.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        acknowledgement.setFixedHeight(30)
         acknowledgement.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
         acknowledgement_text = qt.QLabel("<b>Gen3DMonitor v1.0</b> - Clinical workflow monitoring shell.<br><br>Built for medical teams to review authenticated workflow usage. Monitoring metrics and slice-level audit views will be added through the API in a later phase.")
         acknowledgement_text.wordWrap = True
@@ -114,7 +116,7 @@ class MonitorPanel(qt.QWidget):
         auth = ctk.ctkCollapsibleButton()
         auth.text = "Access"
         auth.collapsed = False
-        auth.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        auth.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Preferred)
         auth.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
         auth_form = qt.QFormLayout(auth)
         auth_form.setContentsMargins(8, 8, 8, 8)
@@ -524,7 +526,6 @@ class MonitorPanel(qt.QWidget):
         self.updateInfo.setStyleSheet("color: palette(mid); font-size: 10px; padding: 3px 2px;")
         self.updateInfo.setAlignment(qt.Qt.AlignRight)
         layout.addWidget(self.updateInfo)
-        layout.addStretch(1)
         self.metadataTimer = qt.QTimer()
         # MRML metadata can change while the user is editing.  Poll lightly so
         # the log reflects those changes within about one second without
