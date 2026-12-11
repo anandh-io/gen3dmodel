@@ -169,7 +169,7 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
         actions_layout = qt.QVBoxLayout(self.actionsSection)
         actions_layout.setContentsMargins(8, 6, 8, 6)
-        actions_layout.setSpacing(5)
+        actions_layout.setSpacing(3)
         content_row = qt.QWidget()
         content_layout = qt.QVBoxLayout(content_row)
         content_layout.setContentsMargins(0, 0, 0, 0)
@@ -202,7 +202,7 @@ class MonitorPanel(qt.QWidget):
         self.sceneInfo.visible = True
         self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
         self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; }")
-        self.sceneInfo.setMinimumHeight(72)
+        self.sceneInfo.setMinimumHeight(58)
         info_layout.addWidget(self.sceneInfo)
         content_layout.addWidget(info_column, 1)
         action_row = qt.QWidget()
@@ -224,9 +224,10 @@ class MonitorPanel(qt.QWidget):
         for button in (self.actionLogout, self.actionReload, self.actionSave,
                        self.actionImport, self.actionClose):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
-            button.setMinimumHeight(42)
-        self.actionReload.setFixedHeight(42)
-        self.actionReload.setIconSize(qt.QSize(13, 13))
+            button.setMinimumHeight(34)
+        self.actionReload.setFixedHeight(34)
+        for button in (self.actionLogout, self.actionReload, self.actionSave, self.actionImport, self.actionClose):
+            button.setIconSize(qt.QSize(16, 16))
         reload_font = self.actionReload.font
         reload_font.setPointSize(10)
         self.actionReload.font = reload_font
@@ -1045,10 +1046,12 @@ class MonitorPanel(qt.QWidget):
                     formatted.append("<b>%s:</b>%s" % (label.strip(), value))
                 else:
                     formatted.append(line)
-            self.sceneInfo.text = "<div style='line-height:1.35;'>%s</div>" % "<br>".join(formatted)
+            left = "<br>".join(formatted[:3])
+            right = "<br>".join(formatted[3:])
+            self.sceneInfo.text = "<table width='100%'><tr><td>%s</td><td>%s</td></tr></table>" % (left, right)
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
             self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; }")
-            self.sceneInfo.setMinimumHeight(72)
+            self.sceneInfo.setMinimumHeight(58)
         else:
             self.sceneInfo.text = "No Uploads"
             self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
