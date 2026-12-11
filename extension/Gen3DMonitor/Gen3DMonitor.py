@@ -104,11 +104,14 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
         self._editor_parameter_node = None
         self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
-        self.loading = qt.QLabel("Loading Gen3D Monitor…")
-        self.layout.addWidget(self.loading)
         self.content = qt.QWidget()
         self.contentLayout = qt.QVBoxLayout(self.content)
         self.contentLayout.setContentsMargins(0, 0, 0, 0)
+        # Keep the loading label inside the content widget.  A standalone
+        # QLabel can briefly become a native top-level window during reload,
+        # producing the QWindowsWindow geometry warning.
+        self.loading = qt.QLabel("Loading Gen3D Monitor…", self.content)
+        self.contentLayout.addWidget(self.loading)
         self.layout.addWidget(self.content, 1)
         # PythonQt's QTimer wrapper in Slicer accepts the no-argument form.
         self.timer = qt.QTimer()
@@ -141,7 +144,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def load_ui(self):
         self.loading.text = "Loading Gen3D Monitor…"
-        self.loading.show()
+        self.loading.visible = True
         self.request("/monitor/ui", None, self.install_ui)
 
     def reload_monitor_ui(self):
@@ -162,7 +165,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             qt.QTimer.singleShot(150, lambda: slicer.util.selectModule("Gen3DMonitor"))
         except Exception as error:
             self.loading.text = "Could not reload Gen3DMonitor: %s" % error
-            self.loading.show()
+            self.loading.visible = True
 
     def install_ui(self, success, value):
         if not success:

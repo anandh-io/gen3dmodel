@@ -220,14 +220,26 @@ class MonitorPanel(qt.QWidget):
         self.actionSave.setIcon(self._custom_icon("save", qt.QStyle.SP_DialogSaveButton))
         self.actionImport.setIcon(self._custom_icon("play", qt.QStyle.SP_DialogOpenButton))
         self.actionClose.setIcon(self._custom_icon("remove", qt.QStyle.SP_TrashIcon))
-        self.actionLogout.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; }")
-        self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
-        self.actionClose.setStyleSheet("QPushButton { background: #F59E0B; color: #111827; border: 1px solid #D97706; border-radius: 6px; }")
+        # Keep the action row visibly touch-friendly.  The panel-wide style has
+        # a compact QPushButton rule, so set the height in each button's own
+        # stylesheet as well as its size policy; otherwise Qt can render the
+        # row at the compact 24 px height on some Slicer themes.
+        action_button_style = (
+            "QPushButton { min-height: 54px; max-height: 54px; "
+            "padding: 5px 10px; border: 1px solid #8ED8BA; "
+            "border-radius: 6px; background: palette(button); color: palette(button-text); }"
+        )
+        self.actionLogout.setStyleSheet(action_button_style + " QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; }")
+        self.actionReload.setStyleSheet(action_button_style)
+        self.actionSave.setStyleSheet(action_button_style + " QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; }")
+        self.actionImport.setStyleSheet(action_button_style)
+        self.actionClose.setStyleSheet(action_button_style + " QPushButton { background: #F59E0B; color: #111827; border: 1px solid #D97706; }")
         for button in (self.actionLogout, self.actionReload, self.actionSave,
                        self.actionImport, self.actionClose):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
-            button.setMinimumHeight(48)
-        self.actionReload.setFixedHeight(48)
+            button.setMinimumHeight(54)
+            button.setMaximumHeight(54)
+        self.actionReload.setFixedHeight(54)
         for button in (self.actionLogout, self.actionReload, self.actionSave, self.actionImport, self.actionClose):
             button.setIconSize(qt.QSize(18, 18))
         reload_font = self.actionReload.font
