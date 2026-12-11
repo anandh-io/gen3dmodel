@@ -129,7 +129,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         def work():
             try:
                 request = Request(BASE_URL + path, data=data, headers=headers)
-                with build_opener(NoRedirect()).open(request, timeout=15) as response:
+                opener = build_opener() if path == "/version" else build_opener(NoRedirect())
+                with opener.open(request, timeout=15) as response:
                     api_ui_updated = response.headers.get("X-Gen3D-UI-Updated", "") if path == "/monitor/ui" else ""
                     raw = response.read(4 * 1024 * 1024 + 1)
                     if len(raw) > 4 * 1024 * 1024:

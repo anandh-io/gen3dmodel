@@ -847,6 +847,9 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
         self._refresh_monitor_data()
+        # A successful token/login flow means the service is reachable now;
+        # let the periodic health check change this only after a real failure.
+        self._status(True)
         self.syncTimer.start()
         self.statusTimer.start()
         login_call = getattr(self.host, "monitor_login", None)
@@ -916,19 +919,19 @@ class MonitorPanel(qt.QWidget):
     def _logout_usage_session(self):
         if not getattr(self, "_monitor_session_id", "") or not getattr(self, "_token", ""):
             return
-        result = None
-        sync = getattr(self.host, "monitor_logout_sync", None)
-        if sync is not None:
+        session_id = self._monitor_session_id
+        token = self._token
+        sender = getattr(self.host, "monitor_logout", None)
+        if sender is not None:
+            def completed(success, value):
+                if success and isinstance(value, dict):
+                    recorder = getattr(self.host, "record_monitor_logout", None)
+                    if recorder is not None:
+                        recorder(dict(value, session_id=session_id))
             try:
-                result = sync(self._token, self._monitor_session_id)
+                sender(token, session_id, completed)
             except Exception:
-                result = None
-        if isinstance(result, dict):
-            recorder = getattr(self.host, "record_monitor_logout", None)
-            if recorder is not None:
-                recorder(dict(result, session_id=self._monitor_session_id))
-                if self._save_on_logout and self.host.has_scene():
-                    self.host.save_scene()
+                pass
         self._monitor_session_id = ""
 
     def _monitor_logout_result(self, success, value):
