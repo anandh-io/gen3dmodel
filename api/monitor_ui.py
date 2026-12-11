@@ -11,7 +11,7 @@ from datetime import datetime
 
 MONITOR_STYLE = """
 QWidget { font-size: 12px; }
-QFrame#MonitorHeader { background: #ECFDF5; border: 1px solid #8ED8BA; border-radius: 6px; }
+QFrame#MonitorHeader { background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 6px; }
 QLabel#MonitorTitle { color: #16324F; font-size: 22px; font-weight: bold; }
 QLabel#MonitorSubtitle { color: #29445F; font-size: 14px; }
 QLineEdit { min-height: 24px; padding: 1px 7px; border: 1px solid palette(mid); border-radius: 6px; }
@@ -82,7 +82,7 @@ class MonitorPanel(qt.QWidget):
         header_layout.addStretch(1)
         header_status = qt.QVBoxLayout()
         header_status.setSpacing(1)
-        self.headerStatusText = qt.QLabel("● Offline · Not synced")
+        self.headerStatusText = qt.QLabel("● Offline")
         self.headerStatusText.setAlignment(qt.Qt.AlignRight)
         self.headerStatusText.setStyleSheet("QLabel { color: #B91C1C; background: #FEE2E2; border: 1px solid #FCA5A5; border-radius: 18px; padding: 6px 14px; font-size: 14px; font-weight: 600; }")
         self.headerUpdatedText = qt.QLabel("Last Updated: —")
@@ -551,7 +551,7 @@ class MonitorPanel(qt.QWidget):
         else:
             text = "Synced %d hours ago" % max(1, seconds // 3600)
         self.syncText.text = text
-        self.headerStatusText.text = ("● Online · %s" if self._api_online else "● Offline · %s") % text.replace("Synced ", "")
+        self.headerStatusText.text = "● Online" if self._api_online else "● Offline"
         self.headerStatusText.setStyleSheet("QLabel { color: #15803D; background: #DCFCE7; border: 1px solid #86EFAC; border-radius: 18px; padding: 6px 14px; font-size: 14px; font-weight: 600; }" if self._api_online else "QLabel { color: #B91C1C; background: #FEE2E2; border: 1px solid #FCA5A5; border-radius: 18px; padding: 6px 14px; font-size: 14px; font-weight: 600; }")
 
     def _sync_monitor_data(self, trigger="interval"):
@@ -704,8 +704,7 @@ class MonitorPanel(qt.QWidget):
         self.statusText.text = "Online" if online else "Offline"
         self.statusText.setStyleSheet("color: %s; font-weight: 600;" % color)
         self.statusDot.setStyleSheet("QLabel { background: %s; border-radius: 5px; }" % color)
-        sync_state = "Synced" if self._last_sync_at is not None else "Not synced"
-        self.headerStatusText.text = ("● Online · %s" if online else "● Offline · %s") % sync_state
+        self.headerStatusText.text = "● Online" if online else "● Offline"
         self.headerStatusText.setStyleSheet("QLabel { color: %s; background: %s; border: 1px solid %s; border-radius: 18px; padding: 6px 14px; font-size: 14px; font-weight: 600; }" % ("#15803D" if online else "#B91C1C", "#DCFCE7" if online else "#FEE2E2", "#86EFAC" if online else "#FCA5A5"))
 
     def _blink_status(self):
