@@ -402,8 +402,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if not filename:
                 source = str(self._active_scene_path or slicer.mrmlScene.GetURL() or "")
                 if source:
-                    source_path = Path(source)
-                    filename = str(source_path.with_name(source_path.stem + "_monitoring.mrb"))
+                    filename = str(self._monitoring_scene_path(source))
             if filename:
                 slicer.util.saveScene(filename)
         except Exception:
@@ -1034,8 +1033,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if not filename:
                 source = str(self._active_scene_path or slicer.mrmlScene.GetURL() or "")
                 if source:
-                    source_path = Path(source)
-                    filename = str(source_path.with_name(source_path.stem + "_monitoring.mrb"))
+                    filename = str(self._monitoring_scene_path(source))
             if not filename:
                 slicer.util.errorDisplay("The current scene has no file path. Import an HN_ scene first.")
                 return
@@ -1055,6 +1053,16 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def autosave_scene(self):
         """Save the working MRB silently during periodic monitoring sync."""
         return bool(self.save_scene(show_errors=False))
+
+    @staticmethod
+    def _monitoring_scene_path(source):
+        """Return one stable ``*_monitoring.mrb`` path for a scene."""
+        source_path = Path(str(source))
+        stem = source_path.stem
+        suffix = "_monitoring"
+        while stem.lower().endswith(suffix):
+            stem = stem[:-len(suffix)]
+        return source_path.with_name(stem + suffix + ".mrb")
 
     def import_scene(self):
         try:
@@ -1085,7 +1093,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 else:
                     self._active_scene_path = str(path)
                     imported_stem = Path(self._active_scene_path).stem
-                    self._working_scene_path = self._active_scene_path if imported_stem.lower().endswith("_monitoring") else ""
+                    if imported_stem.lower().endswith("_monitoring"):
+                        self._working_scene_path = str(self._monitoring_scene_path(self._active_scene_path))
+                    else:
+                        self._working_scene_path = str(self._monitoring_scene_path(self._active_scene_path))
                     if not str(slicer.mrmlScene.GetURL() or ""):
                         slicer.mrmlScene.SetURL(self._active_scene_path)
             finally:
