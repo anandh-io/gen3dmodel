@@ -21,6 +21,10 @@ NAME = "Gen3DMonitor"
 
 class SliceWheelBlocker(qt.QObject):
     """Consume wheel events while a guided slice correction is active."""
+    def __init__(self, host):
+        super().__init__()
+        self.host = host
+
     def eventFilter(self, watched, event):
         try:
             if event.type() == qt.QEvent.Wheel:
@@ -29,6 +33,9 @@ class SliceWheelBlocker(qt.QObject):
                 if event.modifiers() != qt.Qt.NoModifier:
                     return False
                 return True
+            if event.type() == qt.QEvent.KeyPress and event.key() in (qt.Qt.Key_Return, qt.Qt.Key_Enter):
+                if self.host.select_segment_under_cursor(watched, event):
+                    return True
         except Exception:
             pass
         return False
@@ -87,7 +94,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._segmentation_observer_tag = None
         self._slice_start_monotonic = None
         self._slice_active_index = None
-        self._slice_view_filter = SliceWheelBlocker()
+        self._slice_view_filter = SliceWheelBlocker(self)
         self._slice_view_filtered = None
         self._slice_filtered_objects = []
         self._slice_view_disabled = None
@@ -571,6 +578,44 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 setter(effect_name or "")
         except Exception:
             pass
+
+    def select_segment_under_cursor(self, watched, event):
+        """Select the visible SolidBody segment under the cursor on Enter."""
+        if not self._slice_lock_active or self._editor_parameter_node is None:
+            return False
+        try:
+            view = self._slice_view().sliceView()
+            point = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            xyz = view.convertDeviceToXYZ(point.x(), point.y())
+            ras = view.convertXYZToRAS(xyz)
+            if ras is None or len(ras) < 3:
+                return False
+            volume = self._source_volume()
+            segmentation = self._solidbody_segmentation()
+            if volume is None or segmentation is None:
+                return False
+            matrix = vtk.vtkMatrix4x4()
+            volume.GetRASToIJKMatrix(matrix)
+            ijk = [0.0, 0.0, 0.0, 1.0]
+            matrix.MultiplyPoint([float(ras[0]), float(ras[1]), float(ras[2]), 1.0], ijk)
+            i, j, k = (int(round(ijk[0])), int(round(ijk[1])), int(round(ijk[2])))
+            image = volume.GetImageData()
+            dims = image.GetDimensions() if image is not None else (0, 0, 0)
+            if not (0 <= i < dims[0] and 0 <= j < dims[1] and 0 <= k < dims[2]):
+                return False
+            for index in range(segmentation.GetSegmentation().GetNumberOfSegments()):
+                segment = segmentation.GetSegmentation().GetNthSegment(index)
+                segment_id = segmentation.GetSegmentation().GetNthSegmentID(index)
+                labelmap = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, segment_id, volume)
+                if labelmap is not None and labelmap.shape[0] > k and labelmap.shape[1] > j and labelmap.shape[2] > i and bool(labelmap[k, j, i]):
+                    self.select_editor_segment(segment_id)
+                    callback = getattr(self, "_monitor_segment_selection_callback", None)
+                    if callback is not None:
+                        callback(segment_id)
+                    return True
+        except Exception:
+            return False
+        return False
 
     def clear_editor_effect(self, editor_widget):
         self.set_editor_effect(editor_widget, None)

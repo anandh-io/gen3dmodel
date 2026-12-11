@@ -352,6 +352,7 @@ class MonitorPanel(qt.QWidget):
         self.labelList.setMinimumWidth(220)
         self.labelList.setStyleSheet("QListWidget { border: 1px solid #9CA3AF; border-radius: 6px; background: #FFFFFF; } QListWidget::item { padding: 4px 7px; } QListWidget::item:selected { background: #1976D2; color: white; }")
         self.labelList.connect("currentRowChanged(int)", self.select_editor_label)
+        self.host._monitor_segment_selection_callback = self._select_label_segment
         label_column.addWidget(self.labelList)
         editor_controls.addLayout(label_column, 3)
         tool_grid = qt.QGridLayout()
@@ -1108,6 +1109,14 @@ class MonitorPanel(qt.QWidget):
             self.host.select_editor_segment(segment_id)
         except Exception:
             pass
+
+    def _select_label_segment(self, segment_id):
+        for row in range(self.labelList.count):
+            item = self.labelList.item(row)
+            if str(item.data(qt.Qt.UserRole)) == str(segment_id):
+                self.labelList.setCurrentRow(row)
+                self.labelList.scrollToItem(item)
+                return
 
     def _apply_tool_styles(self):
         colors = {
