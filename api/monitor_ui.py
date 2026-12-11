@@ -446,6 +446,10 @@ class MonitorPanel(qt.QWidget):
         self.dashboard.wordWrap = True
         self.dashboard.visible = False
         layout.addWidget(self.dashboard)
+        self.updateInfo = qt.QLabel("")
+        self.updateInfo.setStyleSheet("color: palette(mid); font-size: 10px; padding: 3px 2px;")
+        self.updateInfo.setAlignment(qt.Qt.AlignRight)
+        layout.addWidget(self.updateInfo)
         layout.addStretch(1)
         self.metadataTimer = qt.QTimer()
         # MRML metadata can change while the user is editing.  Poll lightly so
@@ -463,9 +467,17 @@ class MonitorPanel(qt.QWidget):
         self.statusTimer.start()
         self._status(True)
         self._check_api_health()
+        self._refresh_update_info()
         stored_token = str(self.tokenEdit.text or "").strip()
         if stored_token:
             qt.QTimer.singleShot(0, self.verify_token)
+
+    def _refresh_update_info(self):
+        try:
+            local, global_updated = self.host.extension_update_info()
+            self.updateInfo.text = "Local: %s    Global: %s" % (local, global_updated)
+        except Exception:
+            self.updateInfo.text = "Local: —    Global: —"
 
     def reload_ui(self):
         settings = slicer.app.settings()

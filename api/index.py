@@ -227,8 +227,10 @@ async def sync_monitor_metadata(request: Request):
 @app.get("/monitor/ui", response_class=PlainTextResponse)
 def get_monitor_ui_code():
     """Return only the UI for the separate clinical monitoring module."""
-    source = Path(__file__).with_name("monitor_ui.py").read_text(encoding="utf-8")
-    return PlainTextResponse(source, headers={"Cache-Control": "no-store"})
+    ui_path = Path(__file__).with_name("monitor_ui.py")
+    source = ui_path.read_text(encoding="utf-8")
+    updated = datetime.fromtimestamp(ui_path.stat().st_mtime, timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return PlainTextResponse(source, headers={"Cache-Control": "no-store", "X-Gen3D-UI-Updated": updated})
 
 
 @app.get("/monitor/module.py", response_class=PlainTextResponse)

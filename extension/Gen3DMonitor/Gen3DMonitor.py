@@ -74,6 +74,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.layout.setAlignment(qt.Qt.AlignTop)
         self.layout.setSpacing(5)
         self.results = queue.Queue()
+        self._api_ui_updated_at = ""
         self.pending = False
         self._monitor_access_token = ""
         self._monitor_session_id = ""
@@ -103,9 +104,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
         self._editor_parameter_node = None
         self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
-        self.loading = qt.QLabel("Loading Gen3D Monitor…")
+        # Give the transient label an explicit parent.  Without one, PythonQt
+        # can briefly create a native top-level QLabel window while the remote
+        # UI is loading, which produces the QWindowsWindow geometry warning.
+        self.loading = qt.QLabel("Loading Gen3D Monitor…", self)
         self.layout.addWidget(self.loading)
-        self.content = qt.QWidget()
+        self.content = qt.QWidget(self)
         self.contentLayout = qt.QVBoxLayout(self.content)
         self.contentLayout.setContentsMargins(0, 0, 0, 0)
         self.layout.addWidget(self.content, 1)
@@ -126,10 +130,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             try:
                 request = Request(BASE_URL + path, data=data, headers=headers)
                 with build_opener(NoRedirect()).open(request, timeout=15) as response:
+                    api_ui_updated = response.headers.get("X-Gen3D-UI-Updated", "") if path == "/monitor/ui" else ""
                     raw = response.read(4 * 1024 * 1024 + 1)
                     if len(raw) > 4 * 1024 * 1024:
                         raise ValueError("Monitor API response is too large")
                     value = raw.decode("utf-8")
+                if api_ui_updated:
+                    self._api_ui_updated_at = str(api_ui_updated)
                 self.results.put((callback, True, value))
             except Exception as error:
                 self.results.put((callback, False, error))
@@ -173,6 +180,24 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.panel = namespace["create_panel"](self)
         self.contentLayout.addWidget(self.panel)
         self.loading.hide()
+
+    def extension_update_info(self):
+        """Return local host-file and API UI source timestamps for the footer."""
+        def display(path):
+            try:
+                return datetime.fromtimestamp(Path(path).stat().st_mtime).strftime("%d %b %Y, %I:%M %p")
+            except Exception:
+                return "—"
+        local = display(__file__)
+        global_updated = self._api_ui_updated_at
+        if global_updated:
+            try:
+                global_updated = datetime.fromisoformat(global_updated.replace("Z", "+00:00")).astimezone().strftime("%d %b %Y, %I:%M %p")
+            except Exception:
+                pass
+        else:
+            global_updated = "—"
+        return local, global_updated
 
     def verify_monitor_token(self, token, callback):
         self._monitor_access_token = str(token or "").strip()
