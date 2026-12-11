@@ -228,7 +228,8 @@ class MonitorPanel(qt.QWidget):
             "QPushButton { min-height: 48px; max-height: 48px; "
             "padding: 3px 10px; border: 1px solid #8ED8BA; "
             "border-radius: 6px; background: palette(button); color: palette(button-text); "
-            "text-align: center; }"
+            "text-align: center; } QPushButton:hover { border: 2px solid #0F766E; "
+            "background: #ECFDF5; } QPushButton:pressed { padding-top: 5px; }"
         )
         self.actionLogout.setStyleSheet(action_button_style + " QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; }")
         self.actionReload.setStyleSheet(action_button_style)
@@ -287,7 +288,7 @@ class MonitorPanel(qt.QWidget):
         editor_layout.setContentsMargins(8, 6, 8, 6)
         editor_layout.setSpacing(5)
         self.editorStartButton = qt.QPushButton("Get Started")
-        self.editorStartButton.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; }")
+        self.editorStartButton.setStyleSheet("QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; } QPushButton:hover { background: #1565C0; border: 2px solid #0F4C81; }")
         self.editorStartButton.connect("clicked()", self.start_patient_session)
         editor_layout.addWidget(self.editorStartButton)
         navigation = qt.QHBoxLayout()
@@ -304,7 +305,7 @@ class MonitorPanel(qt.QWidget):
         self.nextSlice.setMinimumHeight(32)
         self.previousSlice.setMinimumWidth(96)
         self.nextSlice.setMinimumWidth(96)
-        nav_style = "QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; } QPushButton:disabled { background: #E5E7EB; color: #6B7280; border: 1px solid #D1D5DB; }"
+        nav_style = "QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; } QPushButton:hover { background: #1565C0; border: 2px solid #0F4C81; } QPushButton:disabled { background: #E5E7EB; color: #6B7280; border: 1px solid #D1D5DB; }"
         self.previousSlice.setStyleSheet(nav_style)
         self.nextSlice.setStyleSheet(nav_style)
         self.previousSlice.setIcon(self._custom_icon("undo", qt.QStyle.SP_ArrowBack))
@@ -347,8 +348,8 @@ class MonitorPanel(qt.QWidget):
         tool_grid.setColumnStretch(0, 1)
         tool_grid.setColumnStretch(1, 1)
         self.mouseTool = qt.QPushButton("Mouse\n(Q)")
-        self.paintTool = qt.QPushButton("Paint\n(W)")
-        self.eraseTool = qt.QPushButton("Erase\n(E)")
+        self.paintTool = qt.QPushButton("Paint\n(A)")
+        self.eraseTool = qt.QPushButton("Erase\n(S)")
         self.undoTool = qt.QPushButton("Undo\n(Ctrl+Z)")
         self.redoTool = qt.QPushButton("Redo\n(Ctrl+Y)")
         self.mouseTool.setIcon(self._custom_icon("mouse", qt.QStyle.SP_TitleBarMenuButton))
@@ -356,10 +357,11 @@ class MonitorPanel(qt.QWidget):
         self.eraseTool.setIcon(self._custom_icon("erase", qt.QStyle.SP_TrashIcon))
         self.undoTool.setIcon(self._custom_icon("undo", qt.QStyle.SP_ArrowBack))
         self.redoTool.setIcon(self._custom_icon("redo", qt.QStyle.SP_ArrowForward))
+        self._active_tool_name = None
         for button in (self.mouseTool, self.paintTool, self.eraseTool, self.undoTool, self.redoTool):
             button.setFixedSize(84, 84)
             button.setLayoutDirection(qt.Qt.LeftToRight)
-            button.setStyleSheet("QPushButton { background: #F8FAFC; color: #1F2937; border: 1px solid #94A3B8; border-radius: 6px; padding: 6px; text-align: center; font-size: 12px; } QPushButton:hover { background: #E0F2FE; } QPushButton:disabled { background: #E5E7EB; color: #9CA3AF; border-color: #D1D5DB; }")
+        self._apply_tool_styles()
         tool_grid.addWidget(self.mouseTool, 0, 0)
         tool_grid.addWidget(self.paintTool, 0, 1)
         tool_grid.addWidget(self.eraseTool, 1, 0)
@@ -370,6 +372,20 @@ class MonitorPanel(qt.QWidget):
         self.eraseTool.connect("clicked()", lambda: self.activate_editor_effect("Erase"))
         self.undoTool.connect("clicked()", self.undo_editor)
         self.redoTool.connect("clicked()", self.redo_editor)
+        # Application scope lets the tools work while the Red slice view has
+        # focus.  The callbacks still verify that correction is active, so
+        # these keys do not affect normal typing before a slice is started.
+        try:
+            self.mouseShortcut = qt.QShortcut(qt.QKeySequence("Q"), self)
+            self.paintShortcut = qt.QShortcut(qt.QKeySequence("A"), self)
+            self.eraseShortcut = qt.QShortcut(qt.QKeySequence("S"), self)
+            for shortcut in (self.mouseShortcut, self.paintShortcut, self.eraseShortcut):
+                shortcut.setContext(qt.Qt.ApplicationShortcut)
+            self.mouseShortcut.connect("activated()", lambda: self.activate_editor_effect(None))
+            self.paintShortcut.connect("activated()", lambda: self.activate_editor_effect("Paint"))
+            self.eraseShortcut.connect("activated()", lambda: self.activate_editor_effect("Erase"))
+        except Exception:
+            self.mouseShortcut = self.paintShortcut = self.eraseShortcut = None
         editor_controls.addLayout(tool_grid, 2)
         editor_layout.addLayout(editor_controls)
         self.brushSizeRow = qt.QWidget()
@@ -875,6 +891,11 @@ class MonitorPanel(qt.QWidget):
 
     def save_scene(self):
         self.actionSave.text = "Saving...\n(Ctrl+S)"
+        self.actionSave.enabled = False
+        try:
+            self.actionSave.repaint()
+        except Exception:
+            pass
         try:
             qt.QApplication.processEvents()
         except Exception:
@@ -882,9 +903,17 @@ class MonitorPanel(qt.QWidget):
         saved = self.host.save_scene()
         if saved:
             self.actionSave.text = "Saved ✓\n(Ctrl+S)"
+            self.actionSave.enabled = True
+            try:
+                self.actionSave.repaint()
+            except Exception:
+                pass
             self._refresh_monitor_data()
             self._sync_monitor_data("save")
             qt.QTimer.singleShot(1800, self._reset_save_button)
+        else:
+            self.actionSave.enabled = True
+            self._reset_save_button()
 
     def _reset_save_button(self):
         self.actionSave.text = "Save\n(Ctrl+S)"
@@ -996,9 +1025,39 @@ class MonitorPanel(qt.QWidget):
         except Exception:
             pass
 
+    def _apply_tool_styles(self):
+        colors = {
+            "Mouse": ("#E8F1FF", "#2563EB"),
+            "Paint": ("#E7F8EE", "#16A34A"),
+            "Erase": ("#FFF1F2", "#DC2626"),
+            "Undo": ("#F3E8FF", "#7C3AED"),
+            "Redo": ("#FFF7ED", "#EA580C"),
+        }
+        buttons = {
+            "Mouse": self.mouseTool,
+            "Paint": self.paintTool,
+            "Erase": self.eraseTool,
+            "Undo": self.undoTool,
+            "Redo": self.redoTool,
+        }
+        for name, button in buttons.items():
+            background, accent = colors[name]
+            selected = name == self._active_tool_name
+            border_width = 3 if selected else 1
+            selected_background = background if selected else "#F8FAFC"
+            button.setStyleSheet(
+                "QPushButton { background: %s; color: #1F2937; border: %dpx solid %s; "
+                "border-radius: 6px; padding: 6px; text-align: center; font-size: 12px; } "
+                "QPushButton:hover { background: %s; border: 2px solid %s; } "
+                "QPushButton:disabled { background: #E5E7EB; color: #9CA3AF; border-color: #D1D5DB; }"
+                % (selected_background, border_width, accent if selected else "#94A3B8", background, accent)
+            )
+
     def activate_editor_effect(self, effect_name):
         if self._slice_lock_active_for_ui():
             self.host.set_editor_effect(self.segmentEditorWidget, effect_name)
+            self._active_tool_name = {None: "Mouse", "Paint": "Paint", "Erase": "Erase"}.get(effect_name)
+            self._apply_tool_styles()
             self.brushSizeRow.visible = effect_name in ("Paint", "Erase")
             if effect_name in ("Paint", "Erase"):
                 self._apply_brush_size(self.brushSizeValue.value)
@@ -1045,15 +1104,17 @@ class MonitorPanel(qt.QWidget):
             button.enabled = active
         self.labelList.enabled = active
         if not active:
+            self._active_tool_name = None
+            self._apply_tool_styles()
             self.brushSizeRow.visible = False
         if active:
             self.sliceActionButton.text = "Stop Slice"
             self.sliceActionButton.setIcon(self._custom_icon("stop", qt.QStyle.SP_MediaStop))
-            self.sliceActionButton.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
+            self.sliceActionButton.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 5px 12px; font-weight: 600; } QPushButton:hover { background: #B91C1C; border: 2px solid #7F1D1D; }")
         else:
             self.sliceActionButton.text = "Start Slice (Space)"
             self.sliceActionButton.setIcon(self._custom_icon("play", qt.QStyle.SP_MediaPlay))
-            self.sliceActionButton.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
+            self.sliceActionButton.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; padding: 5px 12px; font-weight: 600; } QPushButton:hover { background: #15803D; border: 2px solid #166534; }")
 
     def go_to_slice(self, value=None):
         setter = getattr(self.host, "set_slice_index", None)
