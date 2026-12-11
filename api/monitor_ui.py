@@ -36,6 +36,7 @@ class MonitorPanel(qt.QWidget):
         self._logged_in = False
         self._api_online = True
         self._last_status_failure = ""
+        self._auto_verify_pending = False
         self.setStyleSheet(MONITOR_STYLE)
         layout = qt.QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -559,6 +560,7 @@ class MonitorPanel(qt.QWidget):
             self.loginButton.enabled = True
             self.authHint.text = "Checking access token…"
             self.authHint.visible = True
+            self._auto_verify_pending = True
             qt.QTimer.singleShot(0, self.verify_token)
 
     def _refresh_update_info(self):
@@ -769,6 +771,8 @@ class MonitorPanel(qt.QWidget):
         self.host.verify_monitor_token(token, self._token_result)
 
     def _token_result(self, success, value):
+        auto_verify = bool(getattr(self, "_auto_verify_pending", False))
+        self._auto_verify_pending = False
         self.verifyButton.enabled = True
         self.verifyButton.text = "Verify"
         self.tokenEdit.enabled = True
@@ -798,6 +802,22 @@ class MonitorPanel(qt.QWidget):
                 self.login()
         else:
             print("[Gen3DMonitor] access-token verification failed: %s" % str(value))
+            # A transient timeout/connection failure must not throw a user
+            # with a saved token back to the first-time Verify form.  Keep the
+            # verified Login screen unless the API explicitly rejects it.
+            code = getattr(value, "code", None)
+            if auto_verify and code not in (401, 403):
+                self._verified = True
+                self.tokenEdit.setReadOnly(True)
+                self.verifyButton.visible = False
+                self.verifiedMark.visible = True
+                self.editToken.visible = True
+                self.sessionRow.visible = True
+                self.loginButton.enabled = True
+                self.logoutButton.enabled = False
+                self.authHint.text = "Token saved. Click Login to start monitoring."
+                self.authHint.visible = True
+                return
             self._verified = False
             self._logged_in = False
             self.tokenEdit.setReadOnly(False)
