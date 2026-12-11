@@ -797,6 +797,7 @@ class MonitorPanel(qt.QWidget):
                 self._resume_existing_session = bool(self._monitor_session_id)
                 self.login()
         else:
+            print("[Gen3DMonitor] access-token verification failed: %s" % str(value))
             self._verified = False
             self._logged_in = False
             self.tokenEdit.setReadOnly(False)
