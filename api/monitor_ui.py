@@ -361,17 +361,6 @@ class MonitorPanel(qt.QWidget):
         self.monitorText.setLineWrapMode(qt.QPlainTextEdit.NoWrap)
         self.monitorText.setPlaceholderText("Saved session data will appear here.")
         monitor_layout.addWidget(self.monitorText)
-        self.monitorTable = qt.QTableWidget(0, 2)
-        self.monitorTable.setHorizontalHeaderLabels(["Operator", "Login / Logout"])
-        self.monitorTable.setEditTriggers(qt.QAbstractItemView.NoEditTriggers)
-        self.monitorTable.setSelectionMode(qt.QAbstractItemView.NoSelection)
-        self.monitorTable.setMinimumHeight(90)
-        try:
-            self.monitorTable.horizontalHeader().setStretchLastSection(True)
-            self.monitorTable.horizontalHeader().setSectionResizeMode(0, qt.QHeaderView.ResizeToContents)
-        except Exception:
-            pass
-        monitor_layout.addWidget(self.monitorTable)
         self.monitorSection.visible = False
         layout.addWidget(self.monitorSection)
 
@@ -548,28 +537,6 @@ class MonitorPanel(qt.QWidget):
             scrollbar.setValue(maximum)
         else:
             scrollbar.setValue(min(old_value, maximum))
-
-    def _refresh_login_table(self, events):
-        """Show only today's operator login sessions in a compact two-column table."""
-        self.monitorTable.setRowCount(0)
-        today = datetime.now().astimezone().date()
-        current_day = []
-        for event in events or []:
-            try:
-                logged_in = datetime.fromisoformat(str(event.get("login_at", "")).replace("Z", "+00:00")).astimezone()
-                if logged_in.date() == today:
-                    current_day.append((logged_in, event))
-            except Exception:
-                continue
-        current_day.sort(key=lambda pair: pair[0])
-        self.monitorTable.setRowCount(len(current_day))
-        for row, (logged_in, event) in enumerate(current_day):
-            operator = str(event.get("operator") or "-")
-            login_text = self._format_monitor_time(event.get("login_at"))
-            logout_text = self._format_monitor_time(event.get("logout_at"))
-            self.monitorTable.setItem(row, 0, qt.QTableWidgetItem(operator))
-            self.monitorTable.setItem(row, 1, qt.QTableWidgetItem("Login: %s\nLogout: %s" % (login_text, logout_text)))
-        self.monitorTable.setVisible(bool(current_day))
 
     @staticmethod
     def _format_monitor_time(value):
