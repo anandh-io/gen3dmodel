@@ -39,6 +39,15 @@ class MonitorPanel(qt.QWidget):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(7)
 
+        def custom_icon(name, fallback):
+            provider = getattr(self.host, "custom_icon", None)
+            if provider is not None:
+                icon = provider(name)
+                if icon is not None and not icon.isNull():
+                    return icon
+            return self.style().standardIcon(fallback)
+        self._custom_icon = custom_icon
+
         header = qt.QFrame()
         header.setObjectName("MonitorHeader")
         header_layout = qt.QHBoxLayout(header)
@@ -141,8 +150,8 @@ class MonitorPanel(qt.QWidget):
         session_layout.setSpacing(5)
         self.loginButton = qt.QPushButton("Login")
         self.logoutButton = qt.QPushButton("Logout")
-        self.loginButton.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogApplyButton))
-        self.logoutButton.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogCancelButton))
+        self.loginButton.setIcon(self._custom_icon("play", qt.QStyle.SP_DialogApplyButton))
+        self.logoutButton.setIcon(self._custom_icon("logout", qt.QStyle.SP_DialogCancelButton))
         self.loginButton.enabled = False
         self.logoutButton.enabled = False
         self.loginButton.connect("clicked()", self.login)
@@ -205,10 +214,10 @@ class MonitorPanel(qt.QWidget):
         self.actionSave = qt.QPushButton("Ctrl+S\nSave")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
-        self.actionLogout.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogCancelButton))
-        self.actionSave.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogSaveButton))
-        self.actionImport.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogOpenButton))
-        self.actionClose.setIcon(self.style().standardIcon(qt.QStyle.SP_TrashIcon))
+        self.actionLogout.setIcon(self._custom_icon("logout", qt.QStyle.SP_DialogCancelButton))
+        self.actionSave.setIcon(self._custom_icon("save", qt.QStyle.SP_DialogSaveButton))
+        self.actionImport.setIcon(self._custom_icon("play", qt.QStyle.SP_DialogOpenButton))
+        self.actionClose.setIcon(self._custom_icon("remove", qt.QStyle.SP_TrashIcon))
         self.actionLogout.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; }")
         self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
         self.actionClose.setStyleSheet("QPushButton { background: #F59E0B; color: #111827; border: 1px solid #D97706; border-radius: 6px; }")
@@ -222,7 +231,7 @@ class MonitorPanel(qt.QWidget):
         reload_font.setPointSize(10)
         self.actionReload.font = reload_font
         self.actionLogout.connect("clicked()", self.logout)
-        self.actionReload.setIcon(self.style().standardIcon(qt.QStyle.SP_BrowserReload))
+        self.actionReload.setIcon(self._custom_icon("reload", qt.QStyle.SP_BrowserReload))
         self.actionReload.setToolTip("Reload the extension and latest UI from the API")
         self.actionReload.connect("clicked()", self.reload_ui)
         self.actionSave.connect("clicked()", self.save_scene)
@@ -268,8 +277,8 @@ class MonitorPanel(qt.QWidget):
         nav_style = "QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; } QPushButton:disabled { background: #E5E7EB; color: #6B7280; border: 1px solid #D1D5DB; }"
         self.previousSlice.setStyleSheet(nav_style)
         self.nextSlice.setStyleSheet(nav_style)
-        self.previousSlice.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowBack))
-        self.nextSlice.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowForward))
+        self.previousSlice.setIcon(self._custom_icon("undo", qt.QStyle.SP_ArrowBack))
+        self.nextSlice.setIcon(self._custom_icon("redo", qt.QStyle.SP_ArrowForward))
         navigation.addWidget(self.previousSlice)
         navigation.addWidget(self.sliceInput, 1)
         navigation.addWidget(self.nextSlice)
@@ -312,11 +321,11 @@ class MonitorPanel(qt.QWidget):
         self.eraseTool = qt.QPushButton("Erase\n(E)")
         self.undoTool = qt.QPushButton("Undo\n(Ctrl+Z)")
         self.redoTool = qt.QPushButton("Redo\n(Ctrl+Y)")
-        self.mouseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_TitleBarMenuButton))
-        self.paintTool.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogApplyButton))
-        self.eraseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_TrashIcon))
-        self.undoTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowBack))
-        self.redoTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowForward))
+        self.mouseTool.setIcon(self._custom_icon("mouse", qt.QStyle.SP_TitleBarMenuButton))
+        self.paintTool.setIcon(self._custom_icon("paint", qt.QStyle.SP_DialogApplyButton))
+        self.eraseTool.setIcon(self._custom_icon("erase", qt.QStyle.SP_TrashIcon))
+        self.undoTool.setIcon(self._custom_icon("undo", qt.QStyle.SP_ArrowBack))
+        self.redoTool.setIcon(self._custom_icon("redo", qt.QStyle.SP_ArrowForward))
         for button in (self.mouseTool, self.paintTool, self.eraseTool, self.undoTool, self.redoTool):
             button.setFixedSize(84, 84)
             button.setLayoutDirection(qt.Qt.LeftToRight)
@@ -953,11 +962,11 @@ class MonitorPanel(qt.QWidget):
             self.brushSizeRow.visible = False
         if active:
             self.sliceActionButton.text = "Stop Slice"
-            self.sliceActionButton.setIcon(self.style().standardIcon(qt.QStyle.SP_MediaStop))
+            self.sliceActionButton.setIcon(self._custom_icon("stop", qt.QStyle.SP_MediaStop))
             self.sliceActionButton.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
         else:
             self.sliceActionButton.text = "Start Slice (Space)"
-            self.sliceActionButton.setIcon(self.style().standardIcon(qt.QStyle.SP_MediaPlay))
+            self.sliceActionButton.setIcon(self._custom_icon("play", qt.QStyle.SP_MediaPlay))
             self.sliceActionButton.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
 
     def go_to_slice(self, value=None):

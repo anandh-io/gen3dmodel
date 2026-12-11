@@ -50,6 +50,10 @@ class Gen3DMonitor(ScriptedLoadableModule):
 
 
 class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
+    def custom_icon(self, name):
+        path = Path(__file__).resolve().parent / "Resources" / "Icons" / ("monitor_%s.svg" % name)
+        return qt.QIcon(str(path)) if path.exists() else qt.QIcon()
+
     def setup(self):
         # Remove Slicer's generic developer Help & Acknowledgement panel;
         # the API-owned monitor UI provides its own acknowledgement section.
