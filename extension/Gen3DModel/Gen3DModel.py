@@ -356,7 +356,12 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 if segmentation is None or ct is None:
                     return
                 self.embeddedEditor.setSegmentationNode(segmentation)
-                self.embeddedEditor.setSourceVolumeNode(ct)
+                try:
+                    selected = self.embeddedEditor.segmentationNode()
+                except Exception:
+                    selected = segmentation
+                if selected is segmentation:
+                    self.embeddedEditor.setSourceVolumeNode(ct)
             except Exception:
                 pass
 

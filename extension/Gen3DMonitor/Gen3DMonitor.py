@@ -605,7 +605,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         # assigned before the source volume; otherwise Slicer logs
         # "need to set segment editor and segmentation nodes first".
         self._set_editor_node(editor_widget, "setSegmentationNode", segmentation)
-        self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
+        try:
+            selected = editor_widget.segmentationNode()
+        except Exception:
+            selected = segmentation
+        if selected is segmentation:
+            self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
         # Keep the entire native editor inactive until Start Slice.
         editor_widget.setEnabled(False)
         self._set_editor_tools_enabled(editor_widget, False)

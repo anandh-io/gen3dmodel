@@ -1131,14 +1131,11 @@ class MonitorPanel(qt.QWidget):
         elif clicked != remove_button:
             return
         self._sync_monitor_data("close")
-        if self.segmentEditorWidget is not None:
-            try:
-                self.segmentEditorWidget.setSourceVolumeNode(None)
-                # Clear source first while the segmentation node is still
-                # assigned; qMRMLSegmentEditorWidget requires that ordering.
-                self.segmentEditorWidget.setSegmentationNode(None)
-            except Exception:
-                pass
+        # Do not clear MRML nodes on removal/reload.  Slicer may already have
+        # detached the native editor widget by this point, and calling
+        # setSourceVolumeNode(None) then produces a misleading VTK warning.
+        # The widget is discarded with the panel and will be initialized from
+        # scratch when the next scene is opened.
         if self.host.has_scene():
             self.host.close_scene()
         self._editor_shown = False

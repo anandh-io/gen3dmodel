@@ -893,7 +893,12 @@ class Panel(qt.QWidget):
             if hasattr(self.embeddedEditor, "setMRMLSegmentEditorNode"):
                 self.embeddedEditor.setMRMLSegmentEditorNode(self.editorParameterNode)
             self.embeddedEditor.setSegmentationNode(segmentation)
-            self.embeddedEditor.setSourceVolumeNode(volume)
+            try:
+                selected = self.embeddedEditor.segmentationNode()
+            except Exception:
+                selected = segmentation
+            if selected is segmentation:
+                self.embeddedEditor.setSourceVolumeNode(volume)
         except Exception:
             pass
 
