@@ -165,10 +165,10 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.sessionRow)
 
         self.actionsSection = ctk.ctkCollapsibleButton()
-        self.actionsSection.text = "Scene & Session Controls"
+        self.actionsSection.text = "Scene and Controls"
         self.actionsSection.collapsed = False
         self.actionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
-        self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
+        self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; }")
         actions_layout = qt.QVBoxLayout(self.actionsSection)
         actions_layout.setContentsMargins(8, 6, 8, 6)
         actions_layout.setSpacing(3)
@@ -280,10 +280,10 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.actionsSection)
 
         self.editorSection = ctk.ctkCollapsibleButton()
-        self.editorSection.text = "Editor - Slice Segmentation"
+        self.editorSection.text = "Slice Editor"
         self.editorSection.collapsed = False
         self.editorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
-        self.editorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
+        self.editorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; }")
         editor_layout = qt.QVBoxLayout(self.editorSection)
         editor_layout.setContentsMargins(8, 6, 8, 6)
         editor_layout.setSpacing(5)
@@ -444,10 +444,10 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
 
         self.monitorSection = ctk.ctkCollapsibleButton()
-        self.monitorSection.text = "Monitor Log (Live Track)"
+        self.monitorSection.text = "Monitor"
         self.monitorSection.collapsed = False
         self.monitorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Preferred)
-        self.monitorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
+        self.monitorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; }")
         monitor_layout = qt.QVBoxLayout(self.monitorSection)
         monitor_layout.setContentsMargins(8, 6, 8, 6)
         self.monitorText = qt.QPlainTextEdit()
@@ -462,7 +462,8 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.monitorSection)
 
         self.sessionsSection = ctk.ctkCollapsibleButton()
-        self.sessionsSection.text = "Sessions"
+        self.sessionsSection.text = "Operator Sessions"
+        self.sessionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; }")
         self.sessionsSection.collapsed = False
         self.sessionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
         session_layout = qt.QVBoxLayout(self.sessionsSection)
@@ -1013,7 +1014,7 @@ class MonitorPanel(qt.QWidget):
         if self.labelList.count > 0:
             self.labelList.setCurrentRow(0)
         self.labelList.blockSignals(False)
-        self.labelHeading.text = "Labels (%d total)" % self.labelList.count
+        self.labelHeading.text = "Labels"
 
     def select_editor_label(self, row):
         if row < 0:
@@ -1044,13 +1045,12 @@ class MonitorPanel(qt.QWidget):
             background, accent = colors[name]
             selected = name == self._active_tool_name
             border_width = 3 if selected else 1
-            selected_background = background if selected else "#F8FAFC"
             button.setStyleSheet(
                 "QPushButton { background: %s; color: #1F2937; border: %dpx solid %s; "
                 "border-radius: 6px; padding: 6px; text-align: center; font-size: 12px; } "
                 "QPushButton:hover { background: %s; border: 2px solid %s; } "
                 "QPushButton:disabled { background: #E5E7EB; color: #9CA3AF; border-color: #D1D5DB; }"
-                % (selected_background, border_width, accent if selected else "#94A3B8", background, accent)
+                % (background, border_width, accent if selected else "#94A3B8", background, accent)
             )
 
     def activate_editor_effect(self, effect_name):
