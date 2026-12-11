@@ -232,7 +232,8 @@ class MonitorPanel(qt.QWidget):
         )
         self.actionLogout.setStyleSheet(action_button_style + " QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; }")
         self.actionReload.setStyleSheet(action_button_style)
-        self.actionSave.setStyleSheet(action_button_style + " QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; }")
+        self._save_button_style = action_button_style + " QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; }"
+        self.actionSave.setStyleSheet(self._save_button_style)
         self.actionImport.setStyleSheet(action_button_style)
         self.actionClose.setStyleSheet(action_button_style + " QPushButton { background: #F59E0B; color: #111827; border: 1px solid #D97706; }")
         for button in (self.actionLogout, self.actionReload, self.actionSave,
@@ -259,7 +260,10 @@ class MonitorPanel(qt.QWidget):
         # with the monitoring scene workflow.
         try:
             self.saveShortcut = qt.QShortcut(qt.QKeySequence("Ctrl+S"), self)
-            self.saveShortcut.setContext(qt.Qt.WidgetWithChildrenShortcut)
+            # The cursor often moves to Slicer's slice view while correcting;
+            # application scope keeps Ctrl+S routed here instead of allowing
+            # Slicer to open its generic Save dialog.
+            self.saveShortcut.setContext(qt.Qt.ApplicationShortcut)
             self.saveShortcut.connect("activated()", self.save_scene)
         except Exception:
             self.saveShortcut = None
@@ -288,8 +292,8 @@ class MonitorPanel(qt.QWidget):
         editor_layout.addWidget(self.editorStartButton)
         navigation = qt.QHBoxLayout()
         navigation.setSpacing(8)
-        self.previousSlice = qt.QPushButton("Previous\n(PageUp)")
-        self.nextSlice = qt.QPushButton("Next\n(PageDown)")
+        self.previousSlice = qt.QPushButton("Prev")
+        self.nextSlice = qt.QPushButton("Next")
         self.sliceInput = qt.QSpinBox()
         self.sliceInput.setRange(1, 999999)
         self.sliceInput.setAlignment(qt.Qt.AlignCenter)
@@ -870,26 +874,31 @@ class MonitorPanel(qt.QWidget):
                     self.host.save_scene()
 
     def save_scene(self):
+        self.actionSave.text = "Saving...\n(Ctrl+S)"
+        try:
+            qt.QApplication.processEvents()
+        except Exception:
+            pass
         saved = self.host.save_scene()
         if saved:
-            self.actionSave.text = "Saved ✓"
-            self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
+            self.actionSave.text = "Saved ✓\n(Ctrl+S)"
             self._refresh_monitor_data()
             self._sync_monitor_data("save")
             qt.QTimer.singleShot(1800, self._reset_save_button)
 
     def _reset_save_button(self):
         self.actionSave.text = "Save\n(Ctrl+S)"
-        self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
+        self.actionSave.setStyleSheet(self._save_button_style)
 
     def start_patient_session(self):
-        was_started = bool(getattr(self.host, "patient_session_started", lambda: False)())
+        current_slice = getattr(self.host, "current_slice_index", lambda: 0)()
         starter = getattr(self.host, "start_patient_session", None)
         if starter is not None and starter():
-            if not was_started:
-                setter = getattr(self.host, "set_slice_index", None)
-                if setter is not None:
-                    setter(0)
+            # Preserve the slice already visible in the Red view.  Starting
+            # a monitoring session must not jump the user to slice zero.
+            setter = getattr(self.host, "set_slice_index", None)
+            if setter is not None:
+                setter(current_slice)
             setter = getattr(self.host, "set_monitor_operator", None)
             if setter is not None and self._operator_name:
                 setter(self._operator_name)
