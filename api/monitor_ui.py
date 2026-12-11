@@ -34,6 +34,7 @@ class MonitorPanel(qt.QWidget):
         self._last_sync_at = None
         self._verified = False
         self._logged_in = False
+        self._api_online = True
         self.setStyleSheet(MONITOR_STYLE)
         layout = qt.QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -50,6 +51,7 @@ class MonitorPanel(qt.QWidget):
 
         header = qt.QFrame()
         header.setObjectName("MonitorHeader")
+        header.setMinimumHeight(76)
         header_layout = qt.QHBoxLayout(header)
         header_layout.setContentsMargins(10, 7, 10, 7)
         try:
@@ -224,10 +226,10 @@ class MonitorPanel(qt.QWidget):
         for button in (self.actionLogout, self.actionReload, self.actionSave,
                        self.actionImport, self.actionClose):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
-            button.setMinimumHeight(42)
-        self.actionReload.setFixedHeight(42)
+            button.setMinimumHeight(48)
+        self.actionReload.setFixedHeight(48)
         for button in (self.actionLogout, self.actionReload, self.actionSave, self.actionImport, self.actionClose):
-            button.setIconSize(qt.QSize(16, 16))
+            button.setIconSize(qt.QSize(18, 18))
         reload_font = self.actionReload.font
         reload_font.setPointSize(10)
         self.actionReload.font = reload_font
@@ -452,6 +454,9 @@ class MonitorPanel(qt.QWidget):
         self.statusTimer = qt.QTimer()
         self.statusTimer.setInterval(15000)
         self.statusTimer.connect("timeout()", self._check_api_health)
+        self.statusTimer.start()
+        self._status(True)
+        self._check_api_health()
         stored_token = str(self.tokenEdit.text or "").strip()
         if stored_token:
             qt.QTimer.singleShot(0, self.verify_token)
@@ -475,17 +480,15 @@ class MonitorPanel(qt.QWidget):
         if self._last_sync_at is None:
             return
         seconds = max(0, int((datetime.now().astimezone() - self._last_sync_at).total_seconds()))
-        if seconds < 5:
+        if seconds < 60:
             text = "Synced just now"
-        elif seconds < 60:
-            text = "Synced %d seconds ago" % seconds
         elif seconds < 3600:
             text = "Synced %d minutes ago" % max(1, seconds // 60)
         else:
             text = "Synced %d hours ago" % max(1, seconds // 3600)
         self.syncText.text = text
-        self.headerStatusText.text = ("● Online · %s" if self._logged_in else "● Offline · %s") % text.replace("Synced ", "")
-        self.headerStatusText.setStyleSheet("color: #16A34A; font-size: 14px; font-weight: 600;" if self._logged_in else "color: #DC2626; font-size: 14px; font-weight: 600;")
+        self.headerStatusText.text = ("● Online · %s" if self._api_online else "● Offline · %s") % text.replace("Synced ", "")
+        self.headerStatusText.setStyleSheet("color: #16A34A; font-size: 14px; font-weight: 600;" if self._api_online else "color: #DC2626; font-size: 14px; font-weight: 600;")
 
     def _sync_monitor_data(self, trigger="interval"):
         if not self._logged_in or not self.host.has_scene():
@@ -511,8 +514,7 @@ class MonitorPanel(qt.QWidget):
             self.syncText.setStyleSheet("color: #B45309; font-size: 11px;")
 
     def _check_api_health(self):
-        if self._logged_in:
-            self.host.check_monitor_status(self._status_result)
+        self.host.check_monitor_status(self._status_result)
 
     def _refresh_monitor_data(self):
         getter = getattr(self.host, "monitor_data", None)
@@ -526,7 +528,7 @@ class MonitorPanel(qt.QWidget):
             lines = ["MONITOR LOG", "=" * 40]
             patient = data.get("patient_id") or data.get("scene_name") or "-"
             lines.append("Patient: %s" % patient)
-            last_updated_text = self._format_monitor_time(data.get("updated_at"))
+            last_updated_text = self._relative_monitor_time(data.get("updated_at"))
             self.headerUpdatedText.text = "Last Updated: %s" % last_updated_text
             lines.append("Started: %s" % self._format_monitor_time(data.get("started_at")))
             lines.append("Last updated: %s" % self._format_monitor_time(data.get("updated_at")))
@@ -610,7 +612,30 @@ class MonitorPanel(qt.QWidget):
         except Exception:
             return str(value)
 
+    @staticmethod
+    def _relative_monitor_time(value):
+        if not value:
+            return "-NA-"
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.astimezone()
+            seconds = max(0, int((datetime.now().astimezone() - parsed.astimezone()).total_seconds()))
+            if seconds < 60:
+                return "Just now"
+            if seconds < 3600:
+                count = max(1, seconds // 60)
+                return "%d minute%s ago" % (count, "" if count == 1 else "s")
+            if seconds < 86400:
+                count = max(1, seconds // 3600)
+                return "%d hour%s ago" % (count, "" if count == 1 else "s")
+            count = max(1, seconds // 86400)
+            return "%d day%s ago" % (count, "" if count == 1 else "s")
+        except Exception:
+            return "-NA-"
+
     def _status(self, online):
+        self._api_online = bool(online)
         color = "#16A34A" if online else "#DC2626"
         self.statusText.text = "Online" if online else "Offline"
         self.statusText.setStyleSheet("color: %s; font-weight: 600;" % color)
@@ -709,7 +734,6 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
         self._refresh_monitor_data()
-        self._status(False)
         self.syncTimer.start()
         self.statusTimer.start()
         login_call = getattr(self.host, "monitor_login", None)
@@ -751,7 +775,6 @@ class MonitorPanel(qt.QWidget):
         self._sync_monitor_data("logout")
         self._logged_in = False
         self.syncTimer.stop()
-        self.statusTimer.stop()
         self.loginButton.enabled = True
         self.logoutButton.enabled = False
         self.sessionRow.visible = True

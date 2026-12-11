@@ -921,7 +921,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def _scene_name(self):
         url = str(slicer.mrmlScene.GetURL() or "")
         if url:
-            return Path(url).stem
+            stem = Path(url).stem
+            while stem.lower().endswith("_monitoring_monitoring"):
+                stem = stem[:-11]
+            return stem
         data_nodes = self._scene_data_nodes()
         return str(data_nodes[0].GetName() or "") if data_nodes else ""
 
