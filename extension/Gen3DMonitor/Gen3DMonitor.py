@@ -107,9 +107,11 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         # Give the transient label an explicit parent.  Without one, PythonQt
         # can briefly create a native top-level QLabel window while the remote
         # UI is loading, which produces the QWindowsWindow geometry warning.
-        self.loading = qt.QLabel("Loading Gen3D Monitor…", self)
+        self.loading = qt.QLabel("Loading Gen3D Monitor…")
+        self.loading.setParent(self)
         self.layout.addWidget(self.loading)
-        self.content = qt.QWidget(self)
+        self.content = qt.QWidget()
+        self.content.setParent(self)
         self.contentLayout = qt.QVBoxLayout(self.content)
         self.contentLayout.setContentsMargins(0, 0, 0, 0)
         self.layout.addWidget(self.content, 1)
