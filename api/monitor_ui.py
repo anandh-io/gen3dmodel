@@ -498,28 +498,6 @@ class MonitorPanel(qt.QWidget):
         self.sessionsSection.visible = False
         layout.addWidget(self.sessionsSection)
 
-    def _claim_save_shortcut(self):
-        """Prevent Slicer's competing Ctrl+S action from becoming ambiguous."""
-        self._disabled_save_actions = []
-        try:
-            main_window = slicer.util.mainWindow()
-            for action in main_window.findChildren(qt.QAction):
-                shortcut = action.shortcut()
-                value = str(shortcut.toString()) if shortcut is not None else ""
-                if value.replace(" ", "").lower() in ("ctrl+s", "control+s"):
-                    self._disabled_save_actions.append((action, bool(action.enabled)))
-                    action.enabled = False
-        except Exception:
-            self._disabled_save_actions = []
-
-    def _restore_save_shortcuts(self):
-        for action, was_enabled in getattr(self, "_disabled_save_actions", []):
-            try:
-                action.enabled = was_enabled
-            except Exception:
-                pass
-        self._disabled_save_actions = []
-
         self.dashboard = qt.QLabel("")
         self.dashboard.setProperty("monitorHint", True)
         self.dashboard.wordWrap = True
@@ -567,6 +545,28 @@ class MonitorPanel(qt.QWidget):
                 self._monitor_session_id = str(settings.value("Gen3DMonitor/SessionId", "") or "")
                 self._resume_existing_session = bool(self._monitor_session_id)
                 self.login()
+
+    def _claim_save_shortcut(self):
+        """Prevent Slicer's competing Ctrl+S action from becoming ambiguous."""
+        self._disabled_save_actions = []
+        try:
+            main_window = slicer.util.mainWindow()
+            for action in main_window.findChildren(qt.QAction):
+                shortcut = action.shortcut()
+                value = str(shortcut.toString()) if shortcut is not None else ""
+                if value.replace(" ", "").lower() in ("ctrl+s", "control+s"):
+                    self._disabled_save_actions.append((action, bool(action.enabled)))
+                    action.enabled = False
+        except Exception:
+            self._disabled_save_actions = []
+
+    def _restore_save_shortcuts(self):
+        for action, was_enabled in getattr(self, "_disabled_save_actions", []):
+            try:
+                action.enabled = was_enabled
+            except Exception:
+                pass
+        self._disabled_save_actions = []
 
     def _refresh_update_info(self):
         try:
