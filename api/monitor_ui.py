@@ -375,6 +375,29 @@ class MonitorPanel(qt.QWidget):
         self.monitorSection.visible = False
         layout.addWidget(self.monitorSection)
 
+        self.sessionsSection = ctk.ctkCollapsibleButton()
+        self.sessionsSection.text = "Sessions"
+        self.sessionsSection.collapsed = False
+        self.sessionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
+        session_layout = qt.QVBoxLayout(self.sessionsSection)
+        session_layout.setContentsMargins(8, 6, 8, 6)
+        self.sessionDayLabel = qt.QLabel("")
+        self.sessionDayLabel.setStyleSheet("color: palette(mid); font-size: 11px;")
+        session_layout.addWidget(self.sessionDayLabel)
+        self.sessionsTable = qt.QTableWidget(0, 2)
+        self.sessionsTable.setHorizontalHeaderLabels(["Login", "Logout"])
+        self.sessionsTable.setEditTriggers(qt.QAbstractItemView.NoEditTriggers)
+        self.sessionsTable.setSelectionMode(qt.QAbstractItemView.NoSelection)
+        self.sessionsTable.setMinimumHeight(75)
+        try:
+            self.sessionsTable.horizontalHeader().setStretchLastSection(True)
+            self.sessionsTable.horizontalHeader().setSectionResizeMode(0, qt.QHeaderView.ResizeToContents)
+        except Exception:
+            pass
+        session_layout.addWidget(self.sessionsTable)
+        self.sessionsSection.visible = False
+        layout.addWidget(self.sessionsSection)
+
         self.dashboard = qt.QLabel("")
         self.dashboard.setObjectName("MonitorHint")
         self.dashboard.wordWrap = True
@@ -411,6 +434,7 @@ class MonitorPanel(qt.QWidget):
             self._refresh_scene_actions()
             self._refresh_monitor_data()
             self._refresh_sync_text()
+            self._refresh_sessions()
 
     def _refresh_sync_text(self):
         if self._last_sync_at is None:
@@ -461,19 +485,6 @@ class MonitorPanel(qt.QWidget):
             lines = ["MONITOR LOG", "=" * 40]
             patient = data.get("patient_id") or data.get("scene_name") or "-"
             lines.append("Patient: %s" % patient)
-            lines.append("Operators: %s" % (", ".join(str(name) for name in (data.get("operators") or [])) or "-"))
-            login_events = [item for item in (data.get("login_events") or []) if isinstance(item, dict)]
-            today = datetime.now().astimezone().date()
-            today_events = []
-            for item in login_events:
-                try:
-                    parsed = datetime.fromisoformat(str(item.get("login_at", "")).replace("Z", "+00:00")).astimezone()
-                    if parsed.date() == today:
-                        today_events.append((parsed, item))
-                except Exception:
-                    pass
-            first_login = min(today_events, key=lambda pair: pair[0])[1] if today_events else (login_events[0] if login_events else {})
-            lines.append("First login: %s" % self._format_monitor_time(first_login.get("login_at")))
             lines.append("Started: %s" % self._format_monitor_time(data.get("started_at")))
             lines.append("Last updated: %s" % self._format_monitor_time(data.get("updated_at")))
             session = data.get("session") if isinstance(data.get("session"), dict) else {}
@@ -498,9 +509,29 @@ class MonitorPanel(qt.QWidget):
             else:
                 lines.append("No completed slice records yet.")
             self._set_monitor_text("\n".join(lines))
-            self._refresh_login_table(login_events)
+            self._refresh_sessions()
         except Exception as error:
             self._set_monitor_text("Unable to read saved monitor data: %s" % error)
+
+    def _refresh_sessions(self):
+        getter = getattr(self.host, "monitor_sessions", None)
+        if getter is None or not self._logged_in:
+            return
+        getter(self._token, self._sessions_result)
+
+    def _sessions_result(self, success, value):
+        if not success or not isinstance(value, dict) or not value.get("verified"):
+            return
+        day = str(value.get("day") or "")
+        self.sessionDayLabel.text = "Today: %s | Current operator" % day
+        sessions = value.get("sessions") if isinstance(value.get("sessions"), list) else []
+        self.sessionsTable.setRowCount(len(sessions))
+        for row, session in enumerate(sessions):
+            if not isinstance(session, dict):
+                session = {}
+            self.sessionsTable.setItem(row, 0, qt.QTableWidgetItem(self._format_monitor_time(session.get("login_at"))))
+            self.sessionsTable.setItem(row, 1, qt.QTableWidgetItem(self._format_monitor_time(session.get("logout_at"))))
+        self.sessionsSection.visible = True
 
     def _set_monitor_text(self, text):
         """Update the live log without unexpectedly moving the user's scroll."""
@@ -644,6 +675,7 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = True
         self.editorSection.visible = True
         self.monitorSection.visible = True
+        self.sessionsSection.visible = True
         self.editorStartButton.visible = not bool(self.host.has_scene())
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
@@ -656,6 +688,7 @@ class MonitorPanel(qt.QWidget):
             login_call(self._token, self._monitor_login_result)
         self.host.check_monitor_status(self._status_result)
         self._sync_monitor_data("login")
+        self._refresh_sessions()
 
     def _monitor_login_result(self, success, value):
         if success and isinstance(value, dict) and value.get("recorded"):
@@ -663,9 +696,6 @@ class MonitorPanel(qt.QWidget):
             setter = getattr(self.host, "set_monitor_session_id", None)
             if setter is not None:
                 setter(self._monitor_session_id)
-            recorder = getattr(self.host, "record_monitor_login", None)
-            if recorder is not None:
-                recorder(value)
             self._refresh_monitor_data()
         elif self._logged_in:
             self.authHint.text = "Login usage could not be recorded; monitoring remains active."
@@ -702,6 +732,7 @@ class MonitorPanel(qt.QWidget):
         self._editor_shown = False
         self.editorSection.visible = False
         self.monitorSection.visible = False
+        self.sessionsSection.visible = False
         self.editorStartButton.visible = True
         self._set_editor_content_visible(False)
         self.dashboard.visible = False

@@ -150,14 +150,13 @@ async def record_monitor_login(request: Request):
             return {"recorded": False, "verified": False}
         now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         session_id = str(uuid.uuid4())
-        database().monitor_usage.insert_one({
-            "session_id": session_id,
-            "team_name": record.get("team_name", ""),
-            "user_name": record.get("user_name", ""),
-            "role": record.get("role", ""),
-            "login_at": now,
-            "logout_at": None,
-        })
+        day = now[:10]
+        database().monitor_usage.update_one(
+            {"team_name": record.get("team_name", ""), "user_name": record.get("user_name", ""), "day": day},
+            {"$setOnInsert": {"team_name": record.get("team_name", ""), "user_name": record.get("user_name", ""), "role": record.get("role", ""), "day": day},
+             "$push": {"sessions": {"session_id": session_id, "login_at": now, "logout_at": None}}},
+            upsert=True,
+        )
         return {"recorded": True, "verified": True, "session_id": session_id, "login_at": now, **record}
     except Exception as error:
         raise HTTPException(status_code=503, detail="Usage log service is unavailable.") from error
@@ -174,17 +173,30 @@ async def record_monitor_logout(request: Request):
             return {"recorded": False, "verified": False}
         now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         usage = database().monitor_usage
-        query = {"user_name": record.get("user_name", ""), "logout_at": None}
-        if body.get("session_id"):
-            query["session_id"] = str(body["session_id"])
-        else:
-            latest = usage.find_one(query, sort=[("login_at", -1)])
-            if latest is not None:
-                query = {"_id": latest["_id"]}
-        result = usage.update_one(query, {"$set": {"logout_at": now}})
-        return {"recorded": bool(result.modified_count), "verified": True, "logout_at": now, **record}
+        session_id = str(body.get("session_id") or "")
+        query = {"user_name": record.get("user_name", ""), "sessions.session_id": session_id}
+        result = usage.update_one(query, {"$set": {"sessions.$.logout_at": now}})
+        return {"recorded": bool(result.modified_count), "verified": True, "logout_at": now, "session_id": session_id, **record}
     except Exception as error:
         raise HTTPException(status_code=503, detail="Usage log service is unavailable.") from error
+
+
+@app.post("/monitor/sessions")
+async def get_monitor_sessions(request: Request):
+    """Return only today's login sessions for the authenticated operator."""
+    try:
+        body = await request.json()
+        record = _monitor_credential(body.get("access_token") if isinstance(body, dict) else None)
+        if record is None:
+            return {"verified": False, "day": "", "sessions": []}
+        day = datetime.now(timezone.utc).date().isoformat()
+        document = database().monitor_usage.find_one(
+            {"team_name": record.get("team_name", ""), "user_name": record.get("user_name", ""), "day": day},
+            {"_id": 0, "day": 1, "sessions": 1},
+        ) or {}
+        return {"verified": True, "day": day, "sessions": document.get("sessions", [])}
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="Usage session service is unavailable.") from error
 
 
 @app.post("/monitor/sync")

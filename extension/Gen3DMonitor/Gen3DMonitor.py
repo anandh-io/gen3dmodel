@@ -189,6 +189,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         with build_opener(NoRedirect()).open(request, timeout=4) as response:
             return self._decode(response.read(1024 * 1024).decode("utf-8"))
 
+    def monitor_sessions(self, token, callback):
+        self.request("/monitor/sessions", {"access_token": token}, callback)
+
     def sync_monitor_data(self, token, metadata, trigger, callback=None):
         self.request("/monitor/sync", {"access_token": token, "metadata": metadata, "trigger": trigger}, callback or (lambda success, value: None))
 
