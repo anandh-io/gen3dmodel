@@ -54,12 +54,14 @@ class MonitorPanel(qt.QWidget):
         header.setMinimumHeight(88)
         header_layout = qt.QHBoxLayout(header)
         header_layout.setContentsMargins(10, 7, 10, 7)
+        header_layout.setAlignment(qt.Qt.AlignVCenter)
         try:
             logo = qt.QLabel()
             icon = getattr(self.host, "monitor_icon", None)
             if icon is None:
                 icon = self.host.parent.icon
             logo.setPixmap(icon.pixmap(48, 48))
+            logo.setAlignment(qt.Qt.AlignCenter)
             header_layout.addWidget(logo)
         except Exception:
             pass
@@ -78,6 +80,7 @@ class MonitorPanel(qt.QWidget):
         subtitle = qt.QLabel("Clinical Team Usage Monitor")
         subtitle.setObjectName("MonitorSubtitle")
         heading.addWidget(subtitle)
+        heading.setAlignment(qt.Qt.AlignVCenter)
         header_layout.addLayout(heading)
         header_layout.addStretch(1)
         header_status = qt.QVBoxLayout()
@@ -90,6 +93,7 @@ class MonitorPanel(qt.QWidget):
         self.headerUpdatedText.setStyleSheet("color: #344054; font-size: 13px;")
         header_status.addWidget(self.headerStatusText)
         header_status.addWidget(self.headerUpdatedText)
+        header_status.setAlignment(qt.Qt.AlignVCenter | qt.Qt.AlignRight)
         header_layout.addLayout(header_status)
         layout.addWidget(header)
 
@@ -266,6 +270,8 @@ class MonitorPanel(qt.QWidget):
             # Slicer to open its generic Save dialog.
             self.saveShortcut.setContext(qt.Qt.ApplicationShortcut)
             self.saveShortcut.connect("activated()", self.save_scene)
+            self._claim_save_shortcut()
+            self.destroyed.connect(self._restore_save_shortcuts)
         except Exception:
             self.saveShortcut = None
         action_row_layout.addWidget(self.actionLogout)
@@ -484,6 +490,28 @@ class MonitorPanel(qt.QWidget):
         session_layout.addWidget(self.sessionsTable)
         self.sessionsSection.visible = False
         layout.addWidget(self.sessionsSection)
+
+    def _claim_save_shortcut(self):
+        """Prevent Slicer's competing Ctrl+S action from becoming ambiguous."""
+        self._disabled_save_actions = []
+        try:
+            main_window = slicer.util.mainWindow()
+            for action in main_window.findChildren(qt.QAction):
+                shortcut = action.shortcut()
+                value = str(shortcut.toString()) if shortcut is not None else ""
+                if value.replace(" ", "").lower() in ("ctrl+s", "control+s"):
+                    self._disabled_save_actions.append((action, bool(action.enabled)))
+                    action.enabled = False
+        except Exception:
+            self._disabled_save_actions = []
+
+    def _restore_save_shortcuts(self):
+        for action, was_enabled in getattr(self, "_disabled_save_actions", []):
+            try:
+                action.enabled = was_enabled
+            except Exception:
+                pass
+        self._disabled_save_actions = []
 
         self.dashboard = qt.QLabel("")
         self.dashboard.setProperty("monitorHint", True)
