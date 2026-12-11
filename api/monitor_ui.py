@@ -225,9 +225,10 @@ class MonitorPanel(qt.QWidget):
         # stylesheet as well as its size policy; otherwise Qt can render the
         # row at the compact 24 px height on some Slicer themes.
         action_button_style = (
-            "QPushButton { min-height: 54px; max-height: 54px; "
-            "padding: 5px 10px; border: 1px solid #8ED8BA; "
-            "border-radius: 6px; background: palette(button); color: palette(button-text); }"
+            "QPushButton { min-height: 48px; max-height: 48px; "
+            "padding: 3px 10px; border: 1px solid #8ED8BA; "
+            "border-radius: 6px; background: palette(button); color: palette(button-text); "
+            "text-align: center; }"
         )
         self.actionLogout.setStyleSheet(action_button_style + " QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; }")
         self.actionReload.setStyleSheet(action_button_style)
@@ -237,11 +238,12 @@ class MonitorPanel(qt.QWidget):
         for button in (self.actionLogout, self.actionReload, self.actionSave,
                        self.actionImport, self.actionClose):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
-            button.setMinimumHeight(54)
-            button.setMaximumHeight(54)
-        self.actionReload.setFixedHeight(54)
+            button.setMinimumHeight(48)
+            button.setMaximumHeight(48)
+            button.setLayoutDirection(qt.Qt.LeftToRight)
+        self.actionReload.setFixedHeight(48)
         for button in (self.actionLogout, self.actionReload, self.actionSave, self.actionImport, self.actionClose):
-            button.setIconSize(qt.QSize(18, 18))
+            button.setIconSize(qt.QSize(24, 24))
         reload_font = self.actionReload.font
         reload_font.setPointSize(10)
         self.actionReload.font = reload_font
