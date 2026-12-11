@@ -19,7 +19,7 @@ QPushButton { min-height: 24px; padding: 2px 10px; border: 1px solid #8ED8BA; bo
 QPushButton:hover { border-color: #0F766E; }
 QGroupBox { border: none; border-top: 2px solid #8ED8BA; margin-top: 10px; padding-top: 6px; }
 QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 5px; color: #115E59; font-weight: 600; }
-QLabel#MonitorHint { color: palette(mid); font-size: 11px; }
+QLabel[monitorHint="true"] { color: palette(mid); font-size: 11px; }
 """
 
 
@@ -140,7 +140,7 @@ class MonitorPanel(qt.QWidget):
         key_layout.addWidget(self.editToken)
         auth_form.addRow("Access token", key_row)
         self.authHint = qt.QLabel("")
-        self.authHint.setObjectName("MonitorHint")
+        self.authHint.setProperty("monitorHint", True)
         self.authHint.visible = False
         auth_form.addRow(self.authHint)
         layout.addWidget(auth)
@@ -198,7 +198,7 @@ class MonitorPanel(qt.QWidget):
         status_layout.addStretch(1)
         info_layout.addWidget(status_row)
         self.sceneInfo = qt.QLabel("No Uploads")
-        self.sceneInfo.setObjectName("MonitorHint")
+        self.sceneInfo.setProperty("monitorHint", True)
         self.sceneInfo.wordWrap = True
         self.sceneInfo.setTextFormat(qt.Qt.RichText)
         self.sceneInfo.visible = True
@@ -366,7 +366,7 @@ class MonitorPanel(qt.QWidget):
         self.brushSizeRow.visible = False
         editor_layout.addWidget(self.brushSizeRow)
         self.editorHint = qt.QLabel("Select Start Slice to begin correction timing.")
-        self.editorHint.setObjectName("MonitorHint")
+        self.editorHint.setProperty("monitorHint", True)
         self.editorHint.wordWrap = True
         self.editorHint.visible = False
         self.segmentEditorWidget = None
@@ -442,7 +442,7 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.sessionsSection)
 
         self.dashboard = qt.QLabel("")
-        self.dashboard.setObjectName("MonitorHint")
+        self.dashboard.setProperty("monitorHint", True)
         self.dashboard.wordWrap = True
         self.dashboard.visible = False
         layout.addWidget(self.dashboard)
