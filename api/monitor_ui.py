@@ -254,6 +254,15 @@ class MonitorPanel(qt.QWidget):
         self.actionSave.connect("clicked()", self.save_scene)
         self.actionImport.connect("clicked()", self.import_scene)
         self.actionClose.connect("clicked()", self.close_scene)
+        # Use the same direct-path save handler as the button.  This avoids
+        # opening Slicer's generic Save dialog and keeps Ctrl+S consistent
+        # with the monitoring scene workflow.
+        try:
+            self.saveShortcut = qt.QShortcut(qt.QKeySequence("Ctrl+S"), self)
+            self.saveShortcut.setContext(qt.Qt.WidgetWithChildrenShortcut)
+            self.saveShortcut.connect("activated()", self.save_scene)
+        except Exception:
+            self.saveShortcut = None
         action_row_layout.addWidget(self.actionLogout)
         action_row_layout.addWidget(self.actionReload)
         action_row_layout.addWidget(self.actionSave)
