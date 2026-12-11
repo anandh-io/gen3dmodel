@@ -69,6 +69,17 @@ class MonitorPanel(qt.QWidget):
         heading.addWidget(subtitle)
         header_layout.addLayout(heading)
         header_layout.addStretch(1)
+        header_status = qt.QVBoxLayout()
+        header_status.setSpacing(1)
+        self.headerStatusText = qt.QLabel("● Offline · Not synced")
+        self.headerStatusText.setAlignment(qt.Qt.AlignRight)
+        self.headerStatusText.setStyleSheet("color: #DC2626; font-size: 14px; font-weight: 600;")
+        self.headerUpdatedText = qt.QLabel("Last Updated: —")
+        self.headerUpdatedText.setAlignment(qt.Qt.AlignRight)
+        self.headerUpdatedText.setStyleSheet("color: #344054; font-size: 12px;")
+        header_status.addWidget(self.headerStatusText)
+        header_status.addWidget(self.headerUpdatedText)
+        header_layout.addLayout(header_status)
         layout.addWidget(header)
 
         acknowledgement = ctk.ctkCollapsibleButton()
@@ -143,7 +154,7 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.sessionRow)
 
         self.actionsSection = ctk.ctkCollapsibleButton()
-        self.actionsSection.text = "Scene and Actions"
+        self.actionsSection.text = "Scene & Session Controls"
         self.actionsSection.collapsed = False
         self.actionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
         self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
@@ -151,11 +162,9 @@ class MonitorPanel(qt.QWidget):
         actions_layout.setContentsMargins(8, 6, 8, 6)
         actions_layout.setSpacing(5)
         content_row = qt.QWidget()
-        content_layout = qt.QHBoxLayout(content_row)
+        content_layout = qt.QVBoxLayout(content_row)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(10)
-        content_layout.setStretch(0, 1)
-        content_layout.setStretch(1, 1)
         info_column = qt.QWidget()
         info_column.setStyleSheet("QWidget { border: none; background: transparent; }")
         info_layout = qt.QVBoxLayout(info_column)
@@ -183,17 +192,17 @@ class MonitorPanel(qt.QWidget):
         self.sceneInfo.setTextFormat(qt.Qt.RichText)
         self.sceneInfo.visible = True
         self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
-        self.sceneInfo.setStyleSheet("color: #222222; font-size: 11px; border: none;")
-        self.sceneInfo.setMinimumHeight(100)
+        self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; }")
+        self.sceneInfo.setMinimumHeight(72)
         info_layout.addWidget(self.sceneInfo)
         content_layout.addWidget(info_column, 1)
         action_row = qt.QWidget()
-        action_row_layout = qt.QVBoxLayout(action_row)
+        action_row_layout = qt.QHBoxLayout(action_row)
         action_row_layout.setContentsMargins(0, 0, 0, 0)
         action_row_layout.setSpacing(5)
         self.actionLogout = qt.QPushButton("Logout")
-        self.actionReload = qt.QPushButton("Reload")
-        self.actionSave = qt.QPushButton("Save")
+        self.actionReload = qt.QPushButton("Ctrl+R\nReload")
+        self.actionSave = qt.QPushButton("Ctrl+S\nSave")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
         self.actionLogout.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogCancelButton))
@@ -206,8 +215,8 @@ class MonitorPanel(qt.QWidget):
         for button in (self.actionLogout, self.actionReload, self.actionSave,
                        self.actionImport, self.actionClose):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
-            button.setMinimumHeight(26)
-        self.actionReload.setFixedHeight(26)
+            button.setMinimumHeight(42)
+        self.actionReload.setFixedHeight(42)
         self.actionReload.setIconSize(qt.QSize(13, 13))
         reload_font = self.actionReload.font
         reload_font.setPointSize(10)
@@ -224,20 +233,14 @@ class MonitorPanel(qt.QWidget):
         action_row_layout.addWidget(self.actionSave)
         action_row_layout.addWidget(self.actionImport)
         action_row_layout.addWidget(self.actionClose)
-        action_row_layout.addStretch(1)
-        action_column = qt.QWidget()
-        action_column.setMaximumWidth(180)
-        action_column_layout = qt.QVBoxLayout(action_column)
-        action_column_layout.setContentsMargins(0, 0, 0, 0)
-        action_column_layout.addWidget(action_row)
-        action_column_layout.addStretch(1)
-        content_layout.insertWidget(0, action_column, 1)
+        content_layout.addWidget(info_column)
+        content_layout.addWidget(action_row)
         actions_layout.addWidget(content_row)
         self.actionsSection.visible = False
         layout.addWidget(self.actionsSection)
 
         self.editorSection = ctk.ctkCollapsibleButton()
-        self.editorSection.text = "Editor"
+        self.editorSection.text = "Editor - Slice Segmentation"
         self.editorSection.collapsed = False
         self.editorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
         self.editorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
@@ -250,8 +253,8 @@ class MonitorPanel(qt.QWidget):
         editor_layout.addWidget(self.editorStartButton)
         navigation = qt.QHBoxLayout()
         navigation.setSpacing(8)
-        self.previousSlice = qt.QPushButton("Previous")
-        self.nextSlice = qt.QPushButton("Next")
+        self.previousSlice = qt.QPushButton("Previous\n(PageUp)")
+        self.nextSlice = qt.QPushButton("Next\n(PageDown)")
         self.sliceInput = qt.QSpinBox()
         self.sliceInput.setRange(1, 999999)
         self.sliceInput.setAlignment(qt.Qt.AlignCenter)
@@ -288,9 +291,9 @@ class MonitorPanel(qt.QWidget):
         editor_controls = qt.QHBoxLayout()
         editor_controls.setSpacing(10)
         label_column = qt.QVBoxLayout()
-        label_heading = qt.QLabel("Labels")
-        label_heading.setStyleSheet("font-weight: 600; color: #1F2937; font-size: 12px;")
-        label_column.addWidget(label_heading)
+        self.labelHeading = qt.QLabel("Labels")
+        self.labelHeading.setStyleSheet("font-weight: 600; color: #1F2937; font-size: 14px;")
+        label_column.addWidget(self.labelHeading)
         self.labelList = qt.QListWidget()
         self.labelList.setMinimumHeight(170)
         self.labelList.setMinimumWidth(220)
@@ -304,11 +307,11 @@ class MonitorPanel(qt.QWidget):
         tool_grid.setVerticalSpacing(6)
         tool_grid.setColumnStretch(0, 1)
         tool_grid.setColumnStretch(1, 1)
-        self.mouseTool = qt.QPushButton("Mouse")
-        self.paintTool = qt.QPushButton("Paint")
-        self.eraseTool = qt.QPushButton("Erase")
-        self.undoTool = qt.QPushButton("Undo")
-        self.redoTool = qt.QPushButton("Redo")
+        self.mouseTool = qt.QPushButton("Mouse\n(Q)")
+        self.paintTool = qt.QPushButton("Paint\n(W)")
+        self.eraseTool = qt.QPushButton("Erase\n(E)")
+        self.undoTool = qt.QPushButton("Undo\n(Ctrl+Z)")
+        self.redoTool = qt.QPushButton("Redo\n(Ctrl+Y)")
         self.mouseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_TitleBarMenuButton))
         self.paintTool.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogApplyButton))
         self.eraseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_TrashIcon))
@@ -380,7 +383,7 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
 
         self.monitorSection = ctk.ctkCollapsibleButton()
-        self.monitorSection.text = "Monitor"
+        self.monitorSection.text = "Monitor Log (Live Track)"
         self.monitorSection.collapsed = False
         self.monitorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Preferred)
         self.monitorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; }")
@@ -471,6 +474,8 @@ class MonitorPanel(qt.QWidget):
         else:
             text = "Synced %d hours ago" % max(1, seconds // 3600)
         self.syncText.text = text
+        self.headerStatusText.text = ("● Online · %s" if self._logged_in else "● Offline · %s") % text.replace("Synced ", "")
+        self.headerStatusText.setStyleSheet("color: #16A34A; font-size: 14px; font-weight: 600;" if self._logged_in else "color: #DC2626; font-size: 14px; font-weight: 600;")
 
     def _sync_monitor_data(self, trigger="interval"):
         if not self._logged_in or not self.host.has_scene():
@@ -511,6 +516,8 @@ class MonitorPanel(qt.QWidget):
             lines = ["MONITOR LOG", "=" * 40]
             patient = data.get("patient_id") or data.get("scene_name") or "-"
             lines.append("Patient: %s" % patient)
+            last_updated_text = self._format_monitor_time(data.get("updated_at"))
+            self.headerUpdatedText.text = "Last Updated: %s" % last_updated_text
             lines.append("Started: %s" % self._format_monitor_time(data.get("started_at")))
             lines.append("Last updated: %s" % self._format_monitor_time(data.get("updated_at")))
             session = data.get("session") if isinstance(data.get("session"), dict) else {}
@@ -598,6 +605,9 @@ class MonitorPanel(qt.QWidget):
         self.statusText.text = "Online" if online else "Offline"
         self.statusText.setStyleSheet("color: %s; font-weight: 600;" % color)
         self.statusDot.setStyleSheet("QLabel { background: %s; border-radius: 5px; }" % color)
+        sync_state = "Synced" if self._last_sync_at is not None else "Not synced"
+        self.headerStatusText.text = ("● Online · %s" if online else "● Offline · %s") % sync_state
+        self.headerStatusText.setStyleSheet("color: %s; font-size: 14px; font-weight: 600;" % color)
 
     def _blink_status(self):
         self.statusDot.visible = True
@@ -783,7 +793,7 @@ class MonitorPanel(qt.QWidget):
             qt.QTimer.singleShot(1800, self._reset_save_button)
 
     def _reset_save_button(self):
-        self.actionSave.text = "Save"
+        self.actionSave.text = "Ctrl+S\nSave"
         self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
 
     def start_patient_session(self):
@@ -879,6 +889,7 @@ class MonitorPanel(qt.QWidget):
         if self.labelList.count > 0:
             self.labelList.setCurrentRow(0)
         self.labelList.blockSignals(False)
+        self.labelHeading.text = "Labels (%d total)" % self.labelList.count
 
     def select_editor_label(self, row):
         if row < 0:
@@ -942,9 +953,11 @@ class MonitorPanel(qt.QWidget):
             self.brushSizeRow.visible = False
         if active:
             self.sliceActionButton.text = "Stop Slice"
+            self.sliceActionButton.setIcon(self.style().standardIcon(qt.QStyle.SP_MediaStop))
             self.sliceActionButton.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
         else:
-            self.sliceActionButton.text = "Start Slice"
+            self.sliceActionButton.text = "Start Slice (Space)"
+            self.sliceActionButton.setIcon(self.style().standardIcon(qt.QStyle.SP_MediaPlay))
             self.sliceActionButton.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
 
     def go_to_slice(self, value=None):
@@ -1025,13 +1038,13 @@ class MonitorPanel(qt.QWidget):
                     formatted.append(line)
             self.sceneInfo.text = "<div style='line-height:1.35;'>%s</div>" % "<br>".join(formatted)
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
-            self.sceneInfo.setStyleSheet("color: #1F2937; font-size: 13px; border: none; padding: 2px;")
-            self.sceneInfo.setMinimumHeight(78)
+            self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; }")
+            self.sceneInfo.setMinimumHeight(72)
         else:
             self.sceneInfo.text = "No Uploads"
             self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
-            self.sceneInfo.setStyleSheet("color: #222222; font-size: 11px; border: none;")
-            self.sceneInfo.setMinimumHeight(100)
+            self.sceneInfo.setStyleSheet("QLabel { color: #222222; font-size: 13px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; }")
+            self.sceneInfo.setMinimumHeight(72)
 
     def import_scene(self):
         self.host.import_scene()
