@@ -35,6 +35,7 @@ class MonitorPanel(qt.QWidget):
         self._verified = False
         self._logged_in = False
         self._api_online = True
+        self._last_status_failure = ""
         self.setStyleSheet(MONITOR_STYLE)
         layout = qt.QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -890,7 +891,12 @@ class MonitorPanel(qt.QWidget):
         settings.setValue("Gen3DMonitor/SessionId", "")
         self._sync_monitor_data("logout")
         self._logged_in = False
-        self.syncTimer.stop()
+        sync_timer = getattr(self, "syncTimer", None)
+        if sync_timer is not None:
+            sync_timer.stop()
+        status_timer = getattr(self, "statusTimer", None)
+        if status_timer is not None:
+            status_timer.stop()
         self.loginButton.enabled = True
         self.logoutButton.enabled = False
         self.sessionRow.visible = True
@@ -1294,6 +1300,13 @@ class MonitorPanel(qt.QWidget):
 
     def _status_result(self, success, value):
         if self._logged_in:
+            if not success:
+                reason = str(value)
+                if reason != self._last_status_failure:
+                    print("[Gen3DMonitor] API health check failed: %s" % reason)
+                    self._last_status_failure = reason
+            else:
+                self._last_status_failure = ""
             self._status(bool(success))
 
 
