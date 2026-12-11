@@ -379,8 +379,14 @@ class MonitorPanel(qt.QWidget):
                     table.setMinimumHeight(260)
             except Exception:
                 pass
-            if not self.host.configure_segment_editor(self.segmentEditorWidget):
-                self.editorHint.text = "No SolidBody segmentation is available in this scene."
+            # Do not bind the native editor while the panel is being created.
+            # Slicer may not have a scene (or SolidBody) yet; configuring it at
+            # that point emits SetSourceVolumeNode warnings and leaves the
+            # widget in a partially initialized state.  _show_editor() retries
+            # after the patient scene is available.
+            if self.host.has_scene():
+                if not self.host.configure_segment_editor(self.segmentEditorWidget):
+                    self.editorHint.text = "No SolidBody segmentation is available in this scene."
             editor_layout.addWidget(self.segmentEditorWidget)
             self.segmentEditorWidget.visible = False
         except Exception as error:
@@ -1127,8 +1133,10 @@ class MonitorPanel(qt.QWidget):
         self._sync_monitor_data("close")
         if self.segmentEditorWidget is not None:
             try:
-                self.segmentEditorWidget.setSegmentationNode(None)
                 self.segmentEditorWidget.setSourceVolumeNode(None)
+                # Clear source first while the segmentation node is still
+                # assigned; qMRMLSegmentEditorWidget requires that ordering.
+                self.segmentEditorWidget.setSegmentationNode(None)
             except Exception:
                 pass
         if self.host.has_scene():
