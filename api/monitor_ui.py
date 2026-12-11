@@ -52,6 +52,8 @@ class MonitorPanel(qt.QWidget):
         header = qt.QFrame()
         header.setObjectName("MonitorHeader")
         header.setMinimumHeight(88)
+        header.setMaximumHeight(88)
+        header.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
         header_layout = qt.QHBoxLayout(header)
         header_layout.setContentsMargins(10, 7, 10, 7)
         header_layout.setAlignment(qt.Qt.AlignVCenter)
@@ -542,6 +544,18 @@ class MonitorPanel(qt.QWidget):
         self._refresh_update_info()
         stored_token = str(self.tokenEdit.text or "").strip()
         if stored_token:
+            # Restore the verified presentation immediately while the token is
+            # checked in the background.  This prevents every refresh from
+            # flashing the first-time Verify form.
+            self._verified = True
+            self.tokenEdit.setReadOnly(True)
+            self.verifyButton.visible = False
+            self.verifiedMark.visible = True
+            self.editToken.visible = True
+            self.sessionRow.visible = True
+            self.loginButton.enabled = True
+            self.authHint.text = "Checking access token…"
+            self.authHint.visible = True
             qt.QTimer.singleShot(0, self.verify_token)
 
     def _refresh_update_info(self):
