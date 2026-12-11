@@ -210,8 +210,8 @@ class MonitorPanel(qt.QWidget):
         action_row_layout.setContentsMargins(0, 0, 0, 0)
         action_row_layout.setSpacing(5)
         self.actionLogout = qt.QPushButton("Logout")
-        self.actionReload = qt.QPushButton("Ctrl+R\nReload")
-        self.actionSave = qt.QPushButton("Ctrl+S\nSave")
+        self.actionReload = qt.QPushButton("Reload\n(Ctrl+R)")
+        self.actionSave = qt.QPushButton("Save\n(Ctrl+S)")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
         self.actionLogout.setIcon(self._custom_icon("logout", qt.QStyle.SP_DialogCancelButton))
@@ -224,8 +224,8 @@ class MonitorPanel(qt.QWidget):
         for button in (self.actionLogout, self.actionReload, self.actionSave,
                        self.actionImport, self.actionClose):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
-            button.setMinimumHeight(34)
-        self.actionReload.setFixedHeight(34)
+            button.setMinimumHeight(42)
+        self.actionReload.setFixedHeight(42)
         for button in (self.actionLogout, self.actionReload, self.actionSave, self.actionImport, self.actionClose):
             button.setIconSize(qt.QSize(16, 16))
         reload_font = self.actionReload.font
@@ -803,7 +803,7 @@ class MonitorPanel(qt.QWidget):
             qt.QTimer.singleShot(1800, self._reset_save_button)
 
     def _reset_save_button(self):
-        self.actionSave.text = "Ctrl+S\nSave"
+        self.actionSave.text = "Save\n(Ctrl+S)"
         self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
 
     def start_patient_session(self):
@@ -1048,7 +1048,7 @@ class MonitorPanel(qt.QWidget):
                     formatted.append(line)
             left = "<br>".join(formatted[:3])
             right = "<br>".join(formatted[3:])
-            self.sceneInfo.text = "<table width='100%'><tr><td>%s</td><td>%s</td></tr></table>" % (left, right)
+            self.sceneInfo.text = "<table width='100%%'><tr><td>%s</td><td>%s</td></tr></table>" % (left, right)
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
             self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; }")
             self.sceneInfo.setMinimumHeight(58)
