@@ -104,14 +104,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
         self._editor_parameter_node = None
         self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
-        # Give the transient label an explicit parent.  Without one, PythonQt
-        # can briefly create a native top-level QLabel window while the remote
-        # UI is loading, which produces the QWindowsWindow geometry warning.
         self.loading = qt.QLabel("Loading Gen3D Monitor…")
-        self.loading.setParent(self)
         self.layout.addWidget(self.loading)
         self.content = qt.QWidget()
-        self.content.setParent(self)
         self.contentLayout = qt.QVBoxLayout(self.content)
         self.contentLayout.setContentsMargins(0, 0, 0, 0)
         self.layout.addWidget(self.content, 1)
