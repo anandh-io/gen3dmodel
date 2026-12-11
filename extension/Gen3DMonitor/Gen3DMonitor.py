@@ -399,6 +399,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if self._monitor_access_token:
                 self.sync_monitor_data_sync(self._monitor_access_token, self.monitor_data(), "application_exit")
             filename = str(self._working_scene_path or "")
+            if filename:
+                filename = str(self._monitoring_scene_path(filename))
             if not filename:
                 source = str(self._active_scene_path or slicer.mrmlScene.GetURL() or "")
                 if source:
@@ -1030,6 +1032,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 now = self._now_iso()
                 node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
             filename = str(self._working_scene_path or "")
+            if filename:
+                filename = str(self._monitoring_scene_path(filename))
             if not filename:
                 source = str(self._active_scene_path or slicer.mrmlScene.GetURL() or "")
                 if source:
