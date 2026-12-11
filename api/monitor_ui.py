@@ -462,7 +462,9 @@ class MonitorPanel(qt.QWidget):
             qt.QTimer.singleShot(0, self.verify_token)
 
     def reload_ui(self):
-        self._logout_usage_session()
+        settings = slicer.app.settings()
+        settings.setValue("Gen3DMonitor/SessionActive", "1")
+        settings.setValue("Gen3DMonitor/SessionId", self._monitor_session_id)
         reloader = getattr(self.host, "reload_monitor_ui", None)
         if reloader is not None:
             self.actionReload.enabled = False
@@ -683,6 +685,11 @@ class MonitorPanel(qt.QWidget):
             setter = getattr(self.host, "set_monitor_operator", None)
             if setter is not None and self._operator_name:
                 setter(self._operator_name)
+            settings = slicer.app.settings()
+            if str(settings.value("Gen3DMonitor/SessionActive", "0") or "0") == "1":
+                self._monitor_session_id = str(settings.value("Gen3DMonitor/SessionId", "") or "")
+                self._resume_existing_session = bool(self._monitor_session_id)
+                self.login()
         else:
             self._verified = False
             self._logged_in = False
@@ -737,7 +744,9 @@ class MonitorPanel(qt.QWidget):
         self.syncTimer.start()
         self.statusTimer.start()
         login_call = getattr(self.host, "monitor_login", None)
-        if login_call is not None:
+        resume = bool(getattr(self, "_resume_existing_session", False))
+        self._resume_existing_session = False
+        if login_call is not None and not resume:
             login_call(self._token, self._monitor_login_result)
         self.host.check_monitor_status(self._status_result)
         self._sync_monitor_data("login")
@@ -772,6 +781,9 @@ class MonitorPanel(qt.QWidget):
             elif clicked != logout_button:
                 return
         self._logout_usage_session()
+        settings = slicer.app.settings()
+        settings.setValue("Gen3DMonitor/SessionActive", "0")
+        settings.setValue("Gen3DMonitor/SessionId", "")
         self._sync_monitor_data("logout")
         self._logged_in = False
         self.syncTimer.stop()

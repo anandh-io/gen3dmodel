@@ -361,6 +361,11 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def _on_application_quit(self):
         """Persist the end time when Slicer exits with a saved scene open."""
         try:
+            try:
+                slicer.app.settings().setValue("Gen3DMonitor/SessionActive", "0")
+                slicer.app.settings().setValue("Gen3DMonitor/SessionId", "")
+            except Exception:
+                pass
             if not self.has_scene() or not self.end_patient_session():
                 return
             if self._monitor_access_token and self._monitor_session_id:
