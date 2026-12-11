@@ -130,6 +130,8 @@ class MonitorPanel(qt.QWidget):
         session_layout.setSpacing(5)
         self.loginButton = qt.QPushButton("Login")
         self.logoutButton = qt.QPushButton("Logout")
+        self.loginButton.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogApplyButton))
+        self.logoutButton.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogCancelButton))
         self.loginButton.enabled = False
         self.logoutButton.enabled = False
         self.loginButton.connect("clicked()", self.login)
@@ -194,6 +196,10 @@ class MonitorPanel(qt.QWidget):
         self.actionSave = qt.QPushButton("Save")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
+        self.actionLogout.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogCancelButton))
+        self.actionSave.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogSaveButton))
+        self.actionImport.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogOpenButton))
+        self.actionClose.setIcon(self.style().standardIcon(qt.QStyle.SP_TrashIcon))
         self.actionLogout.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; }")
         self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
         self.actionClose.setStyleSheet("QPushButton { background: #F59E0B; color: #111827; border: 1px solid #D97706; border-radius: 6px; }")
@@ -247,11 +253,11 @@ class MonitorPanel(qt.QWidget):
         self.previousSlice = qt.QPushButton("Previous")
         self.nextSlice = qt.QPushButton("Next")
         self.sliceInput = qt.QSpinBox()
-        self.sliceInput.setRange(0, 999999)
+        self.sliceInput.setRange(1, 999999)
         self.sliceInput.setAlignment(qt.Qt.AlignCenter)
         self.sliceInput.setMinimumHeight(32)
         self.sliceInput.setMinimumWidth(100)
-        self.sliceInput.setToolTip("Enter a zero-based axial slice number")
+        self.sliceInput.setToolTip("Enter a 1-based axial slice number")
         self.previousSlice.setMinimumHeight(32)
         self.nextSlice.setMinimumHeight(32)
         self.previousSlice.setMinimumWidth(96)
@@ -259,6 +265,8 @@ class MonitorPanel(qt.QWidget):
         nav_style = "QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; } QPushButton:disabled { background: #E5E7EB; color: #6B7280; border: 1px solid #D1D5DB; }"
         self.previousSlice.setStyleSheet(nav_style)
         self.nextSlice.setStyleSheet(nav_style)
+        self.previousSlice.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowBack))
+        self.nextSlice.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowForward))
         navigation.addWidget(self.previousSlice)
         navigation.addWidget(self.sliceInput, 1)
         navigation.addWidget(self.nextSlice)
@@ -296,11 +304,16 @@ class MonitorPanel(qt.QWidget):
         tool_grid.setVerticalSpacing(6)
         tool_grid.setColumnStretch(0, 1)
         tool_grid.setColumnStretch(1, 1)
-        self.mouseTool = qt.QPushButton("⌖\nMouse")
-        self.paintTool = qt.QPushButton("✎\nPaint")
-        self.eraseTool = qt.QPushButton("⌫\nErase")
-        self.undoTool = qt.QPushButton("↶\nUndo")
-        self.redoTool = qt.QPushButton("↷\nRedo")
+        self.mouseTool = qt.QPushButton("Mouse")
+        self.paintTool = qt.QPushButton("Paint")
+        self.eraseTool = qt.QPushButton("Erase")
+        self.undoTool = qt.QPushButton("Undo")
+        self.redoTool = qt.QPushButton("Redo")
+        self.mouseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_TitleBarMenuButton))
+        self.paintTool.setIcon(self.style().standardIcon(qt.QStyle.SP_DialogApplyButton))
+        self.eraseTool.setIcon(self.style().standardIcon(qt.QStyle.SP_TrashIcon))
+        self.undoTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowBack))
+        self.redoTool.setIcon(self.style().standardIcon(qt.QStyle.SP_ArrowForward))
         for button in (self.mouseTool, self.paintTool, self.eraseTool, self.undoTool, self.redoTool):
             button.setFixedSize(84, 84)
             button.setLayoutDirection(qt.Qt.LeftToRight)
@@ -317,6 +330,26 @@ class MonitorPanel(qt.QWidget):
         self.redoTool.connect("clicked()", self.redo_editor)
         editor_controls.addLayout(tool_grid, 2)
         editor_layout.addLayout(editor_controls)
+        self.brushSizeRow = qt.QWidget()
+        brush_layout = qt.QHBoxLayout(self.brushSizeRow)
+        brush_layout.setContentsMargins(0, 4, 0, 0)
+        brush_layout.setSpacing(6)
+        brush_layout.addWidget(qt.QLabel("Brush / erase size (mm)"))
+        self.brushSizeSlider = qt.QSlider(qt.Qt.Horizontal)
+        self.brushSizeSlider.setRange(1, 100)
+        self.brushSizeSlider.setValue(5)
+        self.brushSizeSlider.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
+        self.brushSizeValue = qt.QSpinBox()
+        self.brushSizeValue.setRange(1, 100)
+        self.brushSizeValue.setValue(5)
+        self.brushSizeValue.setSuffix(" mm")
+        self.brushSizeValue.setFixedWidth(76)
+        brush_layout.addWidget(self.brushSizeSlider, 1)
+        brush_layout.addWidget(self.brushSizeValue)
+        self.brushSizeSlider.connect("valueChanged(int)", self._brush_slider_changed)
+        self.brushSizeValue.connect("valueChanged(int)", self._brush_value_changed)
+        self.brushSizeRow.visible = False
+        editor_layout.addWidget(self.brushSizeRow)
         self.editorHint = qt.QLabel("Select Start Slice to begin correction timing.")
         self.editorHint.setObjectName("MonitorHint")
         self.editorHint.wordWrap = True
@@ -447,6 +480,10 @@ class MonitorPanel(qt.QWidget):
         if sync is None or getter is None:
             return
         self.syncText.text = "Syncing…"
+        if trigger == "interval":
+            autosave = getattr(self.host, "autosave_scene", None)
+            if autosave is not None:
+                autosave()
         sync(self._token, getter(), trigger, self._sync_result)
 
     def _sync_result(self, success, value):
@@ -479,7 +516,8 @@ class MonitorPanel(qt.QWidget):
             session = data.get("session") if isinstance(data.get("session"), dict) else {}
             lines.append("Last ended: %s" % self._format_monitor_time(session.get("last_ended_at")))
             editor = data.get("editor") if isinstance(data.get("editor"), dict) else {}
-            lines.append("Current slice: %s" % (editor.get("current_slice") if editor.get("current_slice") is not None else "-"))
+            current_slice = editor.get("current_slice")
+            lines.append("Current slice: %s" % (int(current_slice) + 1 if current_slice is not None else "-"))
             slices = editor.get("slices") if isinstance(editor.get("slices"), dict) else {}
             lines.append("")
             lines.append("SLICE LOG")
@@ -494,7 +532,11 @@ class MonitorPanel(qt.QWidget):
                     record = slices.get(index) if isinstance(slices.get(index), dict) else {}
                     duration = float(record.get("duration_seconds", 0.0) or 0.0)
                     visits = int(record.get("visits", 0) or 0)
-                    lines.append("Slice %s: %.3f seconds | visits: %d" % (index, duration, visits))
+                    try:
+                        display_index = int(index) + 1
+                    except Exception:
+                        display_index = index
+                    lines.append("Slice %s: %.3f seconds | visits: %d" % (display_index, duration, visits))
             else:
                 lines.append("No completed slice records yet.")
             self._set_monitor_text("\n".join(lines))
@@ -745,8 +787,13 @@ class MonitorPanel(qt.QWidget):
         self.actionSave.setStyleSheet("QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; border-radius: 6px; }")
 
     def start_patient_session(self):
+        was_started = bool(getattr(self.host, "patient_session_started", lambda: False)())
         starter = getattr(self.host, "start_patient_session", None)
         if starter is not None and starter():
+            if not was_started:
+                setter = getattr(self.host, "set_slice_index", None)
+                if setter is not None:
+                    setter(0)
             setter = getattr(self.host, "set_monitor_operator", None)
             if setter is not None and self._operator_name:
                 setter(self._operator_name)
@@ -782,6 +829,35 @@ class MonitorPanel(qt.QWidget):
         ):
             if widget is not None:
                 widget.visible = bool(visible)
+        if not visible and self.brushSizeRow is not None:
+            self.brushSizeRow.visible = False
+
+    def _brush_slider_changed(self, value):
+        self.brushSizeValue.blockSignals(True)
+        self.brushSizeValue.value = int(value)
+        self.brushSizeValue.blockSignals(False)
+        self._apply_brush_size(value)
+
+    def _brush_value_changed(self, value):
+        self.brushSizeSlider.blockSignals(True)
+        self.brushSizeSlider.value = int(value)
+        self.brushSizeSlider.blockSignals(False)
+        self._apply_brush_size(value)
+
+    def _apply_brush_size(self, value):
+        if self.segmentEditorWidget is None or not self._slice_lock_active_for_ui():
+            return
+        try:
+            effect = self.segmentEditorWidget.activeEffect()
+            if effect is None:
+                return
+            effect.setParameter("BrushAbsoluteDiameter", float(value))
+            try:
+                effect.setParameter("BrushRelativeDiameter", float(value))
+            except Exception:
+                pass
+        except Exception:
+            pass
 
     def _populate_custom_labels(self):
         choices = getattr(self.host, "editor_segment_choices", lambda: [])()
@@ -817,6 +893,9 @@ class MonitorPanel(qt.QWidget):
     def activate_editor_effect(self, effect_name):
         if self._slice_lock_active_for_ui():
             self.host.set_editor_effect(self.segmentEditorWidget, effect_name)
+            self.brushSizeRow.visible = effect_name in ("Paint", "Erase")
+            if effect_name in ("Paint", "Erase"):
+                self._apply_brush_size(self.brushSizeValue.value)
             if effect_name in ("Paint", "Erase"):
                 toucher = getattr(self.host, "touch_editor_updated", None)
                 if toucher is not None:
@@ -847,7 +926,7 @@ class MonitorPanel(qt.QWidget):
         state = state_getter() if state_getter is not None else {}
         current = state.get("current_slice", 0)
         self.sliceInput.blockSignals(True)
-        self.sliceInput.value = int(current)
+        self.sliceInput.value = int(current) + 1
         self.sliceInput.blockSignals(False)
         self.startSliceLabel.text = "Start slice: %s" % (state.get("start_slice") if state.get("start_slice") is not None else "—")
         self.endSliceLabel.text = "End slice: %s" % (state.get("end_slice") if state.get("end_slice") is not None else "—")
@@ -859,6 +938,8 @@ class MonitorPanel(qt.QWidget):
         for button in (self.mouseTool, self.paintTool, self.eraseTool, self.undoTool, self.redoTool):
             button.enabled = active
         self.labelList.enabled = active
+        if not active:
+            self.brushSizeRow.visible = False
         if active:
             self.sliceActionButton.text = "Stop Slice"
             self.sliceActionButton.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 5px 12px; font-weight: 600; }")
@@ -869,7 +950,8 @@ class MonitorPanel(qt.QWidget):
     def go_to_slice(self, value=None):
         setter = getattr(self.host, "set_slice_index", None)
         if setter is not None:
-            setter(int(self.sliceInput.value if value is None else value))
+            display_value = int(self.sliceInput.value if value is None else value)
+            setter(max(0, display_value - 1))
         self._update_editor_state()
         # Keep the explicit selectors usable like the standard Slicer editor;
         # while timing is active, selection changes are ignored until End

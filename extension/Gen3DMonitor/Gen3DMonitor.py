@@ -983,7 +983,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             return "-NA-"
 
-    def save_scene(self):
+    def save_scene(self, show_errors=True):
         try:
             metadata, node = self._metadata()
             if node is not None and metadata.get("created_at"):
@@ -1007,8 +1007,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 pass
             return True
         except Exception as error:
-            slicer.util.errorDisplay("Could not save the current scene: %s" % error)
+            if show_errors:
+                slicer.util.errorDisplay("Could not save the current scene: %s" % error)
             return False
+
+    def autosave_scene(self):
+        """Save the working MRB silently during periodic monitoring sync."""
+        return bool(self.save_scene(show_errors=False))
 
     def import_scene(self):
         try:
