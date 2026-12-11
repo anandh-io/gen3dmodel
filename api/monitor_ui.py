@@ -12,8 +12,8 @@ from datetime import datetime
 MONITOR_STYLE = """
 QWidget { font-size: 12px; }
 QFrame#MonitorHeader { background: #ECFDF5; border: 1px solid #8ED8BA; border-radius: 6px; }
-QLabel#MonitorTitle { color: #115E59; font-size: 17px; font-weight: bold; }
-QLabel#MonitorSubtitle { color: #0F766E; font-size: 11px; }
+QLabel#MonitorTitle { color: #16324F; font-size: 22px; font-weight: bold; }
+QLabel#MonitorSubtitle { color: #29445F; font-size: 14px; }
 QLineEdit { min-height: 24px; padding: 1px 7px; border: 1px solid palette(mid); border-radius: 6px; }
 QPushButton { min-height: 24px; padding: 2px 10px; border: 1px solid #8ED8BA; border-radius: 6px; }
 QPushButton:hover { border-color: #0F766E; }
@@ -51,7 +51,7 @@ class MonitorPanel(qt.QWidget):
 
         header = qt.QFrame()
         header.setObjectName("MonitorHeader")
-        header.setMinimumHeight(76)
+        header.setMinimumHeight(88)
         header_layout = qt.QHBoxLayout(header)
         header_layout.setContentsMargins(10, 7, 10, 7)
         try:
@@ -59,7 +59,7 @@ class MonitorPanel(qt.QWidget):
             icon = getattr(self.host, "monitor_icon", None)
             if icon is None:
                 icon = self.host.parent.icon
-            logo.setPixmap(icon.pixmap(34, 34))
+            logo.setPixmap(icon.pixmap(48, 48))
             header_layout.addWidget(logo)
         except Exception:
             pass
@@ -72,7 +72,7 @@ class MonitorPanel(qt.QWidget):
         title_row.addWidget(title)
         title_row.addStretch(1)
         version = qt.QLabel("v1.0")
-        version.setStyleSheet("color: #0F766E; font-size: 10px;")
+        version.setStyleSheet("color: #64748B; font-size: 12px;")
         title_row.addWidget(version)
         heading.addLayout(title_row)
         subtitle = qt.QLabel("Clinical Team Usage Monitor")
@@ -84,10 +84,10 @@ class MonitorPanel(qt.QWidget):
         header_status.setSpacing(1)
         self.headerStatusText = qt.QLabel("● Offline · Not synced")
         self.headerStatusText.setAlignment(qt.Qt.AlignRight)
-        self.headerStatusText.setStyleSheet("color: #DC2626; font-size: 14px; font-weight: 600;")
+        self.headerStatusText.setStyleSheet("QLabel { color: #B91C1C; background: #FEE2E2; border: 1px solid #FCA5A5; border-radius: 18px; padding: 6px 14px; font-size: 14px; font-weight: 600; }")
         self.headerUpdatedText = qt.QLabel("Last Updated: —")
         self.headerUpdatedText.setAlignment(qt.Qt.AlignRight)
-        self.headerUpdatedText.setStyleSheet("color: #344054; font-size: 12px;")
+        self.headerUpdatedText.setStyleSheet("color: #344054; font-size: 13px;")
         header_status.addWidget(self.headerStatusText)
         header_status.addWidget(self.headerUpdatedText)
         header_layout.addLayout(header_status)
@@ -228,8 +228,8 @@ class MonitorPanel(qt.QWidget):
             "QPushButton { min-height: 48px; max-height: 48px; "
             "padding: 3px 10px; border: 1px solid #8ED8BA; "
             "border-radius: 6px; background: palette(button); color: palette(button-text); "
-            "text-align: center; } QPushButton:hover { border: 2px solid #0F766E; "
-            "background: #ECFDF5; } QPushButton:pressed { padding-top: 5px; }"
+            "text-align: center; } QPushButton:hover { border: 2px solid #0F766E; } "
+            "QPushButton:pressed { padding-top: 5px; }"
         )
         self.actionLogout.setStyleSheet(action_button_style + " QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; }")
         self.actionReload.setStyleSheet(action_button_style)
@@ -552,7 +552,7 @@ class MonitorPanel(qt.QWidget):
             text = "Synced %d hours ago" % max(1, seconds // 3600)
         self.syncText.text = text
         self.headerStatusText.text = ("● Online · %s" if self._api_online else "● Offline · %s") % text.replace("Synced ", "")
-        self.headerStatusText.setStyleSheet("color: #16A34A; font-size: 14px; font-weight: 600;" if self._api_online else "color: #DC2626; font-size: 14px; font-weight: 600;")
+        self.headerStatusText.setStyleSheet("QLabel { color: #15803D; background: #DCFCE7; border: 1px solid #86EFAC; border-radius: 18px; padding: 6px 14px; font-size: 14px; font-weight: 600; }" if self._api_online else "QLabel { color: #B91C1C; background: #FEE2E2; border: 1px solid #FCA5A5; border-radius: 18px; padding: 6px 14px; font-size: 14px; font-weight: 600; }")
 
     def _sync_monitor_data(self, trigger="interval"):
         if not self._logged_in or not self.host.has_scene():
@@ -706,7 +706,7 @@ class MonitorPanel(qt.QWidget):
         self.statusDot.setStyleSheet("QLabel { background: %s; border-radius: 5px; }" % color)
         sync_state = "Synced" if self._last_sync_at is not None else "Not synced"
         self.headerStatusText.text = ("● Online · %s" if online else "● Offline · %s") % sync_state
-        self.headerStatusText.setStyleSheet("color: %s; font-size: 14px; font-weight: 600;" % color)
+        self.headerStatusText.setStyleSheet("QLabel { color: %s; background: %s; border: 1px solid %s; border-radius: 18px; padding: 6px 14px; font-size: 14px; font-weight: 600; }" % ("#15803D" if online else "#B91C1C", "#DCFCE7" if online else "#FEE2E2", "#86EFAC" if online else "#FCA5A5"))
 
     def _blink_status(self):
         self.statusDot.visible = True
