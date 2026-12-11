@@ -548,9 +548,11 @@ class MonitorPanel(qt.QWidget):
         self._refresh_update_info()
         stored_token = str(self.tokenEdit.text or "").strip()
         if stored_token:
-            # Restore the verified presentation immediately while the token is
-            # checked in the background.  This prevents every refresh from
-            # flashing the first-time Verify form.
+            # Restore the saved access state locally. Refresh must not ask the
+            # user to verify again; verification is only for a newly edited
+            # token. The active-session flag determines whether we restore the
+            # logged-in actions or the Login screen.
+            self._token = stored_token
             self._verified = True
             self.tokenEdit.setReadOnly(True)
             self.verifyButton.visible = False
@@ -558,10 +560,13 @@ class MonitorPanel(qt.QWidget):
             self.editToken.visible = True
             self.sessionRow.visible = True
             self.loginButton.enabled = True
-            self.authHint.text = "Checking access token…"
+            self.authHint.text = "Token saved. Click Login to start monitoring."
             self.authHint.visible = True
-            self._auto_verify_pending = True
-            qt.QTimer.singleShot(0, self.verify_token)
+            settings = slicer.app.settings()
+            if str(settings.value("Gen3DMonitor/SessionActive", "0") or "0") == "1":
+                self._monitor_session_id = str(settings.value("Gen3DMonitor/SessionId", "") or "")
+                self._resume_existing_session = bool(self._monitor_session_id)
+                self.login()
 
     def _refresh_update_info(self):
         try:
@@ -805,8 +810,7 @@ class MonitorPanel(qt.QWidget):
             # A transient timeout/connection failure must not throw a user
             # with a saved token back to the first-time Verify form.  Keep the
             # verified Login screen unless the API explicitly rejects it.
-            code = getattr(value, "code", None)
-            if auto_verify and code not in (401, 403):
+            if auto_verify:
                 self._verified = True
                 self.tokenEdit.setReadOnly(True)
                 self.verifyButton.visible = False
@@ -815,8 +819,9 @@ class MonitorPanel(qt.QWidget):
                 self.sessionRow.visible = True
                 self.loginButton.enabled = True
                 self.logoutButton.enabled = False
-                self.authHint.text = "Token saved. Click Login to start monitoring."
+                self.authHint.text = "Token saved. Click Login to start monitoring. Retrying validation…"
                 self.authHint.visible = True
+                qt.QTimer.singleShot(5000, self._retry_saved_token)
                 return
             self._verified = False
             self._logged_in = False
@@ -828,6 +833,11 @@ class MonitorPanel(qt.QWidget):
             self.dashboard.visible = False
             self.authHint.text = "Access token is invalid or unavailable."
             self.authHint.visible = True
+
+    def _retry_saved_token(self):
+        if str(self.tokenEdit.text or "").strip() and self._verified:
+            self._auto_verify_pending = True
+            self.verify_token()
 
     def edit_token(self):
         self._verified = False
