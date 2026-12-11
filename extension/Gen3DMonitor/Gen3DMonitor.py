@@ -601,11 +601,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         if self._editor_parameter_node is not None and hasattr(editor_widget, "setMRMLSegmentEditorNode"):
             editor_widget.setMRMLSegmentEditorNode(self._editor_parameter_node)
         self._configure_editor_selectors(editor_widget)
-        # Explicitly replace any auto-selected RTSTRUCT.  Set both nodes and
-        # repeat the source assignment because qMRMLSegmentEditorWidget may
-        # rebuild its source selector when the segmentation changes.
-        self._set_editor_node(editor_widget, "setSegmentationNode", segmentation)
-        self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
+        # Explicitly replace any auto-selected RTSTRUCT.  Segmentation must be
+        # assigned before the source volume; otherwise Slicer logs
+        # "need to set segment editor and segmentation nodes first".
         self._set_editor_node(editor_widget, "setSegmentationNode", segmentation)
         self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
         # Keep the entire native editor inactive until Start Slice.

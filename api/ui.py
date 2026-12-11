@@ -882,11 +882,18 @@ class Panel(qt.QWidget):
     def _sync_editor(self):
         try:
             segmentation = self.segmentation_for_3d()
+            volume = self.input.currentNode()
+            # qMRMLSegmentEditorWidget requires a valid segmentation before a
+            # source volume can be assigned.  During scene/panel startup either
+            # node may still be unavailable; leave the editor untouched until
+            # the next normal sync instead of emitting a VTK warning.
+            if segmentation is None or volume is None:
+                return
             self.embeddedEditor.setMRMLScene(slicer.mrmlScene)
             if hasattr(self.embeddedEditor, "setMRMLSegmentEditorNode"):
                 self.embeddedEditor.setMRMLSegmentEditorNode(self.editorParameterNode)
-            self.embeddedEditor.setSourceVolumeNode(self.input.currentNode())
             self.embeddedEditor.setSegmentationNode(segmentation)
+            self.embeddedEditor.setSourceVolumeNode(volume)
         except Exception:
             pass
 

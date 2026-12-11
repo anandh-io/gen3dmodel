@@ -353,6 +353,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
             try:
                 segmentation = panel.segmentation_for_3d() if panel is not None else None
                 ct = panel.input.currentNode() if panel is not None and hasattr(panel, "input") else None
+                if segmentation is None or ct is None:
+                    return
                 self.embeddedEditor.setSegmentationNode(segmentation)
                 self.embeddedEditor.setSourceVolumeNode(ct)
             except Exception:
