@@ -519,7 +519,8 @@ class MonitorPanel(qt.QWidget):
         self.metadataTimer.connect("timeout()", self._refresh_metadata_clock)
         self.metadataTimer.start()
         self.syncTimer = qt.QTimer()
-        self.syncTimer.setInterval(120000)
+        # Cloud sync and monitoring-copy autosave run every five minutes.
+        self.syncTimer.setInterval(300000)
         self.syncTimer.connect("timeout()", self._sync_monitor_data)
         self.statusTimer = qt.QTimer()
         # Internet-only status check; do not poll the Vercel API every few
@@ -640,7 +641,6 @@ class MonitorPanel(qt.QWidget):
             self._refresh_scene_actions()
             self._refresh_monitor_data()
             self._refresh_sync_text()
-            self._refresh_sessions()
 
     def _refresh_sync_text(self):
         if self._last_sync_at is None:
@@ -732,13 +732,12 @@ class MonitorPanel(qt.QWidget):
             else:
                 lines.append("No completed slice records yet.")
             self._set_monitor_text("\n".join(lines))
-            self._refresh_sessions()
         except Exception as error:
             self._set_monitor_text("Unable to read saved monitor data: %s" % error)
 
     def _refresh_sessions(self):
         getter = getattr(self.host, "monitor_sessions", None)
-        if getter is None or not self._logged_in:
+        if getter is None or not self._token:
             return
         getter(self._token, self._sessions_result)
 
@@ -1016,6 +1015,10 @@ class MonitorPanel(qt.QWidget):
                     recorder = getattr(self.host, "record_monitor_logout", None)
                     if recorder is not None:
                         recorder(dict(value, session_id=session_id))
+                    # Refresh the current day's session table once after the
+                    # logout has been recorded. This replaces the old
+                    # per-second polling and avoids duplicate API requests.
+                    self._refresh_sessions()
             try:
                 sender(token, session_id, completed)
             except Exception:

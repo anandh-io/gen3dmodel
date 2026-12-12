@@ -107,7 +107,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             pass
         self._slice_lock_timer = qt.QTimer()
-        self._slice_lock_timer.setInterval(1)
+        # MRML ModifiedEvent/EndInteractionEvent and the wheel-event filter
+        # provide the primary lock. This lightweight watchdog only needs a
+        # 10 ms fallback cadence; 1 ms caused unnecessary CPU wake-ups.
+        self._slice_lock_timer.setInterval(10)
         self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
         self._editor_parameter_node = None
         self._active_editor_effect = ""
