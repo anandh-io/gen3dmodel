@@ -106,7 +106,9 @@ class MonitorPanel(qt.QWidget):
         # header layout.
         self.headerStatusText.visible = False
         self.headerUpdatedText.visible = False
-        layout.addWidget(header)
+        # The host/Slicer module already provides the extension identity; keep
+        # the remote UI focused on workflow content without a duplicate header.
+        header.visible = False
 
         acknowledgement = ctk.ctkCollapsibleButton()
         acknowledgement.text = "Acknowledgement"
