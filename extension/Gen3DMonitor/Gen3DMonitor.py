@@ -830,6 +830,15 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     self._editor_parameter_node.SetSourceVolumeNode(volume)
                 except Exception:
                     pass
+            # The custom UI does not expose Segment Editor's overlap menu.
+            # Force single-label voxel ownership: painting a voxel removes it
+            # from other visible segments instead of creating overlaps.
+            try:
+                overwrite = getattr(slicer.vtkMRMLSegmentEditorNode, "OverwriteAllSegments", None)
+                if overwrite is not None:
+                    self._editor_parameter_node.SetOverwriteMode(overwrite)
+            except Exception:
+                pass
         # Keep the entire native editor inactive until Start Slice.
         editor_widget.setEnabled(False)
         self._set_editor_tools_enabled(editor_widget, False)
