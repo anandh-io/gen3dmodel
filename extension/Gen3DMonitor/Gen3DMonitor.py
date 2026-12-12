@@ -941,43 +941,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 # Slicer 5.12.4 uses layout id 6 for one-up Red slice view.
                 one_up_red = 6
             layout_manager.setLayout(one_up_red)
-            red_widget = layout_manager.sliceWidget("Red")
-            if red_widget is not None:
-                self._restore_locked_red_display(red_widget)
-                red_widget.setFocus()
-            return True
-        except Exception:
-            return False
-
-    def _restore_locked_red_display(self, red_widget=None):
-        """Restore CT/segmentation layers after Slicer rebuilds the Red view."""
-        try:
-            if red_widget is None:
-                red_widget = slicer.app.layoutManager().sliceWidget("Red")
-            if red_widget is None:
-                return False
-            logic = red_widget.sliceLogic()
-            composite = logic.GetSliceCompositeNode()
-            volume = self._source_volume()
-            if composite is not None and volume is not None:
-                composite.SetBackgroundVolumeID(str(volume.GetID()))
-                composite.SetForegroundVolumeID("")
-                composite.SetLabelVolumeID("")
-            slice_node = logic.GetSliceNode()
-            slice_node.SetOrientationToAxial()
-            if self._slice_active_index is not None:
-                self.set_slice_index(self._slice_active_index)
-            logic.FitSliceToAll()
-            segmentation = self._solidbody_segmentation()
-            if segmentation is not None:
-                display = segmentation.GetDisplayNode()
-                if display is not None:
-                    display.SetVisibility(True)
-                    try:
-                        display.SetVisibility2D(True)
-                    except Exception:
-                        pass
-            red_widget.sliceView().scheduleRender()
+            layout_manager.sliceWidget("Red").setFocus()
             return True
         except Exception:
             return False
@@ -1015,32 +979,38 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             metadata["updated_at"] = self._now_iso()
         node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
 
-    def start_slice_correction(self, editor_widget=None):
+    def start_slice_correction(self, editor_widget=None, slice_index=None):
         if self._slice_lock_active or not self.has_scene():
             return False
         widget = self._slice_view()
         if widget is None:
             return False
-        metadata, _ = self._metadata()
-        editor = metadata.get("editor", {}) if isinstance(metadata, dict) else {}
-        guided = editor.get("current_slice")
-        index = self.current_slice_index() if guided is None else int(guided)
-        # Restore the JSON-guided slice before locking, ignoring any manual
-        # scrolling that happened after the previous correction ended.
-        self.set_slice_index(index)
+        # The slice currently shown in the Red view is authoritative when the
+        # user presses Start Slice. This preserves a slice entered manually
+        # or reached with Previous/Next instead of jumping to an old saved
+        # guided slice.
+        index = self.current_slice_index() if slice_index is None else int(slice_index)
         self._enter_single_red_layout()
         widget = self._slice_view()
         if widget is None:
             self._restore_previous_layout()
             return False
         node = widget.sliceLogic().GetSliceNode()
+        # Set the requested voxel offset directly after the one-up layout is
+        # created. This avoids Slicer's guided-slice restoration path, which
+        # can otherwise jump back to slice 1 during layout rebuilding.
+        volume = self._source_volume()
+        if volume is not None and volume.GetImageData() is not None:
+            count = int(volume.GetImageData().GetDimensions()[2])
+            index = max(0, min(count - 1, int(index)))
+            low, _ = self._slice_bounds()
+            spacing = abs(float(volume.GetSpacing()[2])) or 1.0
+            node.SetSliceOffset(float(low + index * spacing))
+            self._update_editor_metadata(touch_updated=False, current_slice=index)
         self._slice_lock_offset = float(node.GetSliceOffset())
         self._slice_lock_active = True
         self._slice_start_monotonic = time.monotonic()
         self._slice_active_index = index
-        # Slicer may finish rebuilding the one-up layout on a later event.
-        # Reapply the display state after that rebuild as well.
-        qt.QTimer.singleShot(150, self._restore_locked_red_display)
         self._slice_observer_tag = node.AddObserver("ModifiedEvent", self._slice_modified)
         self._slice_interaction_observer_tag = node.AddObserver("EndInteractionEvent", self._slice_modified)
         segmentation = self._solidbody_segmentation()
