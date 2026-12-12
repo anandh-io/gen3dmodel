@@ -1351,16 +1351,16 @@ class MonitorPanel(qt.QWidget):
             synced = html.escape(str(self.syncText.text or "Not synced"))
             self.sceneInfo.text = (
                 "<table width='100%%' cellspacing='0' cellpadding='3'>"
-                "<tr><td colspan='2'><span style='font-size:22px; color:#16324F;'>▱</span> "
-                "<span style='font-size:20px; font-weight:600; color:#16324F;'>%s</span></td>"
+                "<tr><td colspan='2' valign='middle'><span style='font-size:30px; line-height:18px; color:#16324F; font-weight:bold;'>&#8801;</span> "
+                "<span style='font-size:22px; font-weight:700; color:#16324F; vertical-align:middle;'>%s</span></td>"
                 "<td align='right'><span style='background:%s; color:%s; padding:6px 14px; border-radius:16px; font-weight:600;'>● %s</span><br>"
                 "<span style='color:#64748B; font-size:12px;'>%s</span></td></tr>"
                 "<tr><td colspan='3'><hr style='color:#B8C9D9;'></td></tr>"
                 "<tr><td><span style='color:#64748B; font-size:13px;'>Started</span><br><b>%s</b></td>"
                 "<td><span style='color:#64748B; font-size:13px;'>Ended</span><br><b>%s</b></td>"
                 "<td><span style='color:#64748B; font-size:13px;'>Last updated</span><br><b>%s</b></td></tr>"
-                "<tr><td colspan='2'><span style='font-size:22px; color:#40566F;'>▱</span> <b style='font-size:20px;'>%s</b> <span style='font-size:13px;'>slices</span></td>"
-                "<td><span style='font-size:22px; color:#40566F;'>◇</span> <b style='font-size:20px;'>%s</b> <span style='font-size:13px;'>labels</span></td></tr>"
+                "<tr><td colspan='2' valign='middle'><span style='font-size:28px; color:#40566F; font-weight:bold;'>&#8801;</span> <b style='font-size:22px;'>%s</b> <span style='font-size:14px; color:#40566F;'>slices</span></td>"
+                "<td valign='middle'><span style='font-size:27px; color:#40566F; font-weight:bold;'>&#9670;</span> <b style='font-size:22px;'>%s</b> <span style='font-size:14px; color:#40566F;'>labels</span></td></tr>"
                 "</table>"
                 % (name, status_bg, status_fg, status_text, synced, started, ended, updated, slices, labels)
             )
