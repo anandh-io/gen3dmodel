@@ -1364,7 +1364,8 @@ class MonitorPanel(qt.QWidget):
     def _status_result(self, success, value):
         if self._logged_in:
             if not success:
-                reason = str(value)
+                formatter = getattr(self.host, "_friendly_network_error", None)
+                reason = formatter(value) if callable(formatter) else str(value)
                 if reason != self._last_status_failure:
                     print("[Gen3DMonitor] Internet connectivity check failed: %s" % reason)
                     self._last_status_failure = reason

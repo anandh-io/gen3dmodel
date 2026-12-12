@@ -151,6 +151,21 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 self.results.put((callback, False, error))
         threading.Thread(target=work, daemon=True).start()
 
+    @staticmethod
+    def _friendly_network_error(error):
+        """Convert transport exceptions into actionable UI text."""
+        raw = str(error or "").strip()
+        text = raw.lower()
+        if "11001" in text or "getaddrinfo failed" in text or "name or service not known" in text:
+            return "Internet/DNS lookup failed. Check the network connection or DNS settings."
+        if "timed out" in text or "timeout" in text:
+            return "The server did not respond in time. Check the Internet connection and try Reload again."
+        if "connection refused" in text or "actively refused" in text:
+            return "The server refused the connection. The service may be unavailable."
+        if "network is unreachable" in text or "no route" in text:
+            return "The network is unreachable. Check the workstation network connection."
+        return "Network request failed. Check the Internet connection and try Reload again."
+
     def load_ui(self):
         self.loading.text = "Loading Gen3D Monitor…"
         self.loading.visible = True
@@ -173,12 +188,14 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             # the delayed call avoids re-entering the current Qt callback.
             qt.QTimer.singleShot(150, lambda: slicer.util.selectModule("Gen3DMonitor"))
         except Exception as error:
-            self.loading.text = "Could not reload Gen3DMonitor: %s" % error
+            print("[Gen3DMonitor] Reload failed: %s" % error)
+            self.loading.text = "Could not reload Gen3DMonitor: %s" % self._friendly_network_error(error)
             self.loading.visible = True
 
     def install_ui(self, success, value):
         if not success:
-            self.loading.text = "Unable to load Gen3D Monitor UI: %s" % value
+            print("[Gen3DMonitor] UI request failed: %s" % value)
+            self.loading.text = "Unable to load Gen3D Monitor UI: %s" % self._friendly_network_error(value)
             return
         namespace = {"__name__": "gen3dmonitor_remote_ui"}
         exec(compile(value, "<Gen3DMonitor API UI>", "exec"), namespace)
