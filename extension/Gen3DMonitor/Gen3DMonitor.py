@@ -54,6 +54,27 @@ class Gen3DMonitor(ScriptedLoadableModule):
         parent.categories = ["Segmentation"]
         parent.contributors = ["Anandh S (IIT Madras)"]
         parent.helpText = "Clinical monitoring shell for Gen3DModel workflows."
+        slicer.app.connect("startupCompleted()", self.add_toolbar)
+        qt.QTimer.singleShot(0, self.add_toolbar)
+
+    def add_toolbar(self):
+        """Add a compact Monitor shortcut beside Slicer's module selector."""
+        main_window = slicer.util.mainWindow()
+        if main_window is None:
+            return
+        toolbar = main_window.moduleSelector()
+        if toolbar is None:
+            return
+        if any(action.objectName == "Gen3DMonitorOpenAction" for action in toolbar.actions()):
+            return
+        action = qt.QAction(self.parent.icon, NAME, toolbar)
+        action.setObjectName("Gen3DMonitorOpenAction")
+        action.setToolTip("Open " + NAME)
+        action.connect("triggered()", lambda: slicer.util.selectModule(NAME))
+        actions = list(toolbar.actions())
+        toolbar.insertAction(actions[0] if actions else None, action)
+        self.toolbar = toolbar
+        self.toolbarAction = action
 
 
 class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):

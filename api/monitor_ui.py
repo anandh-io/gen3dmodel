@@ -581,6 +581,8 @@ class MonitorPanel(qt.QWidget):
         dialog.setMinimumWidth(360)
         dialog.setStyleSheet(
             "QDialog { background: #FFFFFF; }"
+            "QLabel#PopupBrand { color: #16324F; font-size: 16px; font-weight: 600; }"
+            "QLabel#PopupSubtitle { color: #64748B; font-size: 11px; }"
             "QLabel#PopupTitle { color: #16324F; font-size: 15px; font-weight: 600; }"
             "QLabel#PopupMessage { color: #263238; font-size: 12px; padding: 4px; }"
             "QPushButton { min-height: 34px; min-width: 150px; padding: 5px 18px; "
@@ -589,16 +591,30 @@ class MonitorPanel(qt.QWidget):
         )
         outer = qt.QVBoxLayout(dialog)
         outer.setContentsMargins(18, 14, 18, 14)
-        outer.setSpacing(10)
-        heading = qt.QHBoxLayout()
+        outer.setSpacing(8)
+        brand = qt.QHBoxLayout()
         try:
             icon = qt.QLabel()
             monitor_icon = getattr(self.host, "monitor_icon", None)
             if monitor_icon is not None:
-                icon.setPixmap(monitor_icon.pixmap(30, 30))
-                heading.addWidget(icon, 0)
+                icon.setPixmap(monitor_icon.pixmap(38, 38))
+                brand.addWidget(icon, 0)
         except Exception:
             pass
+        brand_text = qt.QVBoxLayout()
+        brand_title = qt.QLabel("Gen3DMonitor")
+        brand_title.setObjectName("PopupBrand")
+        brand_subtitle = qt.QLabel("Clinical Team Usage Monitor")
+        brand_subtitle.setObjectName("PopupSubtitle")
+        brand_text.addWidget(brand_title)
+        brand_text.addWidget(brand_subtitle)
+        brand.addLayout(brand_text, 1)
+        outer.addLayout(brand)
+        separator = qt.QFrame()
+        separator.setFrameShape(qt.QFrame.HLine)
+        separator.setStyleSheet("QFrame { color: #B8C9D9; }")
+        outer.addWidget(separator)
+        heading = qt.QHBoxLayout()
         title_label = qt.QLabel(str(title))
         title_label.setObjectName("PopupTitle")
         heading.addWidget(title_label, 1)
@@ -982,7 +998,7 @@ class MonitorPanel(qt.QWidget):
         # Logout is save-first when a patient scene is open.  There is no
         # logout-without-saving path, so the monitoring copy remains valid.
         if self.host.has_scene():
-            if self._action_popup("Logout", "The monitoring scene is open. Save it before logging out?", "Save and Logout"):
+            if self._action_popup("Logout", "The current monitoring scene will be saved first. Then the operator session will close and you will be logged out. You can continue later by importing the saved monitoring scene.", "Save and Logout"):
                 ender = getattr(self.host, "end_patient_session", None)
                 if ender is not None:
                     ender()
@@ -1420,7 +1436,7 @@ class MonitorPanel(qt.QWidget):
     def close_scene(self):
         if not self.host.has_scene():
             return
-        if self._action_popup("Remove Scene", "The monitoring scene is open. Save it before removing it?", "Save and Remove"):
+        if self._action_popup("Remove Scene", "The current monitoring scene will be saved first, then removed from Slicer. This keeps your corrections and monitoring data safe for later import.", "Save and Remove"):
             ender = getattr(self.host, "end_patient_session", None)
             if ender is not None:
                 ender()
