@@ -350,9 +350,11 @@ class MonitorPanel(qt.QWidget):
         editor_controls = qt.QHBoxLayout()
         editor_controls.setSpacing(10)
         label_column = qt.QVBoxLayout()
-        self.labelHeading = qt.QLabel("Labels")
-        self.labelHeading.setStyleSheet("font-weight: 600; color: #1F2937; font-size: 14px;")
-        label_column.addWidget(self.labelHeading)
+        self.labelSearch = qt.QLineEdit()
+        self.labelSearch.setPlaceholderText("Search labels…")
+        self.labelSearch.setMinimumHeight(28)
+        self.labelSearch.connect("textChanged(QString)", self._filter_labels)
+        label_column.addWidget(self.labelSearch)
         self.labelList = qt.QListWidget()
         self.labelList.setMinimumHeight(170)
         self.labelList.setMinimumWidth(220)
@@ -1199,7 +1201,7 @@ class MonitorPanel(qt.QWidget):
         for widget in (
             self.previousSlice, self.sliceInput, self.nextSlice,
             self.sliceActionButton,
-            self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
+            self.labelSearch, self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
             self.undoTool, self.redoTool,
         ):
             if widget is not None:
@@ -1258,7 +1260,23 @@ class MonitorPanel(qt.QWidget):
         # explicitly synchronize the real Segment Editor parameter node.
         if self.labelList.count > 0:
             self.select_editor_label(0)
-        self.labelHeading.text = "Labels"
+
+        self._filter_labels(str(self.labelSearch.text or ""))
+
+    def _filter_labels(self, query):
+        """Filter the custom segment list without changing segment IDs."""
+        query = str(query or "").strip().lower()
+        first_visible = -1
+        for row in range(self.labelList.count):
+            item = self.labelList.item(row)
+            visible = not query or query in str(item.text()).lower()
+            item.setHidden(not visible)
+            if visible and first_visible < 0:
+                first_visible = row
+        current = self.labelList.currentRow
+        current = int(current() if callable(current) else current)
+        if first_visible >= 0 and (current < 0 or self.labelList.item(current).isHidden()):
+            self.labelList.setCurrentRow(first_visible)
 
     def select_editor_label(self, row):
         if row < 0:
