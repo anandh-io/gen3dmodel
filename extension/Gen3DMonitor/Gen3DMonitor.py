@@ -943,26 +943,41 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             layout_manager.setLayout(one_up_red)
             red_widget = layout_manager.sliceWidget("Red")
             if red_widget is not None:
-                # Changing layouts can reset the Red composite node. Restore
-                # the CT background and the SolidBody 2D overlay explicitly
-                # so the locked correction view never becomes black/empty.
-                composite = red_widget.sliceLogic().GetSliceCompositeNode()
-                volume = self._source_volume()
-                if composite is not None and volume is not None:
-                    composite.SetBackgroundVolumeID(volume.GetID())
-                    composite.SetForegroundVolumeID("")
-                    composite.SetLabelVolumeID("")
-                segmentation = self._solidbody_segmentation()
-                if segmentation is not None:
-                    display = segmentation.GetDisplayNode()
-                    if display is not None:
-                        display.SetVisibility(True)
-                        try:
-                            display.SetVisibility2D(True)
-                        except Exception:
-                            pass
-                red_widget.sliceView().scheduleRender()
+                self._restore_locked_red_display(red_widget)
                 red_widget.setFocus()
+            return True
+        except Exception:
+            return False
+
+    def _restore_locked_red_display(self, red_widget=None):
+        """Restore CT/segmentation layers after Slicer rebuilds the Red view."""
+        try:
+            if red_widget is None:
+                red_widget = slicer.app.layoutManager().sliceWidget("Red")
+            if red_widget is None:
+                return False
+            logic = red_widget.sliceLogic()
+            composite = logic.GetSliceCompositeNode()
+            volume = self._source_volume()
+            if composite is not None and volume is not None:
+                composite.SetBackgroundVolumeID(str(volume.GetID()))
+                composite.SetForegroundVolumeID("")
+                composite.SetLabelVolumeID("")
+            slice_node = logic.GetSliceNode()
+            slice_node.SetOrientationToAxial()
+            if self._slice_active_index is not None:
+                self.set_slice_index(self._slice_active_index)
+            logic.FitSliceToAll()
+            segmentation = self._solidbody_segmentation()
+            if segmentation is not None:
+                display = segmentation.GetDisplayNode()
+                if display is not None:
+                    display.SetVisibility(True)
+                    try:
+                        display.SetVisibility2D(True)
+                    except Exception:
+                        pass
+            red_widget.sliceView().scheduleRender()
             return True
         except Exception:
             return False
@@ -1023,6 +1038,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_lock_active = True
         self._slice_start_monotonic = time.monotonic()
         self._slice_active_index = index
+        # Slicer may finish rebuilding the one-up layout on a later event.
+        # Reapply the display state after that rebuild as well.
+        qt.QTimer.singleShot(150, self._restore_locked_red_display)
         self._slice_observer_tag = node.AddObserver("ModifiedEvent", self._slice_modified)
         self._slice_interaction_observer_tag = node.AddObserver("EndInteractionEvent", self._slice_modified)
         segmentation = self._solidbody_segmentation()
