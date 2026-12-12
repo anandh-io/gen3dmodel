@@ -924,9 +924,10 @@ class MonitorPanel(qt.QWidget):
             dialog.setWindowTitle("Logout")
             dialog.setText("Save the monitoring scene and logout?")
             save_button = dialog.addButton("Save and Logout", qt.QMessageBox.AcceptRole)
-            dialog.exec_()
+            result = dialog.exec_()
             clicked = dialog.clickedButton()
-            if clicked == save_button:
+            accepted = getattr(qt.QDialog, "Accepted", 1)
+            if int(result) == int(accepted) and clicked == save_button:
                 ender = getattr(self.host, "end_patient_session", None)
                 if ender is not None:
                     ender()
@@ -1336,9 +1337,10 @@ class MonitorPanel(qt.QWidget):
         dialog.setWindowTitle("Remove Scene")
         dialog.setText("Save the monitoring scene and remove it?")
         save_button = dialog.addButton("Save and Remove", qt.QMessageBox.AcceptRole)
-        dialog.exec_()
+        result = dialog.exec_()
         clicked = dialog.clickedButton()
-        if clicked == save_button:
+        accepted = getattr(qt.QDialog, "Accepted", 1)
+        if int(result) == int(accepted) and clicked == save_button:
             ender = getattr(self.host, "end_patient_session", None)
             if ender is not None:
                 ender()
