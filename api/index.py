@@ -174,7 +174,14 @@ async def record_monitor_logout(request: Request):
         now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         usage = database().monitor_usage
         session_id = str(body.get("session_id") or "")
-        query = {"user_name": record.get("user_name", ""), "sessions.session_id": session_id}
+        # Match the same team and operator identity used when the session was
+        # created.  This avoids updating the wrong document (or no document)
+        # when usernames are reused across teams.
+        query = {
+            "team_name": record.get("team_name", ""),
+            "user_name": record.get("user_name", ""),
+            "sessions.session_id": session_id,
+        }
         result = usage.update_one(query, {"$set": {"sessions.$.logout_at": now}})
         return {"recorded": bool(result.modified_count), "verified": True, "logout_at": now, "session_id": session_id, **record}
     except Exception as error:

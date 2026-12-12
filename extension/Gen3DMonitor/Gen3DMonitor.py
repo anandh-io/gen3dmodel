@@ -399,10 +399,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 slicer.app.settings().setValue("Gen3DMonitor/SessionId", "")
             except Exception:
                 pass
-            if not self.has_scene() or not self.end_patient_session():
-                return
+            # Close the server-side operator session before checking the
+            # scene.  Previously a scene-less/partially-cleared Slicer quit
+            # returned early and left the login row open forever.
             if self._monitor_access_token and self._monitor_session_id:
                 self.monitor_logout_sync(self._monitor_access_token, self._monitor_session_id)
+            if not self.has_scene() or not self.end_patient_session():
+                return
             if self._monitor_access_token:
                 self.sync_monitor_data_sync(self._monitor_access_token, self.monitor_data(), "application_exit")
             filename = str(self._working_scene_path or "")
