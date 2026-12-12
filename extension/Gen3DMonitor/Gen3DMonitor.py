@@ -811,12 +811,25 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         # assigned before the source volume; otherwise Slicer logs
         # "need to set segment editor and segmentation nodes first".
         self._set_editor_node(editor_widget, "setSegmentationNode", segmentation)
-        try:
-            selected = editor_widget.segmentationNode()
-        except Exception:
-            selected = segmentation
-        if selected is segmentation:
-            self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
+        self._set_editor_node(editor_widget, "setSourceVolumeNode", volume)
+        # Bind the parameter node as well.  In some Slicer/PythonQt builds
+        # the widget dropdowns update visually but the parameter node remains
+        # unbound; Paint/Erase then show a brush cursor but commit no voxels.
+        if self._editor_parameter_node is not None:
+            try:
+                self._editor_parameter_node.SetAndObserveSegmentationNode(segmentation)
+            except Exception:
+                try:
+                    self._editor_parameter_node.SetSegmentationNode(segmentation)
+                except Exception:
+                    pass
+            try:
+                self._editor_parameter_node.SetAndObserveSourceVolumeNode(volume)
+            except Exception:
+                try:
+                    self._editor_parameter_node.SetSourceVolumeNode(volume)
+                except Exception:
+                    pass
         # Keep the entire native editor inactive until Start Slice.
         editor_widget.setEnabled(False)
         self._set_editor_tools_enabled(editor_widget, False)
