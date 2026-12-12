@@ -979,34 +979,23 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             metadata["updated_at"] = self._now_iso()
         node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
 
-    def start_slice_correction(self, editor_widget=None, slice_index=None):
+    def start_slice_correction(self, editor_widget=None):
         if self._slice_lock_active or not self.has_scene():
             return False
         widget = self._slice_view()
         if widget is None:
             return False
-        # The slice currently shown in the Red view is authoritative when the
-        # user presses Start Slice. This preserves a slice entered manually
-        # or reached with Previous/Next instead of jumping to an old saved
-        # guided slice.
-        index = self.current_slice_index() if slice_index is None else int(slice_index)
+        metadata, _ = self._metadata()
+        editor = metadata.get("editor", {}) if isinstance(metadata, dict) else {}
+        guided = editor.get("current_slice")
+        index = self.current_slice_index() if guided is None else int(guided)
+        self.set_slice_index(index)
         self._enter_single_red_layout()
         widget = self._slice_view()
         if widget is None:
             self._restore_previous_layout()
             return False
         node = widget.sliceLogic().GetSliceNode()
-        # Set the requested voxel offset directly after the one-up layout is
-        # created. This avoids Slicer's guided-slice restoration path, which
-        # can otherwise jump back to slice 1 during layout rebuilding.
-        volume = self._source_volume()
-        if volume is not None and volume.GetImageData() is not None:
-            count = int(volume.GetImageData().GetDimensions()[2])
-            index = max(0, min(count - 1, int(index)))
-            low, _ = self._slice_bounds()
-            spacing = abs(float(volume.GetSpacing()[2])) or 1.0
-            node.SetSliceOffset(float(low + index * spacing))
-            self._update_editor_metadata(touch_updated=False, current_slice=index)
         self._slice_lock_offset = float(node.GetSliceOffset())
         self._slice_lock_active = True
         self._slice_start_monotonic = time.monotonic()

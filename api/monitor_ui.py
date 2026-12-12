@@ -1407,10 +1407,7 @@ class MonitorPanel(qt.QWidget):
         except Exception:
             pass
         starter = getattr(self.host, "start_slice_correction", None)
-        value_attr = getattr(self.sliceInput, "value", 1)
-        display_value = int(value_attr() if callable(value_attr) else value_attr)
-        requested_index = max(0, display_value - 1)
-        if starter is not None and starter(self.segmentEditorWidget, requested_index):
+        if starter is not None and starter(self.segmentEditorWidget):
             self._update_editor_state()
 
     def end_slice(self):
