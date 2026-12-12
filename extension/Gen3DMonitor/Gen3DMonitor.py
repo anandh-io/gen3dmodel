@@ -242,6 +242,21 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def check_monitor_status(self, callback):
         self.request("/version", None, lambda success, value: callback(success, value))
 
+    def check_internet_status(self, callback):
+        """Check general Internet access without consuming Vercel usage."""
+        def work():
+            try:
+                request = Request(
+                    "https://www.gstatic.com/generate_204",
+                    headers={"Accept": "*/*", "Cache-Control": "no-cache"},
+                )
+                with build_opener(NoRedirect()).open(request, timeout=3) as response:
+                    code = int(response.getcode() or 0)
+                self.results.put((callback, code in (200, 204), {"status": code}))
+            except Exception as error:
+                self.results.put((callback, False, error))
+        threading.Thread(target=work, daemon=True).start()
+
     def has_scene(self):
         if not self._scene_name().startswith("HN_"):
             return False
@@ -1190,13 +1205,17 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     slicer.util.errorDisplay("The selected scene could not be loaded.")
                 else:
                     self._active_scene_path = str(path)
-                    imported_stem = Path(self._active_scene_path).stem
-                    if imported_stem.lower().endswith("_monitoring"):
-                        self._working_scene_path = str(self._monitoring_scene_path(self._active_scene_path))
-                    else:
-                        self._working_scene_path = str(self._monitoring_scene_path(self._active_scene_path))
-                    if not str(slicer.mrmlScene.GetURL() or ""):
-                        slicer.mrmlScene.SetURL(self._active_scene_path)
+                    # Immediately create/use the separate monitoring copy.
+                    # The selected source scene remains untouched; all later
+                    # saves operate on this canonical monitoring path.
+                    self._working_scene_path = str(self._monitoring_scene_path(self._active_scene_path))
+                    progress.setLabelText("Creating monitoring scene copy…")
+                    if not self.save_scene(show_errors=True):
+                        raise RuntimeError("The monitoring scene copy could not be saved.")
+                    try:
+                        slicer.mrmlScene.SetURL(self._working_scene_path)
+                    except Exception:
+                        pass
             finally:
                 progress.close()
                 progress.deleteLater()

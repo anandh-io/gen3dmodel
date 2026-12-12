@@ -519,7 +519,10 @@ class MonitorPanel(qt.QWidget):
         self.syncTimer.setInterval(120000)
         self.syncTimer.connect("timeout()", self._sync_monitor_data)
         self.statusTimer = qt.QTimer()
-        self.statusTimer.setInterval(15000)
+        # Internet-only status check; do not poll the Vercel API every few
+        # seconds.  The first check runs immediately below, then repeats every
+        # two minutes and marks Offline only on an actual failed probe.
+        self.statusTimer.setInterval(120000)
         self.statusTimer.connect("timeout()", self._check_api_health)
         self.statusTimer.start()
         self._status(True)
@@ -631,7 +634,11 @@ class MonitorPanel(qt.QWidget):
             self.syncText.setStyleSheet("color: #B45309; font-size: 11px;")
 
     def _check_api_health(self):
-        self.host.check_monitor_status(self._status_result)
+        checker = getattr(self.host, "check_internet_status", None)
+        if checker is None:
+            checker = getattr(self.host, "check_monitor_status", None)
+        if checker is not None:
+            checker(self._status_result)
 
     def _refresh_monitor_data(self):
         getter = getattr(self.host, "monitor_data", None)
@@ -889,7 +896,7 @@ class MonitorPanel(qt.QWidget):
         self._resume_existing_session = False
         if login_call is not None and not resume:
             login_call(self._token, self._monitor_login_result)
-        self.host.check_monitor_status(self._status_result)
+        self._check_api_health()
         self._sync_monitor_data("login")
         self._refresh_sessions()
 
@@ -1360,7 +1367,7 @@ class MonitorPanel(qt.QWidget):
             if not success:
                 reason = str(value)
                 if reason != self._last_status_failure:
-                    print("[Gen3DMonitor] API health check failed: %s" % reason)
+                    print("[Gen3DMonitor] Internet connectivity check failed: %s" % reason)
                     self._last_status_failure = reason
             else:
                 self._last_status_failure = ""
