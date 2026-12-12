@@ -221,7 +221,7 @@ class MonitorPanel(qt.QWidget):
         self.sceneInfo.visible = True
         self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
         self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 8px; padding: 8px; }")
-        self.sceneInfo.setMinimumHeight(132)
+        self.sceneInfo.setMinimumHeight(118)
         info_layout.addWidget(self.sceneInfo)
         action_row = qt.QWidget()
         action_row_layout = qt.QHBoxLayout(action_row)
@@ -1347,25 +1347,24 @@ class MonitorPanel(qt.QWidget):
             online = bool(getattr(self, "_api_online", False))
             status_text = "Online" if online else "Offline"
             status_fg = "#166534" if online else "#991B1B"
-            status_bg = "#DCFCE7" if online else "#FEE2E2"
             synced = html.escape(str(self.syncText.text or "Not synced"))
             self.sceneInfo.text = (
-                "<table width='100%%' cellspacing='0' cellpadding='1'>"
-                "<tr><td colspan='2' valign='middle' style='padding:4px 4px 7px 4px;'><span style='font-size:19px; font-weight:700; color:#16324F;'>%s</span></td>"
-                "<td align='right' valign='middle' style='padding:4px 4px 7px 4px;'><span style='background:%s; color:%s; padding:5px 13px; border-radius:15px; font-size:13px; font-weight:600;'>%s</span><br>"
-                "<span style='color:#64748B; font-size:12px;'>%s</span></td></tr>"
-                "<tr><td colspan='3' style='padding:0 4px 2px 4px;'><hr style='color:#B8C9D9;'></td></tr>"
-                "<tr><td style='padding:4px;'><span style='color:#64748B; font-size:12px;'>Started</span><br><b style='font-size:15px; color:#172B4D;'>%s</b></td>"
-                "<td style='padding:4px;'><span style='color:#64748B; font-size:12px;'>Ended</span><br><b style='font-size:15px; color:#172B4D;'>%s</b></td>"
-                "<td style='padding:4px;'><span style='color:#64748B; font-size:12px;'>Last updated</span><br><b style='font-size:15px; color:#172B4D;'>%s</b></td></tr>"
-                "<tr><td colspan='2' valign='middle' style='padding:7px 4px 2px 4px;'><b style='font-size:19px; color:#172B4D;'>%s</b> <span style='font-size:13px; color:#40566F;'>slices</span></td>"
-                "<td valign='middle' style='padding:7px 4px 2px 4px;'><b style='font-size:19px; color:#172B4D;'>%s</b> <span style='font-size:13px; color:#40566F;'>labels</span></td></tr>"
+                "<table width='100%%' cellspacing='0' cellpadding='0'>"
+                "<tr><td colspan='2' valign='middle' style='padding:2px 4px 5px 4px;'><span style='font-size:17px; font-weight:700; color:#16324F;'>%s</span></td>"
+                "<td align='right' valign='middle' style='padding:2px 4px 5px 4px;'><span style='color:%s; font-size:12px; font-weight:600;'>● %s</span><br>"
+                "<span style='color:#64748B; font-size:11px;'>%s</span></td></tr>"
+                "<tr><td colspan='3' style='padding:0 4px 1px 4px;'><hr style='color:#B8C9D9;'></td></tr>"
+                "<tr><td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Started</span><br><b style='font-size:14px; color:#172B4D;'>%s</b></td>"
+                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Ended</span><br><b style='font-size:14px; color:#172B4D;'>%s</b></td>"
+                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Last updated</span><br><b style='font-size:14px; color:#172B4D;'>%s</b></td></tr>"
+                "<tr><td colspan='2' valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:17px; color:#172B4D;'>%s</b> <span style='font-size:12px; color:#40566F;'>slices</span></td>"
+                "<td valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:17px; color:#172B4D;'>%s</b> <span style='font-size:12px; color:#40566F;'>labels</span></td></tr>"
                 "</table>"
-                % (name, status_bg, status_fg, status_text, synced, started, ended, updated, slices, labels)
+                % (name, status_fg, status_text, synced, started, ended, updated, slices, labels)
             )
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
             self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 8px; padding: 8px; }")
-            self.sceneInfo.setMinimumHeight(132)
+            self.sceneInfo.setMinimumHeight(118)
         else:
             self.sceneInfo.text = "No Uploads"
             self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
