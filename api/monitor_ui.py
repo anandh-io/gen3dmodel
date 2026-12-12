@@ -220,8 +220,8 @@ class MonitorPanel(qt.QWidget):
         self.sceneInfo.setTextFormat(qt.Qt.RichText)
         self.sceneInfo.visible = True
         self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
-        self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 10px; padding: 12px; }")
-        self.sceneInfo.setMinimumHeight(190)
+        self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 8px; padding: 8px; }")
+        self.sceneInfo.setMinimumHeight(132)
         info_layout.addWidget(self.sceneInfo)
         action_row = qt.QWidget()
         action_row_layout = qt.QHBoxLayout(action_row)
@@ -1350,23 +1350,22 @@ class MonitorPanel(qt.QWidget):
             status_bg = "#DCFCE7" if online else "#FEE2E2"
             synced = html.escape(str(self.syncText.text or "Not synced"))
             self.sceneInfo.text = (
-                "<table width='100%%' cellspacing='0' cellpadding='3'>"
-                "<tr><td colspan='2' valign='middle'><span style='font-size:30px; line-height:18px; color:#16324F; font-weight:bold;'>&#8801;</span> "
-                "<span style='font-size:22px; font-weight:700; color:#16324F; vertical-align:middle;'>%s</span></td>"
-                "<td align='right'><span style='background:%s; color:%s; padding:6px 14px; border-radius:16px; font-weight:600;'>● %s</span><br>"
+                "<table width='100%%' cellspacing='0' cellpadding='1'>"
+                "<tr><td colspan='2' valign='middle'><span style='font-size:21px; font-weight:700; color:#16324F;'>%s</span></td>"
+                "<td align='right'><span style='background:%s; color:%s; padding:6px 14px; border-radius:16px; font-weight:600;'>%s</span><br>"
                 "<span style='color:#64748B; font-size:12px;'>%s</span></td></tr>"
                 "<tr><td colspan='3'><hr style='color:#B8C9D9;'></td></tr>"
                 "<tr><td><span style='color:#64748B; font-size:13px;'>Started</span><br><b>%s</b></td>"
                 "<td><span style='color:#64748B; font-size:13px;'>Ended</span><br><b>%s</b></td>"
                 "<td><span style='color:#64748B; font-size:13px;'>Last updated</span><br><b>%s</b></td></tr>"
-                "<tr><td colspan='2' valign='middle'><span style='font-size:28px; color:#40566F; font-weight:bold;'>&#8801;</span> <b style='font-size:22px;'>%s</b> <span style='font-size:14px; color:#40566F;'>slices</span></td>"
-                "<td valign='middle'><span style='font-size:27px; color:#40566F; font-weight:bold;'>&#9670;</span> <b style='font-size:22px;'>%s</b> <span style='font-size:14px; color:#40566F;'>labels</span></td></tr>"
+                "<tr><td colspan='2' valign='middle'><b style='font-size:21px;'>%s</b> <span style='font-size:13px; color:#40566F;'>slices</span></td>"
+                "<td valign='middle'><b style='font-size:21px;'>%s</b> <span style='font-size:13px; color:#40566F;'>labels</span></td></tr>"
                 "</table>"
                 % (name, status_bg, status_fg, status_text, synced, started, ended, updated, slices, labels)
             )
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
-            self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 10px; padding: 12px; }")
-            self.sceneInfo.setMinimumHeight(190)
+            self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 8px; padding: 8px; }")
+            self.sceneInfo.setMinimumHeight(132)
         else:
             self.sceneInfo.text = "No Uploads"
             self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
