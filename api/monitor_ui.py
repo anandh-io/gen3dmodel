@@ -194,7 +194,7 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.text = "Scene and Controls"
         self.actionsSection.collapsed = False
         self.actionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
-        self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; }")
+        self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; } ctkCollapsibleButton QToolButton { image: none; width: 0px; min-width: 0px; max-width: 0px; padding: 0px; margin: 0px; }")
         actions_layout = qt.QVBoxLayout(self.actionsSection)
         actions_layout.setContentsMargins(8, 6, 8, 6)
         actions_layout.setSpacing(3)
@@ -299,7 +299,7 @@ class MonitorPanel(qt.QWidget):
         self.editorSection.text = "Slice Editor"
         self.editorSection.collapsed = False
         self.editorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
-        self.editorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; }")
+        self.editorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; } ctkCollapsibleButton QToolButton { image: none; width: 0px; min-width: 0px; max-width: 0px; padding: 0px; margin: 0px; }")
         editor_layout = qt.QVBoxLayout(self.editorSection)
         editor_layout.setContentsMargins(8, 6, 8, 6)
         editor_layout.setSpacing(5)
@@ -466,7 +466,7 @@ class MonitorPanel(qt.QWidget):
         self.monitorSection.text = "Monitor"
         self.monitorSection.collapsed = False
         self.monitorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Preferred)
-        self.monitorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; }")
+        self.monitorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; } ctkCollapsibleButton QToolButton { image: none; width: 0px; min-width: 0px; max-width: 0px; padding: 0px; margin: 0px; }")
         monitor_layout = qt.QVBoxLayout(self.monitorSection)
         monitor_layout.setContentsMargins(8, 6, 8, 6)
         self.monitorText = qt.QPlainTextEdit()
@@ -482,7 +482,7 @@ class MonitorPanel(qt.QWidget):
 
         self.sessionsSection = ctk.ctkCollapsibleButton()
         self.sessionsSection.text = "Operator Sessions"
-        self.sessionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; }")
+        self.sessionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; } ctkCollapsibleButton QToolButton { image: none; width: 0px; min-width: 0px; max-width: 0px; padding: 0px; margin: 0px; }")
         self.sessionsSection.collapsed = False
         self.sessionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
         session_layout = qt.QVBoxLayout(self.sessionsSection)
