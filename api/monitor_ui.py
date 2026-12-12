@@ -166,17 +166,21 @@ class MonitorPanel(qt.QWidget):
         session_layout = qt.QHBoxLayout(self.sessionRow)
         session_layout.setContentsMargins(0, 0, 0, 0)
         session_layout.setSpacing(5)
+        session_layout.setAlignment(qt.Qt.AlignCenter)
         self.loginButton = qt.QPushButton("Login")
         self.logoutButton = qt.QPushButton("Logout")
         self.loginButton.setIcon(self._custom_icon("play", qt.QStyle.SP_DialogApplyButton))
         self.logoutButton.setIcon(self._custom_icon("logout", qt.QStyle.SP_DialogCancelButton))
+        for button in (self.loginButton, self.logoutButton):
+            button.setMinimumWidth(112)
+            button.setMinimumHeight(34)
+            button.setIconSize(qt.QSize(20, 20))
         self.loginButton.enabled = False
         self.logoutButton.enabled = False
         self.loginButton.connect("clicked()", self.login)
         self.logoutButton.connect("clicked()", self.logout)
         session_layout.addWidget(self.loginButton)
         session_layout.addWidget(self.logoutButton)
-        session_layout.addStretch(1)
         self.sessionRow.visible = False
         layout.addWidget(self.sessionRow)
 

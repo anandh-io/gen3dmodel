@@ -122,11 +122,29 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.content = qt.QWidget()
         self.contentLayout = qt.QVBoxLayout(self.content)
         self.contentLayout.setContentsMargins(0, 0, 0, 0)
-        # Keep the loading label inside the content widget.  A standalone
-        # QLabel can briefly become a native top-level window during reload,
-        # producing the QWindowsWindow geometry warning.
-        self.loading = qt.QLabel("Loading Gen3D Monitor…", self.content)
-        self.contentLayout.addWidget(self.loading)
+        # Keep the loading panel inside the content widget and center it in
+        # both axes. A standalone QLabel can briefly become a native top-level
+        # window during reload, producing the geometry warning seen in Slicer.
+        self.loading = qt.QWidget(self.content)
+        loading_layout = qt.QVBoxLayout(self.loading)
+        loading_layout.setContentsMargins(12, 12, 12, 12)
+        loading_layout.setSpacing(6)
+        loading_layout.setAlignment(qt.Qt.AlignCenter)
+        loading_layout.addStretch(1)
+        loading_logo = qt.QLabel(self.loading)
+        loading_logo.setAlignment(qt.Qt.AlignCenter)
+        loading_logo.setPixmap(self.monitor_icon.pixmap(64, 64))
+        loading_layout.addWidget(loading_logo, 0, qt.Qt.AlignCenter)
+        loading_title = qt.QLabel("Gen3DMonitor", self.loading)
+        loading_title.setAlignment(qt.Qt.AlignCenter)
+        loading_title.setStyleSheet("QLabel { color: #16324F; font-size: 18px; font-weight: 600; }")
+        loading_layout.addWidget(loading_title, 0, qt.Qt.AlignCenter)
+        self.loadingText = qt.QLabel("Loading Gen3D Monitor…", self.loading)
+        self.loadingText.setAlignment(qt.Qt.AlignCenter)
+        self.loadingText.setStyleSheet("QLabel { color: #64748B; font-size: 12px; }")
+        loading_layout.addWidget(self.loadingText, 0, qt.Qt.AlignCenter)
+        loading_layout.addStretch(1)
+        self.contentLayout.addWidget(self.loading, 1)
         self.layout.addWidget(self.content, 1)
         # PythonQt's QTimer wrapper in Slicer accepts the no-argument form.
         self.timer = qt.QTimer()
@@ -215,7 +233,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         dialog.exec_()
 
     def load_ui(self):
-        self.loading.text = "Loading Gen3D Monitor…"
+        self.loadingText.text = "Loading Gen3D Monitor…"
         self.loading.visible = True
         self.request("/monitor/ui", None, self.install_ui)
 
@@ -237,13 +255,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             qt.QTimer.singleShot(150, lambda: slicer.util.selectModule("Gen3DMonitor"))
         except Exception as error:
             print("[Gen3DMonitor] Reload failed: %s" % error)
-            self.loading.text = "Could not reload Gen3DMonitor: %s" % self._friendly_network_error(error)
+            self.loadingText.text = "Could not reload Gen3DMonitor: %s" % self._friendly_network_error(error)
             self.loading.visible = True
 
     def install_ui(self, success, value):
         if not success:
             print("[Gen3DMonitor] UI request failed: %s" % value)
-            self.loading.text = "Unable to load Gen3D Monitor UI: %s" % self._friendly_network_error(value)
+            self.loadingText.text = "Unable to load Gen3D Monitor UI: %s" % self._friendly_network_error(value)
             return
         namespace = {"__name__": "gen3dmonitor_remote_ui"}
         exec(compile(value, "<Gen3DMonitor API UI>", "exec"), namespace)
@@ -1359,7 +1377,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             callback(success, value if not success or not isinstance(value, str) else self._decode(value))
         except Exception as error:
             if hasattr(self, "loading"):
-                self.loading.text = "Gen3D Monitor error: %s" % error
+                self.loadingText.text = "Gen3D Monitor error: %s" % error
 
     @staticmethod
     def _decode(value):
