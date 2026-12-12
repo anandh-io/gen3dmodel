@@ -100,7 +100,11 @@ class MonitorPanel(qt.QWidget):
         header_status.addWidget(self.headerStatusText)
         header_status.addWidget(self.headerUpdatedText)
         header_status.setAlignment(qt.Qt.AlignVCenter | qt.Qt.AlignRight)
-        header_layout.addLayout(header_status)
+        # Header status is intentionally shown in Scene and Controls only;
+        # keep these widgets for internal state but do not add them to the
+        # header layout.
+        self.headerStatusText.visible = False
+        self.headerUpdatedText.visible = False
         layout.addWidget(header)
 
         acknowledgement = ctk.ctkCollapsibleButton()
@@ -490,16 +494,10 @@ class MonitorPanel(qt.QWidget):
         # Keep the four workflow sections permanently expanded.  The CTK
         # collapse signal is guarded as well so themes cannot hide content.
         for section in (self.actionsSection, self.editorSection, self.monitorSection, self.sessionsSection):
-            section.collapsed = False
             try:
-                section.connect("collapsedChanged(bool)", lambda collapsed, current=section: current.setCollapsed(False) if collapsed else None)
+                section.setCollapsible(False)
             except Exception:
-                pass
-            try:
-                for toggle in section.findChildren(qt.QToolButton):
-                    toggle.hide()
-            except Exception:
-                pass
+                section.collapsed = False
 
         self.dashboard = qt.QLabel("")
         self.dashboard.setProperty("monitorHint", True)
