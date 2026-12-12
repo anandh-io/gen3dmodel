@@ -223,8 +223,8 @@ class MonitorPanel(qt.QWidget):
         action_row_layout.setContentsMargins(0, 0, 0, 0)
         action_row_layout.setSpacing(5)
         self.actionLogout = qt.QPushButton("Logout")
-        self.actionReload = qt.QPushButton("Reload\n(Ctrl+R)")
-        self.actionSave = qt.QPushButton("Save\n(Ctrl+S)")
+        self.actionReload = qt.QPushButton("Reload")
+        self.actionSave = qt.QPushButton("Save")
         self.actionImport = qt.QPushButton("Import Scene")
         self.actionClose = qt.QPushButton("Close Scene")
         self.actionLogout.setIcon(self._custom_icon("logout", qt.QStyle.SP_DialogCancelButton))
@@ -267,20 +267,8 @@ class MonitorPanel(qt.QWidget):
         self.actionSave.connect("clicked()", self.save_scene)
         self.actionImport.connect("clicked()", self.import_scene)
         self.actionClose.connect("clicked()", self.close_scene)
-        # Use the same direct-path save handler as the button.  This avoids
-        # opening Slicer's generic Save dialog and keeps Ctrl+S consistent
-        # with the monitoring scene workflow.
-        try:
-            self.saveShortcut = qt.QShortcut(qt.QKeySequence("Ctrl+S"), self)
-            # The cursor often moves to Slicer's slice view while correcting;
-            # application scope keeps Ctrl+S routed here instead of allowing
-            # Slicer to open its generic Save dialog.
-            self.saveShortcut.setContext(qt.Qt.ApplicationShortcut)
-            self.saveShortcut.connect("activated()", self.save_scene)
-            self._claim_save_shortcut()
-            self.destroyed.connect(self._restore_save_shortcuts)
-        except Exception:
-            self.saveShortcut = None
+        # Save and Reload are intentionally button-only actions.  Do not
+        # install application-wide keyboard shortcuts for either operation.
         action_row_layout.addWidget(self.actionLogout)
         action_row_layout.addWidget(self.actionReload)
         action_row_layout.addWidget(self.actionSave)
@@ -915,21 +903,22 @@ class MonitorPanel(qt.QWidget):
             self.authHint.visible = True
 
     def logout(self):
-        self._save_on_logout = False
+        # Logout is save-first when a patient scene is open.  There is no
+        # logout-without-saving path, so the monitoring copy remains valid.
         if self.host.has_scene():
             dialog = qt.QMessageBox(slicer.util.mainWindow())
             dialog.setWindowTitle("Logout")
-            dialog.setText("An imported scene is open. Save before logging out?")
+            dialog.setText("Save the monitoring scene and logout?")
             save_button = dialog.addButton("Save and Logout", qt.QMessageBox.AcceptRole)
-            logout_button = dialog.addButton("Logout Without Saving", qt.QMessageBox.DestructiveRole)
-            dialog.addButton("Cancel", qt.QMessageBox.RejectRole)
             dialog.exec_()
             clicked = dialog.clickedButton()
             if clicked == save_button:
-                self._save_on_logout = True
+                ender = getattr(self.host, "end_patient_session", None)
+                if ender is not None:
+                    ender()
                 if not self.host.save_scene():
                     return
-            elif clicked != logout_button:
+            else:
                 return
         self._logout_usage_session()
         settings = slicer.app.settings()
@@ -957,6 +946,11 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
         self.dashboard.visible = False
         self.statusDot.visible = True
+        # Logout also closes the patient scene so the next operator starts
+        # from a clean state and Import Scene becomes available.
+        if self.host.has_scene():
+            self.host.close_scene()
+        self._refresh_scene_actions()
 
     def _logout_usage_session(self):
         if not getattr(self, "_monitor_session_id", "") or not getattr(self, "_token", ""):
@@ -985,7 +979,7 @@ class MonitorPanel(qt.QWidget):
                     self.host.save_scene()
 
     def save_scene(self):
-        self.actionSave.text = "Saving...\n(Ctrl+S)"
+        self.actionSave.text = "Saving..."
         self.actionSave.enabled = False
         try:
             self.actionSave.repaint()
@@ -997,7 +991,7 @@ class MonitorPanel(qt.QWidget):
             pass
         saved = self.host.save_scene()
         if saved:
-            self.actionSave.text = "Saved ✓\n(Ctrl+S)"
+            self.actionSave.text = "Saved ✓"
             self.actionSave.enabled = True
             try:
                 self.actionSave.repaint()
@@ -1011,7 +1005,7 @@ class MonitorPanel(qt.QWidget):
             self._reset_save_button()
 
     def _reset_save_button(self):
-        self.actionSave.text = "Save\n(Ctrl+S)"
+        self.actionSave.text = "Save"
         self.actionSave.setStyleSheet(self._save_button_style)
 
     def start_patient_session(self):
@@ -1326,10 +1320,8 @@ class MonitorPanel(qt.QWidget):
             return
         dialog = qt.QMessageBox(slicer.util.mainWindow())
         dialog.setWindowTitle("Remove Scene")
-        dialog.setText("Do you want to save this scene before removing it?")
+        dialog.setText("Save the monitoring scene and remove it?")
         save_button = dialog.addButton("Save and Remove", qt.QMessageBox.AcceptRole)
-        remove_button = dialog.addButton("Remove Without Saving", qt.QMessageBox.DestructiveRole)
-        dialog.addButton("Cancel", qt.QMessageBox.RejectRole)
         dialog.exec_()
         clicked = dialog.clickedButton()
         if clicked == save_button:
@@ -1338,7 +1330,7 @@ class MonitorPanel(qt.QWidget):
                 ender()
             if not self.host.save_scene():
                 return
-        elif clicked != remove_button:
+        else:
             return
         self._sync_monitor_data("close")
         # Do not clear MRML nodes on removal/reload.  Slicer may already have
