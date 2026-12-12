@@ -652,12 +652,15 @@ class MonitorPanel(qt.QWidget):
             lines = ["MONITOR LOG", "=" * 40]
             patient = data.get("patient_id") or data.get("scene_name") or "-"
             lines.append("Patient: %s" % patient)
-            last_updated_text = self._relative_monitor_time(data.get("updated_at"))
+            started_value = data.get("started_at")
+            updated_value = data.get("updated_at")
+            last_updated_text = self._relative_monitor_time(updated_value) if updated_value else "No Updates"
             self.headerUpdatedText.text = "Last Updated: %s" % last_updated_text
-            lines.append("Started: %s" % self._format_monitor_time(data.get("started_at")))
-            lines.append("Last updated: %s" % self._format_monitor_time(data.get("updated_at")))
+            lines.append("Started: %s" % (self._format_monitor_time(started_value) if started_value else "Not Started"))
+            lines.append("Last updated: %s" % (self._format_monitor_time(updated_value) if updated_value else "No Updates"))
             session = data.get("session") if isinstance(data.get("session"), dict) else {}
-            lines.append("Last ended: %s" % self._format_monitor_time(session.get("last_ended_at")))
+            ended_value = data.get("ended_at") or session.get("last_ended_at")
+            lines.append("Ended: %s" % (self._format_monitor_time(ended_value) if ended_value else "Not Completed"))
             editor = data.get("editor") if isinstance(data.get("editor"), dict) else {}
             current_slice = editor.get("current_slice")
             lines.append("Current slice: %s" % (int(current_slice) + 1 if current_slice is not None else "-"))
@@ -1164,24 +1167,14 @@ class MonitorPanel(qt.QWidget):
             self.brushSizeRow.visible = effect_name in ("Paint", "Erase")
             if effect_name in ("Paint", "Erase"):
                 self._apply_brush_size(self.brushSizeValue.value)
-            if effect_name in ("Paint", "Erase"):
-                toucher = getattr(self.host, "touch_editor_updated", None)
-                if toucher is not None:
-                    toucher()
 
     def undo_editor(self):
         if self._slice_lock_active_for_ui():
             self.host.editor_undo(self.segmentEditorWidget)
-            toucher = getattr(self.host, "touch_editor_updated", None)
-            if toucher is not None:
-                toucher()
 
     def redo_editor(self):
         if self._slice_lock_active_for_ui():
             self.host.editor_redo(self.segmentEditorWidget)
-            toucher = getattr(self.host, "touch_editor_updated", None)
-            if toucher is not None:
-                toucher()
 
     def _slice_lock_active_for_ui(self):
         try:

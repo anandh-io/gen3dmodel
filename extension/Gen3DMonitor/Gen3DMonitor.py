@@ -110,6 +110,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_lock_timer.setInterval(1)
         self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
         self._editor_parameter_node = None
+        self._active_editor_effect = ""
         self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
         self.content = qt.QWidget()
         self.contentLayout = qt.QVBoxLayout(self.content)
@@ -314,12 +315,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         now = self._now_iso()
         if not metadata.get("created_at"):
             metadata["created_at"] = now
-            metadata["started_at"] = now
+        if not metadata.get("started_at"):
+            metadata["started_at"] = metadata.get("created_at") or now
         metadata.setdefault("schema_version", "1.0")
         metadata.setdefault("patient_id", self._scene_name())
         metadata.setdefault("session", {})
         metadata["session"]["started_at"] = metadata.get("started_at")
-        metadata["session"]["last_updated_at"] = now
         if node is None:
             node = self._metadata_node(True)
         node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
@@ -389,6 +390,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         if node is None:
             node = self._metadata_node(True)
         now = self._now_iso()
+        metadata["ended_at"] = now
         metadata.setdefault("session", {})["last_ended_at"] = now
         node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         return True
@@ -403,7 +405,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         return True
 
     def _segmentation_modified(self, caller, event):
-        if self._slice_lock_active:
+        # Only real Paint/Erase edits update the correction timestamp.
+        if self._slice_lock_active and self._active_editor_effect in ("Paint", "Erase"):
             self.touch_editor_updated()
 
     def _on_application_quit(self):
@@ -586,6 +589,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             self._editor_parameter_node.SetSelectedSegmentID(str(segment_id))
 
     def set_editor_effect(self, editor_widget, effect_name):
+        self._active_editor_effect = str(effect_name or "")
         try:
             setter = getattr(editor_widget, "setActiveEffectByName", None)
             if callable(setter):
@@ -928,7 +932,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     self._editor_parameter_node.SetSelectedSegmentID(str(first_id))
         except Exception:
             pass
-        self._update_editor_metadata(start_slice=index, current_slice=index)
+        self._update_editor_metadata(touch_updated=False, start_slice=index, current_slice=index)
         return True
 
     def end_slice_correction(self, editor_widget=None):
@@ -945,8 +949,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             record["visits"] = int(record.get("visits", 0)) + 1
             editor["end_slice"] = self._slice_active_index
             editor["current_slice"] = self._slice_active_index
-            metadata["updated_at"] = self._now_iso()
-            metadata.setdefault("session", {})["last_slice_ended_at"] = metadata["updated_at"]
             node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
         widget = self._slice_view()
         if self._slice_widget_disabled is not None:
@@ -1066,9 +1068,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             pass
         metadata, _ = self._metadata()
-        created = self._relative_time(metadata.get("created_at"))
-        updated = self._relative_time(metadata.get("updated_at"))
-        return "Name : %s\nStarted : %s\nLast Updated : %s\nSlices : %d\nLabels : %d" % (name, created, updated, slice_count, label_count)
+        started_value = metadata.get("started_at") or metadata.get("created_at")
+        updated_value = metadata.get("updated_at")
+        ended_value = metadata.get("ended_at") or (metadata.get("session") or {}).get("last_ended_at")
+        created = self._relative_time(started_value) if started_value else "Not Started"
+        updated = self._relative_time(updated_value) if updated_value else "No Updates"
+        ended = self._relative_time(ended_value) if ended_value else "Not Completed"
+        return "Name : %s\nStarted : %s\nEnded : %s\nLast Updated : %s\nSlices : %d\nLabels : %d" % (name, created, ended, updated, slice_count, label_count)
 
     @staticmethod
     def _relative_time(value):
