@@ -238,11 +238,19 @@ class MonitorPanel(qt.QWidget):
         action_row_layout = qt.QHBoxLayout(action_row)
         action_row_layout.setContentsMargins(0, 0, 0, 0)
         action_row_layout.setSpacing(5)
-        self.actionLogout = qt.QPushButton("Logout")
-        self.actionReload = qt.QPushButton("Reload")
-        self.actionSave = qt.QPushButton("Save")
-        self.actionImport = qt.QPushButton("Import Scene")
-        self.actionClose = qt.QPushButton("Close Scene")
+        self.actionLogout = qt.QToolButton()
+        self.actionReload = qt.QToolButton()
+        self.actionSave = qt.QToolButton()
+        self.actionImport = qt.QToolButton()
+        self.actionClose = qt.QToolButton()
+        for button in (self.actionLogout, self.actionReload, self.actionSave,
+                       self.actionImport, self.actionClose):
+            button.setToolButtonStyle(qt.Qt.ToolButtonTextUnderIcon)
+        self.actionLogout.text = "Logout"
+        self.actionReload.text = "Reload"
+        self.actionSave.text = "Save"
+        self.actionImport.text = "Import Scene"
+        self.actionClose.text = "Close Scene"
         self.actionLogout.setIcon(self._custom_icon("logout", qt.QStyle.SP_DialogCancelButton))
         self.actionSave.setIcon(self._custom_icon("save", qt.QStyle.SP_DialogSaveButton))
         self.actionImport.setIcon(self._custom_icon("play", qt.QStyle.SP_DialogOpenButton))
@@ -252,23 +260,23 @@ class MonitorPanel(qt.QWidget):
         # stylesheet as well as its size policy; otherwise Qt can render the
         # row at the compact 24 px height on some Slicer themes.
         action_button_style = (
-            "QPushButton { min-height: 48px; max-height: 48px; "
+            "QToolButton { min-height: 60px; max-height: 60px; "
             "padding: 3px 10px; border: 1px solid #8ED8BA; "
             "border-radius: 6px; background: palette(button); color: palette(button-text); "
-            "text-align: center; } QPushButton:hover { border: 2px solid #0F766E; } "
-            "QPushButton:pressed { padding-top: 5px; }"
+            "text-align: center; } QToolButton:hover { border: 2px solid #0F766E; } "
+            "QToolButton:pressed { padding-top: 5px; }"
         )
-        self.actionLogout.setStyleSheet(action_button_style + " QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; }")
+        self.actionLogout.setStyleSheet(action_button_style + " QToolButton { background: #DC2626; color: white; border: 1px solid #B91C1C; }")
         self.actionReload.setStyleSheet(action_button_style)
-        self._save_button_style = action_button_style + " QPushButton { background: #16A34A; color: white; border: 1px solid #15803D; }"
+        self._save_button_style = action_button_style + " QToolButton { background: #16A34A; color: white; border: 1px solid #15803D; }"
         self.actionSave.setStyleSheet(self._save_button_style)
         self.actionImport.setStyleSheet(action_button_style)
-        self.actionClose.setStyleSheet(action_button_style + " QPushButton { background: #F59E0B; color: #111827; border: 1px solid #D97706; }")
+        self.actionClose.setStyleSheet(action_button_style + " QToolButton { background: #F59E0B; color: #111827; border: 1px solid #D97706; }")
         for button in (self.actionLogout, self.actionReload, self.actionSave,
                        self.actionImport, self.actionClose):
             button.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
-            button.setMinimumHeight(48)
-            button.setMaximumHeight(48)
+            button.setMinimumHeight(60)
+            button.setMaximumHeight(60)
             button.setLayoutDirection(qt.Qt.LeftToRight)
         self.actionReload.setFixedHeight(48)
         for button in (self.actionLogout, self.actionReload, self.actionSave, self.actionImport, self.actionClose):
@@ -1019,6 +1027,10 @@ class MonitorPanel(qt.QWidget):
         self._check_api_health()
         self._sync_monitor_data("login")
         self._refresh_sessions()
+        # After an automatic refresh/reload, restore the same session choice
+        # that is shown after import instead of leaving a blank Editor area.
+        if self.host.has_scene():
+            qt.QTimer.singleShot(0, self._session_choice_popup)
 
     def _monitor_login_result(self, success, value):
         if success and isinstance(value, dict) and value.get("recorded"):
