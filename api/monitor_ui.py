@@ -1350,15 +1350,15 @@ class MonitorPanel(qt.QWidget):
             synced = html.escape(str(self.syncText.text or "Not synced"))
             self.sceneInfo.text = (
                 "<table width='100%%' cellspacing='0' cellpadding='0'>"
-                "<tr><td colspan='2' valign='middle' style='padding:2px 4px 5px 4px;'><span style='font-size:17px; font-weight:700; color:#16324F;'>%s</span></td>"
+                "<tr><td colspan='2' valign='middle' style='padding:2px 4px 5px 4px;'><span style='font-size:15px; font-weight:700; color:#16324F;'>%s</span></td>"
                 "<td align='right' valign='middle' style='padding:2px 4px 5px 4px;'><span style='color:%s; font-size:12px; font-weight:600;'>● %s</span><br>"
                 "<span style='color:#64748B; font-size:11px;'>%s</span></td></tr>"
                 "<tr><td colspan='3' style='padding:0 4px 1px 4px;'><hr style='color:#B8C9D9;'></td></tr>"
-                "<tr><td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Started</span><br><b style='font-size:14px; color:#172B4D;'>%s</b></td>"
-                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Ended</span><br><b style='font-size:14px; color:#172B4D;'>%s</b></td>"
-                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Last updated</span><br><b style='font-size:14px; color:#172B4D;'>%s</b></td></tr>"
-                "<tr><td colspan='2' valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:17px; color:#172B4D;'>%s</b> <span style='font-size:12px; color:#40566F;'>slices</span></td>"
-                "<td valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:17px; color:#172B4D;'>%s</b> <span style='font-size:12px; color:#40566F;'>labels</span></td></tr>"
+                "<tr><td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Started</span><br><b style='font-size:13px; color:#172B4D;'>%s</b></td>"
+                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Ended</span><br><b style='font-size:13px; color:#172B4D;'>%s</b></td>"
+                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Last updated</span><br><b style='font-size:13px; color:#172B4D;'>%s</b></td></tr>"
+                "<tr><td colspan='2' valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:15px; color:#172B4D;'>%s</b> <span style='font-size:11px; color:#40566F;'>slices</span></td>"
+                "<td valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:15px; color:#172B4D;'>%s</b> <span style='font-size:11px; color:#40566F;'>labels</span></td></tr>"
                 "</table>"
                 % (name, status_fg, status_text, synced, started, ended, updated, slices, labels)
             )
