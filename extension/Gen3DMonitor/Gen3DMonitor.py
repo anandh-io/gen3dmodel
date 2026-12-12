@@ -112,6 +112,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         # 10 ms fallback cadence; 1 ms caused unnecessary CPU wake-ups.
         self._slice_lock_timer.setInterval(10)
         self._slice_lock_timer.connect("timeout()", self._enforce_slice_lock)
+        self._editor_touch_timer = qt.QTimer()
+        self._editor_touch_timer.setSingleShot(True)
+        self._editor_touch_timer.setInterval(300)
+        self._editor_touch_timer.connect("timeout()", self._commit_editor_touch)
         self._editor_parameter_node = None
         self._active_editor_effect = ""
         self.monitor_icon = qt.QIcon(str(Path(__file__).resolve().parent / "Resources/Icons/Gen3DMonitor.png"))
@@ -468,6 +472,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def _segmentation_modified(self, caller, event):
         # Only real Paint/Erase edits update the correction timestamp.
         if self._slice_lock_active and self._active_editor_effect in ("Paint", "Erase"):
+            # Brush strokes can emit many ModifiedEvents. Coalesce them into
+            # one metadata write after the user pauses briefly.
+            self._editor_touch_timer.start()
+
+    def _commit_editor_touch(self):
+        if self._slice_lock_active and self._active_editor_effect in ("Paint", "Erase"):
             self.touch_editor_updated()
 
     def _on_application_quit(self):
@@ -483,6 +493,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             # returned early and left the login row open forever.
             if self._monitor_access_token and self._monitor_session_id:
                 self.monitor_logout_sync(self._monitor_access_token, self._monitor_session_id)
+            if self._slice_lock_active:
+                self.end_slice_correction(None)
             if not self.has_scene() or not self.end_patient_session():
                 return
             if self._monitor_access_token:
@@ -999,6 +1011,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def end_slice_correction(self, editor_widget=None):
         if not self._slice_lock_active or self._slice_active_index is None:
             return False
+        self._editor_touch_timer.stop()
+        self._commit_editor_touch()
         elapsed = max(0.0, time.monotonic() - float(self._slice_start_monotonic or time.monotonic()))
         metadata, node = self._metadata()
         if node is not None:
@@ -1292,6 +1306,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def close_scene(self):
         try:
+            # Finalize an active correction visit before clearing the MRML
+            # scene so its duration is not lost on Remove Scene or logout.
+            if self._slice_lock_active:
+                self.end_slice_correction(None)
             if self._slice_view_filtered is not None:
                 for target in self._slice_filtered_objects or [self._slice_view_filtered]:
                     target.removeEventFilter(self._slice_view_filter)
