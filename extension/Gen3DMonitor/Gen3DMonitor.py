@@ -899,6 +899,17 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             self._set_editor_tools_enabled(editor_widget, True)
             editor_widget.setEnabled(True)
             self._lock_solidbody_selectors(editor_widget, True)
+        # Paint and Erase require a selected target segment.  If the custom
+        # remote label list was populated before the editor finished binding,
+        # select the first SolidBody segment as a safe default.
+        try:
+            if self._editor_parameter_node is not None and not self._editor_parameter_node.GetSelectedSegmentID():
+                segmentation = self._solidbody_segmentation()
+                if segmentation is not None and segmentation.GetSegmentation().GetNumberOfSegments() > 0:
+                    first_id = segmentation.GetSegmentation().GetNthSegmentID(0)
+                    self._editor_parameter_node.SetSelectedSegmentID(str(first_id))
+        except Exception:
+            pass
         self._update_editor_metadata(start_slice=index, current_slice=index)
         return True
 
@@ -1089,6 +1100,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if not slicer.util.saveScene(filename):
                 raise RuntimeError("Slicer could not save the scene to %s" % filename)
             self._working_scene_path = filename
+            self._cleanup_monitoring_duplicates(filename)
             try:
                 slicer.mrmlScene.SetURL(filename)
             except Exception:
@@ -1102,6 +1114,40 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def autosave_scene(self):
         """Save the working MRB silently during periodic monitoring sync."""
         return bool(self.save_scene(show_errors=False))
+
+    @staticmethod
+    def _cleanup_monitoring_duplicates(canonical_filename):
+        """Remove only stale files with repeated ``_monitoring`` suffixes.
+
+        The original HN scene and the single canonical ``*_monitoring.mrb``
+        file are deliberately preserved.  Older builds could create names
+        such as ``HN_001_monitoring_monitoring.mrb``; those are safe to
+        remove because they are unambiguous generated duplicates.
+        """
+        try:
+            canonical = Path(str(canonical_filename))
+            if canonical.suffix.lower() != ".mrb":
+                return
+            stem = canonical.stem
+            marker = "_monitoring"
+            if not stem.lower().endswith(marker):
+                return
+            base = stem[:-len(marker)]
+            if not base:
+                return
+            canonical_resolved = canonical.resolve()
+            for candidate in canonical.parent.glob(base + "_monitoring*.mrb"):
+                try:
+                    if candidate.resolve() == canonical_resolved:
+                        continue
+                    suffix_part = candidate.stem[len(base):].lower()
+                    if suffix_part.count(marker) >= 2:
+                        candidate.unlink()
+                except Exception:
+                    # Cleanup is best effort and must never make saving fail.
+                    pass
+        except Exception:
+            pass
 
     @staticmethod
     def _monitoring_scene_path(source):

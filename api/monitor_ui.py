@@ -1098,6 +1098,10 @@ class MonitorPanel(qt.QWidget):
         if self.labelList.count > 0:
             self.labelList.setCurrentRow(0)
         self.labelList.blockSignals(False)
+        # The first row is selected while signals are blocked above, so
+        # explicitly synchronize the real Segment Editor parameter node.
+        if self.labelList.count > 0:
+            self.select_editor_label(0)
         self.labelHeading.text = "Labels"
 
     def select_editor_label(self, row):
@@ -1232,6 +1236,15 @@ class MonitorPanel(qt.QWidget):
         self._update_editor_state()
 
     def start_slice(self):
+        # Ensure the custom list selection is also the Segment Editor's active
+        # segment before Paint/Erase is enabled.
+        try:
+            current_row = getattr(self.labelList, "currentRow", -1)
+            row = int(current_row() if callable(current_row) else current_row)
+            if row >= 0:
+                self.select_editor_label(row)
+        except Exception:
+            pass
         starter = getattr(self.host, "start_slice_correction", None)
         if starter is not None and starter(self.segmentEditorWidget):
             self._update_editor_state()
