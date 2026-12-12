@@ -487,6 +487,20 @@ class MonitorPanel(qt.QWidget):
         self.sessionsSection.visible = False
         layout.addWidget(self.sessionsSection)
 
+        # Keep the four workflow sections permanently expanded.  The CTK
+        # collapse signal is guarded as well so themes cannot hide content.
+        for section in (self.actionsSection, self.editorSection, self.monitorSection, self.sessionsSection):
+            section.collapsed = False
+            try:
+                section.connect("collapsedChanged(bool)", lambda collapsed, current=section: current.setCollapsed(False) if collapsed else None)
+            except Exception:
+                pass
+            try:
+                for toggle in section.findChildren(qt.QToolButton):
+                    toggle.hide()
+            except Exception:
+                pass
+
         self.dashboard = qt.QLabel("")
         self.dashboard.setProperty("monitorHint", True)
         self.dashboard.wordWrap = True
