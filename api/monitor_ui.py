@@ -511,6 +511,15 @@ class MonitorPanel(qt.QWidget):
                 section.setCollapsible(False)
             except Exception:
                 section.collapsed = False
+            # CTK still creates a header toggle on some Slicer themes even
+            # when collapsibility is disabled. Hide that internal control so
+            # the section is a plain, non-interactive title.
+            try:
+                for toggle in section.findChildren("QToolButton"):
+                    toggle.hide()
+                    toggle.setEnabled(False)
+            except Exception:
+                pass
 
         self.dashboard = qt.QLabel("")
         self.dashboard.setProperty("monitorHint", True)
