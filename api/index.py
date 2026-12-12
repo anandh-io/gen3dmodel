@@ -236,7 +236,17 @@ def get_monitor_ui_code():
     """Return only the UI for the separate clinical monitoring module."""
     ui_path = Path(__file__).with_name("monitor_ui.py")
     source = ui_path.read_text(encoding="utf-8")
-    updated = datetime.fromtimestamp(ui_path.stat().st_mtime, timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    # Vercel's read-only runtime filesystem can expose a fixed historical
+    # mtime (often 2018), so it is not a valid cloud-update timestamp. Prefer
+    # the deployment/commit timestamp exposed by Vercel and only use the file
+    # mtime for local development.
+    updated = (
+        os.environ.get("GEN3D_UI_UPDATED_AT")
+        or os.environ.get("VERCEL_GIT_COMMIT_COMMITTED_AT")
+        or os.environ.get("VERCEL_DEPLOYMENT_CREATED_AT")
+    )
+    if not updated:
+        updated = datetime.fromtimestamp(ui_path.stat().st_mtime, timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     return PlainTextResponse(source, headers={"Cache-Control": "no-store", "X-Gen3D-UI-Updated": updated})
 
 
