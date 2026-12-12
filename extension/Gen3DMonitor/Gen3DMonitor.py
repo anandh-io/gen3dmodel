@@ -941,7 +941,28 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 # Slicer 5.12.4 uses layout id 6 for one-up Red slice view.
                 one_up_red = 6
             layout_manager.setLayout(one_up_red)
-            layout_manager.sliceWidget("Red").setFocus()
+            red_widget = layout_manager.sliceWidget("Red")
+            if red_widget is not None:
+                # Changing layouts can reset the Red composite node. Restore
+                # the CT background and the SolidBody 2D overlay explicitly
+                # so the locked correction view never becomes black/empty.
+                composite = red_widget.sliceLogic().GetSliceCompositeNode()
+                volume = self._source_volume()
+                if composite is not None and volume is not None:
+                    composite.SetBackgroundVolumeID(volume.GetID())
+                    composite.SetForegroundVolumeID("")
+                    composite.SetLabelVolumeID("")
+                segmentation = self._solidbody_segmentation()
+                if segmentation is not None:
+                    display = segmentation.GetDisplayNode()
+                    if display is not None:
+                        display.SetVisibility(True)
+                        try:
+                            display.SetVisibility2D(True)
+                        except Exception:
+                            pass
+                red_widget.sliceView().scheduleRender()
+                red_widget.setFocus()
             return True
         except Exception:
             return False
