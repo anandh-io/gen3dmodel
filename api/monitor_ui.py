@@ -4,6 +4,7 @@ This intentionally contains only access verification, Login/Logout, and the
 online status/dashboard shell. Monitoring metrics can be added later without
 changing the Slicer transport module.
 """
+import html
 import qt
 import ctk
 import slicer
@@ -212,16 +213,16 @@ class MonitorPanel(qt.QWidget):
         status_layout.addWidget(self.syncText)
         status_layout.addStretch(1)
         info_layout.addWidget(status_row)
+        status_row.visible = False
         self.sceneInfo = qt.QLabel("No Uploads")
         self.sceneInfo.setProperty("monitorHint", True)
         self.sceneInfo.wordWrap = True
         self.sceneInfo.setTextFormat(qt.Qt.RichText)
         self.sceneInfo.visible = True
         self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
-        self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; }")
-        self.sceneInfo.setMinimumHeight(58)
+        self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 10px; padding: 12px; }")
+        self.sceneInfo.setMinimumHeight(190)
         info_layout.addWidget(self.sceneInfo)
-        content_layout.addWidget(info_column, 1)
         action_row = qt.QWidget()
         action_row_layout = qt.QHBoxLayout(action_row)
         action_row_layout.setContentsMargins(0, 0, 0, 0)
@@ -1332,25 +1333,45 @@ class MonitorPanel(qt.QWidget):
                 self.editorStartButton.text = "Continue" if started else "Get Started"
                 self._set_editor_content_visible(False)
         if has_scene:
-            lines = self.host.scene_info().split("\n")
-            formatted = []
-            for line in lines:
+            values = {}
+            for line in self.host.scene_info().split("\n"):
                 if ":" in line:
                     label, value = line.split(":", 1)
-                    formatted.append("<b>%s:</b>%s" % (label.strip(), value))
-                else:
-                    formatted.append(line)
-            left = "<br>".join(formatted[:3])
-            right = "<br>".join(formatted[3:])
-            self.sceneInfo.text = "<table width='100%%'><tr><td>%s</td><td>%s</td></tr></table>" % (left, right)
+                    values[label.strip().lower()] = html.escape(value.strip())
+            name = values.get("name", "-")
+            started = values.get("started", "Not Started")
+            ended = values.get("ended", "Not Completed")
+            updated = values.get("last updated", "No Updates")
+            slices = values.get("slices", "0")
+            labels = values.get("labels", "0")
+            online = bool(getattr(self, "_api_online", False))
+            status_text = "Online" if online else "Offline"
+            status_fg = "#166534" if online else "#991B1B"
+            status_bg = "#DCFCE7" if online else "#FEE2E2"
+            synced = html.escape(str(self.syncText.text or "Not synced"))
+            self.sceneInfo.text = (
+                "<table width='100%%' cellspacing='0' cellpadding='3'>"
+                "<tr><td colspan='2'><span style='font-size:22px; color:#16324F;'>▱</span> "
+                "<span style='font-size:20px; font-weight:600; color:#16324F;'>%s</span></td>"
+                "<td align='right'><span style='background:%s; color:%s; padding:6px 14px; border-radius:16px; font-weight:600;'>● %s</span><br>"
+                "<span style='color:#64748B; font-size:12px;'>%s</span></td></tr>"
+                "<tr><td colspan='3'><hr style='color:#B8C9D9;'></td></tr>"
+                "<tr><td><span style='color:#64748B; font-size:13px;'>Started</span><br><b>%s</b></td>"
+                "<td><span style='color:#64748B; font-size:13px;'>Ended</span><br><b>%s</b></td>"
+                "<td><span style='color:#64748B; font-size:13px;'>Last updated</span><br><b>%s</b></td></tr>"
+                "<tr><td colspan='2'><span style='font-size:22px; color:#40566F;'>▱</span> <b style='font-size:20px;'>%s</b> <span style='font-size:13px;'>slices</span></td>"
+                "<td><span style='font-size:22px; color:#40566F;'>◇</span> <b style='font-size:20px;'>%s</b> <span style='font-size:13px;'>labels</span></td></tr>"
+                "</table>"
+                % (name, status_bg, status_fg, status_text, synced, started, ended, updated, slices, labels)
+            )
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
-            self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; }")
-            self.sceneInfo.setMinimumHeight(58)
+            self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 10px; padding: 12px; }")
+            self.sceneInfo.setMinimumHeight(190)
         else:
             self.sceneInfo.text = "No Uploads"
             self.sceneInfo.setAlignment(qt.Qt.AlignCenter)
-            self.sceneInfo.setStyleSheet("QLabel { color: #222222; font-size: 13px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; }")
-            self.sceneInfo.setMinimumHeight(72)
+            self.sceneInfo.setStyleSheet("QLabel { color: #222222; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 10px; padding: 12px; }")
+            self.sceneInfo.setMinimumHeight(90)
 
     def import_scene(self):
         self.host.import_scene()
