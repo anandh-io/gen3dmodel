@@ -886,19 +886,22 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def step_slice(self, delta):
         if self._slice_lock_active:
             return False
-        metadata, _ = self._metadata()
-        editor = metadata.get("editor", {}) if isinstance(metadata, dict) else {}
-        guided = editor.get("current_slice")
-        if guided is None:
-            guided = self.current_slice_index()
-        return self.set_slice_index(int(guided) + int(delta))
+        # Always step from the slice currently visible in the Red view.  The
+        # metadata value can be stale after native scrolling or a module
+        # reload, which otherwise makes Next/Previous jump to the wrong slice.
+        return self.set_slice_index(self.current_slice_index() + int(delta))
 
     def editor_state(self):
         metadata, _ = self._metadata()
         editor = metadata.get("editor", {}) if isinstance(metadata, dict) else {}
-        guided = editor.get("current_slice")
+        # While correction is active, preserve the locked target.  Before
+        # Start Slice, report the actual Red-view position so the input and
+        # persisted metadata stay aligned with what the user sees.
+        guided = self._slice_active_index if self._slice_lock_active else self.current_slice_index()
         if guided is None:
-            guided = self.current_slice_index()
+            guided = editor.get("current_slice")
+        if guided is None:
+            guided = 0
         return {
             "current_slice": int(guided),
             "start_slice": editor.get("start_slice"),
@@ -959,6 +962,16 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         """Ensure the pre-timing Red view is interactive and not locked."""
         if self._slice_lock_active:
             return False
+        try:
+            # A module reload can leave the previous wheel blocker attached
+            # even though the correction is no longer active. Remove it so
+            # normal Red-view scrolling works before Start Slice.
+            for target in self._slice_filtered_objects or ([self._slice_view_filtered] if self._slice_view_filtered is not None else []):
+                target.removeEventFilter(self._slice_view_filter)
+        except Exception:
+            pass
+        self._slice_view_filtered = None
+        self._slice_filtered_objects = []
         self._restore_previous_layout()
         try:
             widget = self._slice_view()
@@ -987,8 +1000,9 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             return False
         metadata, _ = self._metadata()
         editor = metadata.get("editor", {}) if isinstance(metadata, dict) else {}
-        guided = editor.get("current_slice")
-        index = self.current_slice_index() if guided is None else int(guided)
+        # Start at the slice currently visible in Red.  Do not restore a
+        # stale metadata index left by scrolling/reloading the module.
+        index = self.current_slice_index()
         self.set_slice_index(index)
         self._enter_single_red_layout()
         widget = self._slice_view()
