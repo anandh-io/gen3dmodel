@@ -175,12 +175,18 @@ class MonitorPanel(qt.QWidget):
             button.setMinimumWidth(112)
             button.setMinimumHeight(34)
             button.setIconSize(qt.QSize(20, 20))
+        self.loginButton.setStyleSheet(
+            "QPushButton { background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; "
+            "border-radius: 6px; font-weight: 600; } "
+            "QPushButton:hover { background: #BBF7D0; border: 2px solid #22C55E; } "
+            "QPushButton:disabled { background: #F1F5F9; color: #94A3B8; border: 1px solid #CBD5E1; }"
+        )
+        self.logoutButton.visible = False
         self.loginButton.enabled = False
         self.logoutButton.enabled = False
         self.loginButton.connect("clicked()", self.login)
         self.logoutButton.connect("clicked()", self.logout)
         session_layout.addWidget(self.loginButton)
-        session_layout.addWidget(self.logoutButton)
         self.sessionRow.visible = False
         layout.addWidget(self.sessionRow)
 
@@ -1369,15 +1375,15 @@ class MonitorPanel(qt.QWidget):
             synced = html.escape(str(self.syncText.text or "Not synced"))
             self.sceneInfo.text = (
                 "<table width='100%%' cellspacing='0' cellpadding='0'>"
-                "<tr><td colspan='2' valign='middle' style='padding:2px 4px 5px 4px;'><span style='font-size:15px; font-weight:700; color:#16324F;'>%s</span></td>"
-                "<td align='right' valign='middle' style='padding:2px 4px 5px 4px;'><span style='color:%s; font-size:12px; font-weight:600;'>● %s</span><br>"
+                "<tr><td colspan='2' valign='middle' style='padding:2px 4px 5px 4px;'><span style='font-size:15px; font-weight:600; color:#16324F;'>%s</span></td>"
+                "<td align='right' valign='middle' style='padding:2px 4px 5px 4px;'><span style='color:%s; font-size:13px; font-weight:600;'>● %s</span><br>"
                 "<span style='color:#64748B; font-size:11px;'>%s</span></td></tr>"
                 "<tr><td colspan='3' style='padding:0 4px 1px 4px;'><hr style='color:#B8C9D9;'></td></tr>"
-                "<tr><td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Started</span><br><b style='font-size:13px; color:#172B4D;'>%s</b></td>"
-                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Ended</span><br><b style='font-size:13px; color:#172B4D;'>%s</b></td>"
-                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Last updated</span><br><b style='font-size:13px; color:#172B4D;'>%s</b></td></tr>"
-                "<tr><td colspan='2' valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:15px; color:#172B4D;'>%s</b> <span style='font-size:11px; color:#40566F;'>slices</span></td>"
-                "<td valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:15px; color:#172B4D;'>%s</b> <span style='font-size:11px; color:#40566F;'>labels</span></td></tr>"
+                "<tr><td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Started</span><br><b style='font-size:13px; font-weight:600; color:#172B4D;'>%s</b></td>"
+                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Ended</span><br><b style='font-size:13px; font-weight:600; color:#172B4D;'>%s</b></td>"
+                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Last updated</span><br><b style='font-size:13px; font-weight:600; color:#172B4D;'>%s</b></td></tr>"
+                "<tr><td colspan='2' valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:15px; font-weight:600; color:#172B4D;'>%s</b> <span style='font-size:11px; color:#40566F;'>slices</span></td>"
+                "<td valign='middle' style='padding:4px 4px 1px 4px;'><b style='font-size:15px; font-weight:600; color:#172B4D;'>%s</b> <span style='font-size:11px; color:#40566F;'>labels</span></td></tr>"
                 "</table>"
                 % (name, status_fg, status_text, synced, started, ended, updated, slices, labels)
             )
