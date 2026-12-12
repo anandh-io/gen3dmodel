@@ -550,6 +550,49 @@ class MonitorPanel(qt.QWidget):
                 self._resume_existing_session = bool(self._monitor_session_id)
                 self.login()
 
+    def _action_popup(self, title, message, action_text):
+        """Show a centered, consistent Gen3D-style confirmation popup."""
+        dialog = qt.QDialog(slicer.util.mainWindow())
+        dialog.setWindowTitle(str(title))
+        dialog.setModal(True)
+        dialog.setMinimumWidth(360)
+        dialog.setStyleSheet(
+            "QDialog { background: #FFFFFF; }"
+            "QLabel#PopupTitle { color: #16324F; font-size: 15px; font-weight: 600; }"
+            "QLabel#PopupMessage { color: #263238; font-size: 12px; padding: 4px; }"
+            "QPushButton { min-height: 34px; min-width: 150px; padding: 5px 18px; "
+            "border: 1px solid #188B57; border-radius: 6px; background: #16A34A; color: white; font-weight: 600; }"
+            "QPushButton:hover { background: #15803D; border: 2px solid #0F6B32; }"
+        )
+        outer = qt.QVBoxLayout(dialog)
+        outer.setContentsMargins(18, 14, 18, 14)
+        outer.setSpacing(10)
+        heading = qt.QHBoxLayout()
+        try:
+            icon = qt.QLabel()
+            monitor_icon = getattr(self.host, "monitor_icon", None)
+            if monitor_icon is not None:
+                icon.setPixmap(monitor_icon.pixmap(30, 30))
+                heading.addWidget(icon, 0)
+        except Exception:
+            pass
+        title_label = qt.QLabel(str(title))
+        title_label.setObjectName("PopupTitle")
+        heading.addWidget(title_label, 1)
+        outer.addLayout(heading)
+        body = qt.QLabel(str(message))
+        body.setObjectName("PopupMessage")
+        body.wordWrap = True
+        outer.addWidget(body)
+        action_row = qt.QHBoxLayout()
+        action_row.setAlignment(qt.Qt.AlignCenter)
+        action = qt.QPushButton(str(action_text))
+        action_row.addWidget(action, 0, qt.Qt.AlignCenter)
+        outer.addLayout(action_row)
+        action.connect("clicked()", dialog.accept)
+        dialog.exec_()
+        return bool(dialog.result() == qt.QDialog.Accepted)
+
     def _claim_save_shortcut(self):
         """Prevent Slicer's competing Ctrl+S action from becoming ambiguous."""
         self._disabled_save_actions = []
@@ -918,14 +961,7 @@ class MonitorPanel(qt.QWidget):
         # Logout is save-first when a patient scene is open.  There is no
         # logout-without-saving path, so the monitoring copy remains valid.
         if self.host.has_scene():
-            dialog = qt.QMessageBox(slicer.util.mainWindow())
-            dialog.setWindowTitle("Logout")
-            dialog.setText("Save the monitoring scene and logout?")
-            save_button = dialog.addButton("Save and Logout", qt.QMessageBox.AcceptRole)
-            result = dialog.exec_()
-            clicked = dialog.clickedButton()
-            accepted = getattr(qt.QDialog, "Accepted", 1)
-            if int(result) == int(accepted) and clicked == save_button:
+            if self._action_popup("Logout", "The monitoring scene is open. Save it before logging out?", "Save and Logout"):
                 ender = getattr(self.host, "end_patient_session", None)
                 if ender is not None:
                     ender()
@@ -1331,14 +1367,7 @@ class MonitorPanel(qt.QWidget):
     def close_scene(self):
         if not self.host.has_scene():
             return
-        dialog = qt.QMessageBox(slicer.util.mainWindow())
-        dialog.setWindowTitle("Remove Scene")
-        dialog.setText("Save the monitoring scene and remove it?")
-        save_button = dialog.addButton("Save and Remove", qt.QMessageBox.AcceptRole)
-        result = dialog.exec_()
-        clicked = dialog.clickedButton()
-        accepted = getattr(qt.QDialog, "Accepted", 1)
-        if int(result) == int(accepted) and clicked == save_button:
+        if self._action_popup("Remove Scene", "The monitoring scene is open. Save it before removing it?", "Save and Remove"):
             ender = getattr(self.host, "end_patient_session", None)
             if ender is not None:
                 ender()

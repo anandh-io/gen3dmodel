@@ -166,6 +166,47 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             return "The network is unreachable. Check the workstation network connection."
         return "Network request failed. Check the Internet connection and try Reload again."
 
+    def show_message(self, title, message, error=False):
+        """Show a centered Gen3D-style informational/error popup."""
+        dialog = qt.QDialog(slicer.util.mainWindow())
+        dialog.setWindowTitle(str(title))
+        dialog.setModal(True)
+        dialog.setMinimumWidth(380)
+        accent = "#B91C1C" if error else "#16324F"
+        button_color = "#DC2626" if error else "#1976D2"
+        dialog.setStyleSheet(
+            "QDialog { background: #FFFFFF; }"
+            "QLabel#MessageTitle { color: %s; font-size: 15px; font-weight: 600; }"
+            "QLabel#MessageBody { color: #263238; font-size: 12px; padding: 4px; }"
+            "QPushButton { min-height: 32px; min-width: 100px; padding: 4px 18px; "
+            "border: 1px solid %s; border-radius: 6px; background: %s; color: white; font-weight: 600; }"
+            "QPushButton:hover { border: 2px solid %s; }"
+            % (accent, button_color, button_color, accent)
+        )
+        outer = qt.QVBoxLayout(dialog)
+        outer.setContentsMargins(18, 14, 18, 14)
+        outer.setSpacing(10)
+        row = qt.QHBoxLayout()
+        icon = qt.QLabel("!" if error else "i")
+        icon.setAlignment(qt.Qt.AlignCenter)
+        icon.setStyleSheet("QLabel { color: white; background: %s; border-radius: 12px; min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; font-weight: bold; }" % button_color)
+        row.addWidget(icon, 0)
+        heading = qt.QLabel(str(title))
+        heading.setObjectName("MessageTitle")
+        row.addWidget(heading, 1)
+        outer.addLayout(row)
+        body = qt.QLabel(str(message))
+        body.setObjectName("MessageBody")
+        body.wordWrap = True
+        outer.addWidget(body)
+        buttons = qt.QHBoxLayout()
+        buttons.setAlignment(qt.Qt.AlignCenter)
+        ok = qt.QPushButton("OK")
+        buttons.addWidget(ok, 0, qt.Qt.AlignCenter)
+        outer.addLayout(buttons)
+        ok.connect("clicked()", dialog.accept)
+        dialog.exec_()
+
     def load_ui(self):
         self.loading.text = "Loading Gen3D Monitor…"
         self.loading.visible = True
@@ -1136,7 +1177,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 if source:
                     filename = str(self._monitoring_scene_path(source))
             if not filename:
-                slicer.util.errorDisplay("The current scene has no file path. Import an HN_ scene first.")
+                self.show_message("Save Scene", "The current scene has no file path. Import an HN_ scene first.", True)
                 return
             if not slicer.util.saveScene(filename):
                 raise RuntimeError("Slicer could not save the scene to %s" % filename)
@@ -1149,7 +1190,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             return True
         except Exception as error:
             if show_errors:
-                slicer.util.errorDisplay("Could not save the current scene: %s" % error)
+                self.show_message("Save Scene", "Could not save the current scene: %s" % error, True)
             return False
 
     def autosave_scene(self):
@@ -1212,10 +1253,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if not path:
                 return
             if not str(path).lower().endswith(".mrb"):
-                slicer.util.errorDisplay("Please select a Slicer scene file (.mrb).")
+                self.show_message("Import Scene", "Please select a Slicer scene file (.mrb).", True)
                 return
             if not Path(str(path)).stem.startswith("HN_"):
-                slicer.util.errorDisplay("Only scene files with the HN_ prefix are allowed.")
+                self.show_message("Import Scene", "Only scene files with the HN_ prefix are allowed.", True)
                 return
             progress = qt.QProgressDialog("Loading scene…", "", 0, 0, slicer.util.mainWindow())
             progress.setWindowTitle("Gen3DMonitor")
@@ -1225,7 +1266,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             slicer.app.processEvents()
             try:
                 if not slicer.util.loadScene(str(path)):
-                    slicer.util.errorDisplay("The selected scene could not be loaded.")
+                    self.show_message("Import Scene", "The selected scene could not be loaded.", True)
                 else:
                     self._active_scene_path = str(path)
                     # Immediately create/use the separate monitoring copy.
@@ -1244,7 +1285,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 progress.deleteLater()
                 slicer.app.processEvents()
         except Exception as error:
-            slicer.util.errorDisplay("Could not open the scene importer: %s" % error)
+            self.show_message("Import Scene", "Could not open the scene importer: %s" % error, True)
 
     def close_scene(self):
         try:
@@ -1285,7 +1326,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             self._active_scene_path = ""
             self._working_scene_path = ""
         except Exception as error:
-            slicer.util.errorDisplay("Could not close the current scene: %s" % error)
+            self.show_message("Remove Scene", "Could not close the current scene: %s" % error, True)
 
     def poll(self):
         try:
