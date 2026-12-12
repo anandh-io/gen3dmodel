@@ -299,8 +299,10 @@ class MonitorPanel(qt.QWidget):
         editor_layout.addWidget(self.editorStartButton)
         navigation = qt.QHBoxLayout()
         navigation.setSpacing(8)
-        self.previousSlice = qt.QPushButton("Prev")
-        self.nextSlice = qt.QPushButton("Next")
+        # Use text arrows rather than theme icons: Slicer's dark icon palette
+        # can make standard arrow icons disappear on the blue navigation bar.
+        self.previousSlice = qt.QPushButton("◀  Prev")
+        self.nextSlice = qt.QPushButton("Next  ▶")
         self.sliceInput = qt.QSpinBox()
         self.sliceInput.setRange(1, 999999)
         self.sliceInput.setAlignment(qt.Qt.AlignCenter)
@@ -314,8 +316,8 @@ class MonitorPanel(qt.QWidget):
         nav_style = "QPushButton { background: #1976D2; color: white; border: 1px solid #125AA0; border-radius: 6px; padding: 5px 12px; font-weight: 600; } QPushButton:hover { background: #1565C0; border: 2px solid #0F4C81; } QPushButton:disabled { background: #E5E7EB; color: #6B7280; border: 1px solid #D1D5DB; }"
         self.previousSlice.setStyleSheet(nav_style)
         self.nextSlice.setStyleSheet(nav_style)
-        self.previousSlice.setIcon(self._custom_icon("undo", qt.QStyle.SP_ArrowBack))
-        self.nextSlice.setIcon(self._custom_icon("redo", qt.QStyle.SP_ArrowForward))
+        self.previousSlice.setIcon(qt.QIcon())
+        self.nextSlice.setIcon(qt.QIcon())
         navigation.addWidget(self.previousSlice)
         navigation.addWidget(self.sliceInput, 1)
         navigation.addWidget(self.nextSlice)
@@ -1059,7 +1061,17 @@ class MonitorPanel(qt.QWidget):
         self.actionSave.setStyleSheet(self._save_button_style)
 
     def start_patient_session(self):
-        current_slice = getattr(self.host, "current_slice_index", lambda: 0)()
+        # A new session always begins at display slice 1 (zero-based index 0).
+        # Resuming an existing session restores the saved guided slice instead
+        # of using whatever slice happens to be visible before clicking.
+        monitor_data = getattr(self.host, "monitor_data", lambda: {})()
+        was_started = bool(isinstance(monitor_data, dict) and monitor_data.get("started_at"))
+        current_slice = 0
+        if was_started:
+            try:
+                current_slice = int(self.host.editor_state().get("current_slice", 0))
+            except Exception:
+                current_slice = int(getattr(self.host, "current_slice_index", lambda: 0)())
         starter = getattr(self.host, "start_patient_session", None)
         if starter is not None and starter():
             # Preserve the slice already visible in the Red view.  Starting
