@@ -1351,15 +1351,15 @@ class MonitorPanel(qt.QWidget):
             synced = html.escape(str(self.syncText.text or "Not synced"))
             self.sceneInfo.text = (
                 "<table width='100%%' cellspacing='0' cellpadding='1'>"
-                "<tr><td colspan='2' valign='middle' style='padding:4px 4px 7px 4px;'><span style='font-size:22px; font-weight:700; color:#16324F;'>%s</span></td>"
+                "<tr><td colspan='2' valign='middle' style='padding:4px 4px 7px 4px;'><span style='font-size:19px; font-weight:700; color:#16324F;'>%s</span></td>"
                 "<td align='right' valign='middle' style='padding:4px 4px 7px 4px;'><span style='background:%s; color:%s; padding:5px 13px; border-radius:15px; font-size:13px; font-weight:600;'>%s</span><br>"
                 "<span style='color:#64748B; font-size:12px;'>%s</span></td></tr>"
                 "<tr><td colspan='3' style='padding:0 4px 2px 4px;'><hr style='color:#B8C9D9;'></td></tr>"
                 "<tr><td style='padding:4px;'><span style='color:#64748B; font-size:12px;'>Started</span><br><b style='font-size:15px; color:#172B4D;'>%s</b></td>"
                 "<td style='padding:4px;'><span style='color:#64748B; font-size:12px;'>Ended</span><br><b style='font-size:15px; color:#172B4D;'>%s</b></td>"
                 "<td style='padding:4px;'><span style='color:#64748B; font-size:12px;'>Last updated</span><br><b style='font-size:15px; color:#172B4D;'>%s</b></td></tr>"
-                "<tr><td colspan='2' valign='middle' style='padding:7px 4px 2px 4px;'><b style='font-size:22px; color:#172B4D;'>%s</b> <span style='font-size:13px; color:#40566F;'>slices</span></td>"
-                "<td valign='middle' style='padding:7px 4px 2px 4px;'><b style='font-size:22px; color:#172B4D;'>%s</b> <span style='font-size:13px; color:#40566F;'>labels</span></td></tr>"
+                "<tr><td colspan='2' valign='middle' style='padding:7px 4px 2px 4px;'><b style='font-size:19px; color:#172B4D;'>%s</b> <span style='font-size:13px; color:#40566F;'>slices</span></td>"
+                "<td valign='middle' style='padding:7px 4px 2px 4px;'><b style='font-size:19px; color:#172B4D;'>%s</b> <span style='font-size:13px; color:#40566F;'>labels</span></td></tr>"
                 "</table>"
                 % (name, status_bg, status_fg, status_text, synced, started, ended, updated, slices, labels)
             )
