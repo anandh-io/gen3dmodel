@@ -1314,10 +1314,26 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             if not Path(str(path)).stem.startswith("HN_"):
                 self.show_message("Import Scene", "Only scene files with the HN_ prefix are allowed.", True)
                 return
-            progress = qt.QProgressDialog("Loading scene…", "", 0, 0, slicer.util.mainWindow())
+            progress = qt.QDialog(slicer.util.mainWindow())
             progress.setWindowTitle("Gen3DMonitor")
-            progress.setWindowModality(qt.Qt.ApplicationModal)
-            progress.setCancelButton(None)
+            progress.setModal(True)
+            progress.setMinimumWidth(340)
+            progress.setStyleSheet("QDialog { background: #FFFFFF; } QLabel#ImportTitle { color: #16324F; font-size: 16px; font-weight: 600; } QLabel#ImportStatus { color: #64748B; font-size: 12px; }")
+            progress_layout = qt.QVBoxLayout(progress)
+            progress_layout.setContentsMargins(18, 16, 18, 16)
+            progress_layout.setSpacing(7)
+            import_brand = qt.QHBoxLayout()
+            import_logo = qt.QLabel(progress)
+            import_logo.setPixmap(self.monitor_icon.pixmap(42, 42))
+            import_brand.addWidget(import_logo, 0)
+            import_title = qt.QLabel("Gen3DMonitor", progress)
+            import_title.setObjectName("ImportTitle")
+            import_brand.addWidget(import_title, 1)
+            progress_layout.addLayout(import_brand)
+            progress_label = qt.QLabel("Loading scene…", progress)
+            progress_label.setObjectName("ImportStatus")
+            progress_label.setWordWrap(True)
+            progress_layout.addWidget(progress_label)
             progress.show()
             slicer.app.processEvents()
             try:
@@ -1329,7 +1345,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     # The selected source scene remains untouched; all later
                     # saves operate on this canonical monitoring path.
                     self._working_scene_path = str(self._monitoring_scene_path(self._active_scene_path))
-                    progress.setLabelText("Creating monitoring scene copy…")
+                    progress_label.text = "Creating monitoring scene copy…"
                     if not self.save_scene(show_errors=True):
                         raise RuntimeError("The monitoring scene copy could not be saved.")
                     try:

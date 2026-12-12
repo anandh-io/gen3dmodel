@@ -633,6 +633,60 @@ class MonitorPanel(qt.QWidget):
         dialog.exec_()
         return bool(dialog.result() == qt.QDialog.Accepted)
 
+    def _session_choice_popup(self):
+        """Offer the appropriate first-time or resume action after import."""
+        data = getattr(self.host, "monitor_data", lambda: {})() or {}
+        started = bool(isinstance(data, dict) and data.get("started_at"))
+        action_text = "Continue" if started else "Get Started"
+        title = "Continue monitoring" if started else "Start monitoring"
+        message = (
+            "This scene already has a saved monitoring session. Continue from the saved slice and keep the existing timing data."
+            if started else
+            "Start monitoring this scene now. The current correction session will begin at slice 1."
+        )
+        dialog = qt.QDialog(slicer.util.mainWindow())
+        dialog.setWindowTitle("Gen3DMonitor")
+        dialog.setModal(True)
+        dialog.setMinimumWidth(360)
+        dialog.setStyleSheet(
+            "QDialog { background: #FFFFFF; }"
+            "QLabel#ChoiceBrand { color: #16324F; font-size: 16px; font-weight: 600; }"
+            "QLabel#ChoiceTitle { color: #16324F; font-size: 15px; font-weight: 600; }"
+            "QLabel#ChoiceMessage { color: #263238; font-size: 12px; padding: 4px; }"
+            "QPushButton { min-height: 38px; min-width: 150px; padding: 5px 18px; border: 1px solid #188B57; border-radius: 6px; background: #16A34A; color: white; font-weight: 600; }"
+            "QPushButton:hover { background: #15803D; border: 2px solid #0F6B32; }"
+        )
+        outer = qt.QVBoxLayout(dialog)
+        outer.setContentsMargins(18, 14, 18, 14)
+        outer.setSpacing(8)
+        brand = qt.QHBoxLayout()
+        icon = qt.QLabel(dialog)
+        icon.setPixmap(self.host.monitor_icon.pixmap(38, 38))
+        brand.addWidget(icon, 0)
+        brand_title = qt.QLabel("Gen3DMonitor", dialog)
+        brand_title.setObjectName("ChoiceBrand")
+        brand.addWidget(brand_title, 1)
+        outer.addLayout(brand)
+        separator = qt.QFrame()
+        separator.setFrameShape(qt.QFrame.HLine)
+        outer.addWidget(separator)
+        choice_title = qt.QLabel(title, dialog)
+        choice_title.setObjectName("ChoiceTitle")
+        outer.addWidget(choice_title)
+        choice_message = qt.QLabel(message, dialog)
+        choice_message.setObjectName("ChoiceMessage")
+        choice_message.setWordWrap(True)
+        outer.addWidget(choice_message)
+        buttons = qt.QHBoxLayout()
+        buttons.setAlignment(qt.Qt.AlignCenter)
+        action = qt.QPushButton(action_text, dialog)
+        buttons.addWidget(action, 0, qt.Qt.AlignCenter)
+        outer.addLayout(buttons)
+        action.connect("clicked()", dialog.accept)
+        dialog.exec_()
+        if dialog.result() == qt.QDialog.Accepted:
+            self.start_patient_session()
+
     def _claim_save_shortcut(self):
         """Prevent Slicer's competing Ctrl+S action from becoming ambiguous."""
         self._disabled_save_actions = []
@@ -740,9 +794,6 @@ class MonitorPanel(qt.QWidget):
             self.headerUpdatedText.text = "Last Updated: %s" % last_updated_text
             lines.append("Started: %s" % (self._format_monitor_time(started_value) if started_value else "Not Started"))
             lines.append("Last updated: %s" % (self._format_monitor_time(updated_value) if updated_value else "No Updates"))
-            session = data.get("session") if isinstance(data.get("session"), dict) else {}
-            ended_value = data.get("ended_at") or session.get("last_ended_at")
-            lines.append("Ended: %s" % (self._format_monitor_time(ended_value) if ended_value else "Not Completed"))
             editor = data.get("editor") if isinstance(data.get("editor"), dict) else {}
             current_slice = editor.get("current_slice")
             lines.append("Current slice: %s" % (int(current_slice) + 1 if current_slice is not None else "-"))
@@ -945,7 +996,7 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = False
         self._editor_shown = False
         self.editorSection.visible = False
-        self.editorStartButton.visible = True
+        self.editorStartButton.visible = False
         self._set_editor_content_visible(False)
         self.authHint.text = "Enter the token and click Verify."
         self.authHint.visible = True
@@ -966,7 +1017,7 @@ class MonitorPanel(qt.QWidget):
         self.editorSection.visible = True
         self.monitorSection.visible = True
         self.sessionsSection.visible = True
-        self.editorStartButton.visible = not bool(self.host.has_scene())
+        self.editorStartButton.visible = False
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
         self._refresh_monitor_data()
@@ -1029,7 +1080,7 @@ class MonitorPanel(qt.QWidget):
         self.editorSection.visible = False
         self.monitorSection.visible = False
         self.sessionsSection.visible = False
-        self.editorStartButton.visible = True
+        self.editorStartButton.visible = False
         self._set_editor_content_visible(False)
         self.dashboard.visible = False
         self.statusDot.visible = True
@@ -1380,8 +1431,9 @@ class MonitorPanel(qt.QWidget):
             self.editorSection.visible = True
             self.monitorSection.visible = True
             if not self._editor_shown:
-                self.editorStartButton.visible = True
-                self.editorStartButton.text = "Continue" if started else "Get Started"
+                # Session start/resume is offered once in the post-import
+                # dialog instead of leaving a second persistent button here.
+                self.editorStartButton.visible = False
                 self._set_editor_content_visible(False)
         if has_scene:
             values = {}
@@ -1391,7 +1443,6 @@ class MonitorPanel(qt.QWidget):
                     values[label.strip().lower()] = html.escape(value.strip())
             name = values.get("name", "-")
             started = values.get("started", "Not Started")
-            ended = values.get("ended", "Not Completed")
             updated = values.get("last updated", "No Updates")
             slices = values.get("slices", "0")
             labels = values.get("labels", "0")
@@ -1405,13 +1456,12 @@ class MonitorPanel(qt.QWidget):
                 "<td align='right' valign='middle' style='padding:2px 4px 5px 4px;'><span style='color:%s; font-size:14px; font-weight:600;'>● %s</span><br>"
                 "<span style='color:#64748B; font-size:11px;'>%s</span></td></tr>"
                 "<tr><td colspan='3' style='padding:0 4px 1px 4px;'><hr style='color:#B8C9D9;'></td></tr>"
-                "<tr><td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Started</span><br><span style='font-size:13px; font-weight:500; color:#172B4D;'>%s</span></td>"
-                "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Ended</span><br><span style='font-size:13px; font-weight:500; color:#172B4D;'>%s</span></td>"
+                "<tr><td colspan='2' style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Started</span><br><span style='font-size:13px; font-weight:500; color:#172B4D;'>%s</span></td>"
                 "<td style='padding:2px 4px;'><span style='color:#64748B; font-size:11px;'>Last updated</span><br><span style='font-size:13px; font-weight:500; color:#172B4D;'>%s</span></td></tr>"
                 "<tr><td colspan='2' valign='middle' style='padding:4px 4px 1px 4px;'><span style='font-size:15px; font-weight:500; color:#172B4D;'>%s</span> <span style='font-size:11px; color:#40566F;'>slices</span></td>"
                 "<td valign='middle' style='padding:4px 4px 1px 4px;'><span style='font-size:15px; font-weight:500; color:#172B4D;'>%s</span> <span style='font-size:11px; color:#40566F;'>labels</span></td></tr>"
                 "</table>"
-                % (name, status_fg, status_text, synced, started, ended, updated, slices, labels)
+                % (name, status_fg, status_text, synced, started, updated, slices, labels)
             )
             self.sceneInfo.setAlignment(qt.Qt.AlignLeft | qt.Qt.AlignVCenter)
             self.sceneInfo.setStyleSheet("QLabel { color: #1F2937; font-size: 13px; background: #FFFFFF; border: 1px solid #B8C9D9; border-radius: 8px; padding: 8px; }")
@@ -1430,9 +1480,11 @@ class MonitorPanel(qt.QWidget):
         self._editor_shown = False
         self.editorSection.visible = True
         self.monitorSection.visible = True
-        self.editorStartButton.visible = bool(self.host.has_scene())
+        self.editorStartButton.visible = False
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
+        if self.host.has_scene():
+            self._session_choice_popup()
 
     def close_scene(self):
         if not self.host.has_scene():
@@ -1456,7 +1508,7 @@ class MonitorPanel(qt.QWidget):
         self._editor_shown = False
         self.editorSection.visible = False
         self.monitorSection.visible = False
-        self.editorStartButton.visible = True
+        self.editorStartButton.visible = False
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
 
