@@ -190,11 +190,10 @@ class MonitorPanel(qt.QWidget):
         self.sessionRow.visible = False
         layout.addWidget(self.sessionRow)
 
-        self.actionsSection = ctk.ctkCollapsibleButton()
-        self.actionsSection.text = "Scene and Controls"
-        self.actionsSection.collapsed = False
+        self.actionsSection = qt.QWidget()
+        self.actionsSection.setObjectName("ActionsSection")
         self.actionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
-        self.actionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; } ctkCollapsibleButton QToolButton { image: none; width: 0px; min-width: 0px; max-width: 0px; padding: 0px; margin: 0px; }")
+        self.actionsSection.setStyleSheet("QWidget#ActionsSection { border-top: 1px solid #8ED8BA; }")
         actions_layout = qt.QVBoxLayout(self.actionsSection)
         actions_layout.setContentsMargins(8, 6, 8, 6)
         actions_layout.setSpacing(3)
@@ -295,11 +294,10 @@ class MonitorPanel(qt.QWidget):
         self.actionsSection.visible = False
         layout.addWidget(self.actionsSection)
 
-        self.editorSection = ctk.ctkCollapsibleButton()
-        self.editorSection.text = "Slice Editor"
-        self.editorSection.collapsed = False
+        self.editorSection = qt.QWidget()
+        self.editorSection.setObjectName("EditorSection")
         self.editorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
-        self.editorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; } ctkCollapsibleButton QToolButton { image: none; width: 0px; min-width: 0px; max-width: 0px; padding: 0px; margin: 0px; }")
+        self.editorSection.setStyleSheet("QWidget#EditorSection { border-top: 1px solid #8ED8BA; }")
         editor_layout = qt.QVBoxLayout(self.editorSection)
         editor_layout.setContentsMargins(8, 6, 8, 6)
         editor_layout.setSpacing(5)
@@ -465,11 +463,10 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.editorSection)
         self._set_editor_content_visible(False)
 
-        self.monitorSection = ctk.ctkCollapsibleButton()
-        self.monitorSection.text = "Monitor"
-        self.monitorSection.collapsed = False
+        self.monitorSection = qt.QWidget()
+        self.monitorSection.setObjectName("MonitorSection")
         self.monitorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Preferred)
-        self.monitorSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; } ctkCollapsibleButton QToolButton { image: none; width: 0px; min-width: 0px; max-width: 0px; padding: 0px; margin: 0px; }")
+        self.monitorSection.setStyleSheet("QWidget#MonitorSection { border-top: 1px solid #8ED8BA; }")
         monitor_layout = qt.QVBoxLayout(self.monitorSection)
         monitor_layout.setContentsMargins(8, 6, 8, 6)
         self.monitorText = qt.QPlainTextEdit()
@@ -483,10 +480,9 @@ class MonitorPanel(qt.QWidget):
         self.monitorSection.visible = False
         layout.addWidget(self.monitorSection)
 
-        self.sessionsSection = ctk.ctkCollapsibleButton()
-        self.sessionsSection.text = "Operator Sessions"
-        self.sessionsSection.setStyleSheet("ctkCollapsibleButton { border-top: 1px solid #8ED8BA; padding-top: 6px; margin-top: 3px; font-size: 12px; font-weight: 600; } ctkCollapsibleButton QToolButton { image: none; width: 0px; min-width: 0px; max-width: 0px; padding: 0px; margin: 0px; }")
-        self.sessionsSection.collapsed = False
+        self.sessionsSection = qt.QWidget()
+        self.sessionsSection.setObjectName("SessionsSection")
+        self.sessionsSection.setStyleSheet("QWidget#SessionsSection { border-top: 1px solid #8ED8BA; }")
         self.sessionsSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Maximum)
         session_layout = qt.QVBoxLayout(self.sessionsSection)
         session_layout.setContentsMargins(8, 6, 8, 6)
@@ -509,21 +505,6 @@ class MonitorPanel(qt.QWidget):
 
         # Keep the four workflow sections permanently expanded.  The CTK
         # collapse signal is guarded as well so themes cannot hide content.
-        for section in (self.actionsSection, self.editorSection, self.monitorSection, self.sessionsSection):
-            try:
-                section.setCollapsible(False)
-            except Exception:
-                section.collapsed = False
-            # CTK still creates a header toggle on some Slicer themes even
-            # when collapsibility is disabled. Hide that internal control so
-            # the section is a plain, non-interactive title.
-            try:
-                for toggle in section.findChildren("QToolButton"):
-                    toggle.hide()
-                    toggle.setEnabled(False)
-            except Exception:
-                pass
-
         self.dashboard = qt.QLabel("")
         self.dashboard.setProperty("monitorHint", True)
         self.dashboard.wordWrap = True
