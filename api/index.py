@@ -276,6 +276,17 @@ def get_monitor_icon():
     return Response(icon_path.read_bytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+@app.get("/monitor/icon/{icon_name}.svg")
+def get_monitor_svg_icon(icon_name: str):
+    """Serve only the packaged custom monitor SVG icons."""
+    if not icon_name.startswith("monitor_") or "/" in icon_name or "\\" in icon_name:
+        raise HTTPException(status_code=404, detail="Icon not found")
+    icon_path = Path(__file__).resolve().parents[1] / "extension/Gen3DMonitor/Resources/Icons" / (icon_name + ".svg")
+    if not icon_path.is_file():
+        raise HTTPException(status_code=404, detail="Icon not found")
+    return Response(icon_path.read_bytes(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/monitor/extension.zip", include_in_schema=False)
 @app.get("/monitor/extension/download")
 def download_monitor_extension():

@@ -28,9 +28,12 @@ def install(destination=None):
     icon = _download("/monitor/icon.png", "image/png")
     if not icon.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Invalid Gen3DMonitor icon")
+    svg_names = ("logout", "reload", "save", "remove", "play", "stop", "mouse", "paint", "erase", "undo", "redo")
+    svg_icons = [("Resources/Icons/monitor_%s.svg" % name, _download("/monitor/icon/monitor_%s.svg" % name, "image/svg+xml")) for name in svg_names]
     directory = Path(destination) if destination else Path(qt.QStandardPaths.writableLocation(qt.QStandardPaths.AppDataLocation)) / "Gen3DMonitor"
     directory = directory.resolve()
-    for relative, data in [("Gen3DMonitor.py", module), ("Resources/Icons/Gen3DMonitor.png", icon)]:
+    assets = [("Gen3DMonitor.py", module), ("Resources/Icons/Gen3DMonitor.png", icon)] + svg_icons
+    for relative, data in assets:
         path = directory / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(path.suffix + ".download")

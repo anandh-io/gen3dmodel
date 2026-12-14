@@ -62,7 +62,11 @@ def monitor_extension_zip():
     from io import BytesIO
     from zipfile import ZipFile, ZIP_DEFLATED
     folder = ROOT / "extension/Gen3DMonitor"
-    files = ("CMakeLists.txt", "install.py", "Gen3DMonitor.py", "Resources/Icons/Gen3DMonitor.png")
+    svg_icons = tuple(
+        "Resources/Icons/" + path.name
+        for path in sorted((folder / "Resources/Icons").glob("monitor_*.svg"))
+    )
+    files = ("CMakeLists.txt", "install.py", "Gen3DMonitor.py", "Resources/Icons/Gen3DMonitor.png") + svg_icons
     output = BytesIO()
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         for relative in files:
