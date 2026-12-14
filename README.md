@@ -1,6 +1,20 @@
-# SolidBody / Gen3DModel
+# SolidBody / Gen3DModel / Gen3DMonitor
 
-One project serves the Slicer UI, generates processing scripts and builds the extension ZIP. The separate extension repository is not required.
+This is the primary project for the Slicer segmentation pipeline and the
+clinical monitoring extension. One API deployment serves the Slicer UI,
+generates processing scripts, validates access, and builds both extension
+ZIPs. The separate older extension repository is not required.
+
+## System overview
+
+```text
+Slicer + Gen3DModel loader  ->  FastAPI API  ->  generated script runs locally
+Slicer + Gen3DMonitor       ->  local MRML metadata + optional MongoDB sync
+```
+
+The MRML scene is the source of truth for patient data, segmentation edits,
+and monitor metadata. Cloud synchronization is an optional remote audit copy;
+it is not a replacement for saving the scene.
 
 ## Project layout
 
@@ -13,6 +27,7 @@ api/
   ui.py                Slicer panel fetched by Reload
 extension/
   Gen3DModel/           Small Slicer module and icon
+  Gen3DMonitor/          Clinical monitor module, logo, and custom SVG icons
   install.py           Optional installer
   README.md            End-user setup instructions
   CMakeLists.txt       Optional Slicer extension build
@@ -23,6 +38,10 @@ docs/
   API.md               Endpoint reference
   examples/            Default and partial POST requests
 ```
+
+Detailed guides: [Gen3DModel](extension/Gen3DModel/README.md),
+[Gen3DMonitor](extension/Gen3DMonitor/README.md), and
+[installation](extension/README.md).
 
 ## Where to change things
 
@@ -156,3 +175,88 @@ Repeat with Slicer's PythonSlicer for NumPy/SciPy/VTK tests. Backend Python cove
 ### Current final class scheme
 
 See [the fixed final classes](docs/FINAL_CLASSES.md). New results use Air, Body, Bone, Brain (including Spinal cord), Eyes, Lungs, Thyroid, CS, Other, optional GTV, Parotid, and reference-only Support. This supersedes older class descriptions above. Old datasets remain unchanged and require a separate new dataset folder for the new scheme.
+
+## Gen3DMonitor flow
+
+Gen3DMonitor is separate from automatic segmentation generation. After an
+operator verifies an access token and logs in, it imports only an `HN_*.mrb`
+monitoring scene. The local module creates or reads a
+`Gen3DMonitor_Metadata` scripted module node. Its `MetadataJson` attribute
+stores start time, last correction update, current slice, per-slice duration,
+visits, operators, and session information.
+
+Before a correction visit, the Red axial view behaves like normal Slicer
+navigation. **Start Slice** captures the visible slice, focuses the Red view,
+and blocks wheel-based slice changes while preserving zoom and pan. **End
+Slice** records elapsed time and restores navigation. The UI displays one-based
+slice numbers; the host stores zero-based indices. Paint and Erase are bound to
+the existing SolidBody segmentation and CT source and use single-label voxel
+ownership.
+
+Monitor metadata is saved inside the MRML scene. Only authenticated monitor
+metadata is sent during synchronization; the CT volume is not uploaded by the
+normal workflow. Local UI refreshes do not upload data. Cloud sync is
+throttled to five minutes, with a final save/close attempt where possible.
+
+## API responsibilities
+
+| Area | Routes | Responsibility |
+| --- | --- | --- |
+| Health/build | `/health`, `/version` | Render health and deployment fingerprint. |
+| Gen3DModel UI | `/ui`, `/module.py`, `/install.py` | Dynamic Slicer loader/UI assets. |
+| Pipeline | `/pipeline`, `/ct-enhancement` | Validate settings and return local artifacts. |
+| Gen3DModel download | `/extension/download` | Password-protected ZIP. |
+| Monitor UI/assets | `/monitor/ui`, `/monitor/module.py`, `/monitor/icon...` | Monitor UI, loader, logo, and SVG icons. |
+| Monitor auth | `/monitor/auth/verify`, `/monitor/auth/login`, `/monitor/auth/logout` | Token and operator sessions. |
+| Monitor data | `/monitor/sessions`, `/monitor/sync` | Session table and optional metadata sync. |
+
+The API should be exposed only over HTTPS. Normal pipeline responses contain
+configuration and generated code, not patient CT voxels.
+
+## Render deployment
+
+The deployment blueprint is [render.yaml](render.yaml). Create a Blueprint
+from this repository, or configure a Python web service with:
+
+```text
+Build:  python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+Start:  uvicorn api.index:app --host 0.0.0.0 --port $PORT
+Health: /health
+```
+
+Set these in Render's environment settings, never in Git:
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `SOLIDBODY_API_TOKEN` | Yes | Download/configuration authentication. |
+| `MONGODB_URI` | For cloud monitor data | MongoDB connection string. |
+| `MONGODB_DATABASE` | No | Defaults to `Gen3DModel`. |
+| `GEN3DMODEL_DOWNLOAD_USERNAME` | No | Defaults to `gen3dmodel`. |
+| `GEN3DMODEL_PUBLIC_URL` | Recommended | HTTPS URL embedded in new loaders. |
+
+After changing code, redeploy before downloading extensions. After changing
+`GEN3DMODEL_PUBLIC_URL`, reinstall both Slicer extensions so their loaders use
+the new API base URL.
+
+## Development rules
+
+- Processing behavior belongs in `solidbody_pipeline/`.
+- Gen3DModel remote UI belongs in `api/ui.py`.
+- Gen3DMonitor remote UI belongs in `api/monitor_ui.py`.
+- Mandatory local monitor/Slicer logic belongs in
+  `extension/Gen3DMonitor/Gen3DMonitor.py`.
+- ZIP contents and dynamic assets belong in `api/hosting.py`.
+- Keep workspace source and manually installed Slicer copies separate; verify
+  the loaded path with `slicer.util.modulePath(...)`.
+- Never commit patient scenes, API tokens, MongoDB credentials, or generated
+  model outputs.
+
+## Common update procedure
+
+1. Make the change in this primary project.
+2. Run backend/unit tests and syntax checks.
+3. Reinstall or synchronize a changed local Slicer module.
+4. Reload the Slicer module and confirm its loaded path.
+5. Deploy Render and test `/health`, `/version`, and the relevant UI/download
+   endpoint.
+6. Download a fresh extension ZIP when loader or icon assets changed.
