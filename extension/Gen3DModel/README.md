@@ -26,6 +26,12 @@ and configuration; normal processing does not upload the CT volume.
 - Imports the selected body, bone, tissue, air, and other segments.
 - Preserves protected/manual results according to the task rules.
 
+Generated segments use a stable high-contrast dark palette grouped by anatomy
+(bone, airway, lung, vascular, gland, and craniofacial families). Colors are
+display metadata only and do not change training IDs, voxel masks, or model
+results. New runs apply the palette to all final segments, including individual
+vertebrae, ribs, and costal cartilage.
+
 ## Runtime flow
 
 When the module opens, the loader requests `GET /ui` and executes the returned
