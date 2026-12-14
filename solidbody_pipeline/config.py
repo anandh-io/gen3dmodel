@@ -113,7 +113,9 @@ AIR_LABEL_NAME = "Air"
 # IDs, training mappings, and voxel ownership do not depend on the colors.
 def _rgb(hex_value):
     value = str(hex_value).lstrip("#")
-    return tuple(int(value[index:index + 2], 16) / 255.0 for index in (0, 2, 4))
+    # Keep every overlay in a dark, readable range over bright CT bone. The
+    # cap applies to explicit and generated family colors alike.
+    return tuple(min(int(value[index:index + 2], 16) / 255.0, 0.65) for index in (0, 2, 4))
 
 
 SEGMENT_COLORS = {

@@ -9,6 +9,7 @@ from .config import (
     BONE_TOOL,
     EYE_SOURCE_LABELS,
     MOOSE_EXCLUSIVE_LABELS,
+    SEGMENT_COLORS,
     segment_color,
     TOTAL_INDIVIDUAL_LABELS,
 )
@@ -382,19 +383,13 @@ def create_bone_from_totalsegmentator(
     # and Skull contains only the remaining cranial voxels.
     named_bone_masks["Skull"] &= ~named_bone_masks["Mandible"]
 
-    # Keep every bone family in a medium-to-dark gray range.  The shades are
-    # intentionally distinct but avoid near-white colors that make adjacent
-    # structures difficult to identify in the 3-D view.
+    # Use the shared high-contrast palette.  These segments are created before
+    # the final pipeline recolor pass, so they must not use pale local colors.
     # Generic Bone is intentionally not added.  Skull, Mandible, vertebrae,
     # ribs, sternum and other bone structures remain independent outputs.
     bone_id = None
     for name, mask in named_bone_masks.items():
-        if name == "Skull":
-            named_color = (0.745, 0.749, 0.773)  # #BEBFC5
-        elif name == "Mandible":
-            named_color = (0.698, 0.745, 0.710)  # #B2BEB5
-        else:
-            named_color = (0.667, 0.596, 0.663)  # #AA98A9
+        named_color = SEGMENT_COLORS.get(name, segment_color(name))
         add_final_segment(name, mask, named_color, visible=True)
     if BONE_TOOL == "core":
         for name, mask in sorted(core_bone_masks.items()):
@@ -402,30 +397,18 @@ def create_bone_from_totalsegmentator(
                 add_final_segment(name, mask, segment_color(name), visible=True)
     for name, mask in sorted(moose_masks.items()):
         if np.any(mask):
-            # Keep individual MOOSE structures visually distinct using only
-            # medium-to-dark gray shades. Cervical, thoracic/lumbar and the
+            # Keep individual MOOSE structures visually distinct with the
+            # shared dark family palette. Cervical, thoracic/lumbar and the
             # left/right rib families remain independently identifiable.
-            if name.startswith("vertebrae_"):
-                level = name.split("_")[-1]
-                number = int(level[1:]) if level[1:].isdigit() else 0
-                vertebra_palette = ((0.667, 0.596, 0.663), (0.698, 0.745, 0.710), (0.596, 0.506, 0.482), (0.745, 0.749, 0.773))
-                moose_color = vertebra_palette[number % len(vertebra_palette)]
-            elif name.startswith("rib_left_"):
-                number = int(name.rsplit("_", 1)[-1])
-                left_rib_palette = ((0.569, 0.639, 0.690), (0.604, 0.667, 0.714), (0.667, 0.596, 0.663), (0.698, 0.745, 0.710))
-                moose_color = left_rib_palette[number % len(left_rib_palette)]
-            else:
-                number = int(name.rsplit("_", 1)[-1]) if name.rsplit("_", 1)[-1].isdigit() else 0
-                right_rib_palette = ((0.549, 0.573, 0.675), (0.596, 0.624, 0.722), (0.667, 0.596, 0.663), (0.698, 0.745, 0.710))
-                moose_color = right_rib_palette[number % len(right_rib_palette)]
+            moose_color = SEGMENT_COLORS.get(name, segment_color(name))
             add_final_segment(name, mask, moose_color, visible=True)
     eye_output_names = {
-        "eye_left": ("Eye_L", (0.35, 0.82, 0.92)),
-        "eye_right": ("Eye_R", (0.25, 0.65, 0.85)),
-        "eye_lens_left": ("EyeLens_L", (0.28, 0.74, 0.78)),
-        "eye_lens_right": ("EyeLens_R", (0.22, 0.60, 0.68)),
-        "optic_nerve_left": ("OpticNerve_L", (0.38, 0.70, 0.86)),
-        "optic_nerve_right": ("OpticNerve_R", (0.30, 0.56, 0.76)),
+        "eye_left": ("Eye_L", SEGMENT_COLORS["Eye_L"]),
+        "eye_right": ("Eye_R", SEGMENT_COLORS["Eye_R"]),
+        "eye_lens_left": ("EyeLens_L", SEGMENT_COLORS["EyeLens_L"]),
+        "eye_lens_right": ("EyeLens_R", SEGMENT_COLORS["EyeLens_R"]),
+        "optic_nerve_left": ("OpticNerve_L", SEGMENT_COLORS["OpticNerve_L"]),
+        "optic_nerve_right": ("OpticNerve_R", SEGMENT_COLORS["OpticNerve_R"]),
     }
     for source_name, (output_name, output_color) in eye_output_names.items():
         component_mask = eye_component_masks[source_name]
@@ -434,12 +417,12 @@ def create_bone_from_totalsegmentator(
     optional_eye_labels = eye_label_names - required_eye_labels - eye_labels_found
     if optional_eye_labels:
         print("Optional eye components unavailable; continuing without: %s" % ", ".join(sorted(optional_eye_labels)))
-    add_final_segment("Parotid_L", parotid_mask["left"], (0.95, 0.65, 0.35))
-    add_final_segment("Parotid_R", parotid_mask["right"], (0.85, 0.45, 0.25))
-    add_final_segment("InternalJugular_L", jugular_veins_mask["left"], (0.85, 0.25, 0.35))
-    add_final_segment("InternalJugular_R", jugular_veins_mask["right"], (0.65, 0.15, 0.25))
+    add_final_segment("Parotid_L", parotid_mask["left"], SEGMENT_COLORS["Parotid_L"])
+    add_final_segment("Parotid_R", parotid_mask["right"], SEGMENT_COLORS["Parotid_R"])
+    add_final_segment("InternalJugular_L", jugular_veins_mask["left"], SEGMENT_COLORS["InternalJugular_L"])
+    add_final_segment("InternalJugular_R", jugular_veins_mask["right"], SEGMENT_COLORS["InternalJugular_R"])
     for name, mask in specialist_masks.items():
-        add_final_segment(name, mask, (0.8, 0.35, 0.25), visible=True)
+        add_final_segment(name, mask, SEGMENT_COLORS.get(name, segment_color(name)), visible=True)
     print(
         "Bone created from selected TotalSegmentator labels: %s"
         % ", ".join(sorted(labels_used))
