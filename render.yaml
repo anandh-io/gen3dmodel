@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: gen3dmodel-api
+    runtime: python
+    buildCommand: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+    startCommand: uvicorn api.index:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: SOLIDBODY_API_TOKEN
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DATABASE
+        value: Gen3DModel
+      - key: GEN3DMODEL_DOWNLOAD_USERNAME
+        value: gen3dmodel
+      - key: GEN3DMODEL_PUBLIC_URL
+        sync: false

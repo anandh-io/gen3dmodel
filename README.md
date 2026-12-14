@@ -82,6 +82,21 @@ For Vercel, deploy this directory using `vercel.json` and set environment variab
 
 See [API reference](docs/API.md) and [extension installation](extension/README.md). Changing code requires redeployment before hosted downloads reflect it. Changing the deployment URL requires downloading the module again.
 
+### Deploy on Render
+
+This repository includes `render.yaml` for a Render web service. Create a new
+Blueprint from the repository, or create a Python web service with:
+
+```text
+Build command: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+Start command: uvicorn api.index:app --host 0.0.0.0 --port $PORT
+Health check: /health
+```
+
+Set `SOLIDBODY_API_TOKEN` and `MONGODB_URI` as secret environment variables in
+Render. `MONGODB_DATABASE` defaults to `Gen3DModel`; do not commit credentials
+to the repository. Render supplies `PORT` automatically.
+
 Use **Results > Export Dataset** for patient-numbered nnU-Net CT/label pairs and
 original MRB scenes. See [dataset export](docs/DATASET_EXPORT.md) for folder layout,
 manual numbering, validation, and updating existing patients.

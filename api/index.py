@@ -23,6 +23,12 @@ app = FastAPI(title=NAME + " API", version="%.1f" % VERSION)
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+@app.get("/health")
+def health_check():
+    """Lightweight Render health check; does not require MongoDB or auth."""
+    return {"status": "ok", "service": NAME}
+
+
 def _authenticate(credentials):
     if credentials is None:
         raise HTTPException(status_code=401, detail="Invalid or missing bearer token", headers={"WWW-Authenticate": "Bearer"})
