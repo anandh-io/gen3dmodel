@@ -421,6 +421,14 @@ class MonitorPanel(qt.QWidget):
         self.eraseTool.connect("clicked()", lambda: self.activate_editor_effect("Erase"))
         self.undoTool.connect("clicked()", self.undo_editor)
         self.redoTool.connect("clicked()", self.redo_editor)
+        self.historyShortcuts = []
+        for button, key in ((self.undoTool, "Ctrl+Z"), (self.redoTool, "Ctrl+Y")):
+            shortcut = qt.QShortcut(qt.QKeySequence(key), button)
+            shortcut.setAutoRepeat(False)
+            trigger = lambda target=button: self._slice_shortcut(target, history=True)
+            shortcut.connect("activated()", trigger)
+            shortcut.connect("activatedAmbiguously()", trigger)
+            self.historyShortcuts.append(shortcut)
         # Application scope lets the tools work while the Red slice view has
         # focus.  The callbacks still verify that correction is active, so
         # these keys do not affect normal typing before a slice is started.
@@ -1439,12 +1447,12 @@ class MonitorPanel(qt.QWidget):
             self._update_editor_state()
             self._refresh_monitor_data()
 
-    def _slice_shortcut(self, button):
+    def _slice_shortcut(self, button, history=False):
         if not button.visible or not button.enabled:
             return
         if slicer.util.selectedModule() != "Gen3DMonitor":
             return
-        if button is not self.sliceActionButton and self.host.editor_state().get("active"):
+        if button is not self.sliceActionButton and self._slice_lock_active_for_ui() != history:
             return
         focus = qt.QApplication.focusWidget()
         if focus is not None and any(focus.inherits(kind) for kind in (
