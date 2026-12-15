@@ -75,15 +75,6 @@ ACKNOWLEDGEMENT_TEXT = """<p><b>%s</b> - Developed by Anandh S, IIT Madras.</p>
 ACKNOWLEDGEMENT_TEXT = ACKNOWLEDGEMENT_TEXT % DISPLAY_NAME
 
 
-class SessionToken:
-    """Plain session data, compatible with earlier server UI setText bindings."""
-    def __init__(self, text=""):
-        self.text = text
-
-    def setText(self, text):
-        self.text = text
-
-
 class AuthenticationError(RuntimeError):
     """The backend rejected the current processing key."""
 
@@ -93,7 +84,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch(path, token, payload=None):
+def fetch(path, payload=None):
     headers = {}
     data = None
     if payload is not None:
@@ -183,12 +174,6 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.panel = None
         self.pending = None
         self.results = queue.Queue()
-        self.healthResults = queue.Queue()
-        self.healthPending = False
-        self.authResults = queue.Queue()
-        self.authPending = False
-        self.token = SessionToken()
-        self._api_token = ""
         self.loadButton = qt.QPushButton("Reload")
         self.runButton = qt.QPushButton("Run")
         self.runButton.enabled = False
@@ -581,7 +566,6 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
     def request(self, path, payload, done):
         if self.pending is not None:
             raise RuntimeError("A request is already running")
-        token = "" if path == "/ui" else self.token.text.strip()
         self.pending = done
         self.loadButton.enabled = False
         self.runButton.enabled = False
@@ -589,85 +573,17 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         results = self.results
         def work():
             try:
-                response = fetch(path, token, payload)
+                response = fetch(path, payload)
                 results.put((True, response))
             except Exception as error:
                 results.put((False, error))
         threading.Thread(target=work, daemon=True).start()
-
-    def check_api_status(self, done):
-        """Check the lightweight server version endpoint without blocking UI."""
-        if self.healthPending:
-            return
-        self.healthPending = True
-        status_url = BASE_URL + "/version"
-        token = self.token.text.strip() if hasattr(self, "token") else ""
-        def work():
-            try:
-                headers = {"Accept": "application/json"}
-                if token:
-                    headers["Authorization"] = "Bearer " + token
-                request = Request(status_url, headers=headers)
-                with build_opener(NoRedirect()).open(request, timeout=3) as response:
-                    payload = json.loads(response.read(128 * 1024).decode("utf-8"))
-                    if payload.get("api") != NAME:
-                        raise RuntimeError("Unexpected API identity")
-                self.healthResults.put((done, True, payload))
-            except HTTPError as error:
-                self.healthResults.put((done, False, error))
-            except Exception as error:
-                self.healthResults.put((done, False, error))
-        threading.Thread(target=work, daemon=True).start()
-
-    def verify_access_key(self, access_key, done):
-        """Validate a team access key through the API without blocking Slicer."""
-        if self.authPending:
-            return
-        self.authPending = True
-        auth_url = BASE_URL + "/auth/verify"
-        payload = json.dumps({"access_key": access_key}, allow_nan=False).encode("utf-8")
-        def work():
-            try:
-                request = Request(auth_url, data=payload, headers={"Content-Type": "application/json", "Accept": "application/json"})
-                with build_opener(NoRedirect()).open(request, timeout=10) as response:
-                    value = json.loads(response.read(128 * 1024).decode("utf-8"))
-                    verified = bool(isinstance(value, dict) and value.get("verified"))
-                self.authResults.put((done, verified, value))
-            except Exception as error:
-                self.authResults.put((done, False, error))
-        threading.Thread(target=work, daemon=True).start()
-
-    def set_api_status(self, success):
-        if not hasattr(self, "apiStatus"):
-            return
-        if success:
-            self._header_status_offline = False
-            self.apiStatus.visible = True
-            self.apiStatusBlink.start()
-            self.apiStatus.setStyleSheet("QLabel#Gen3DHeaderStatus { background: #22C55E; border: 1px solid #86EFAC; border-radius: 4px; }")
-            self.apiStatus.setToolTip("API online")
-        else:
-            self._header_status_offline = True
-            self.apiStatus.visible = True
-            self.apiStatusBlink.start()
-            self.apiStatus.setStyleSheet("QLabel#Gen3DHeaderStatus { background: #EF4444; border: 1px solid #FCA5A5; border-radius: 4px; }")
-            self.apiStatus.setToolTip("API offline or unavailable")
-
-    def _blink_header_status(self):
-        if hasattr(self, "apiStatus"):
-            self.apiStatus.visible = not self.apiStatus.visible
 
     def load_ui(self):
         try:
             self.loading.show()
             self.loadingTimer.start()
             self.status.hide()
-            key = getattr(self, "_api_token", "")
-            try:
-                key = self.token.text
-            except (RuntimeError, ValueError, AttributeError):
-                pass
-            self.token = SessionToken(key)
             self.request("/ui", None, self.install_ui)
             self.status.text = ""
         except Exception as error:
@@ -708,20 +624,6 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         if getattr(self, "moduleActive", False):
             self.theme_popups()
             self.refresh_ct_availability()
-        try:
-            while True:
-                callback, success, value = self.authResults.get_nowait()
-                self.authPending = False
-                callback(success, value)
-        except queue.Empty:
-            pass
-        try:
-            while True:
-                callback, success, value = self.healthResults.get_nowait()
-                self.healthPending = False
-                callback(success, value)
-        except queue.Empty:
-            pass
         try:
             success, value = self.results.get_nowait()
         except queue.Empty:
@@ -776,5 +678,3 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         self.loadingTimer.stop()
         self.timer.stop()
         self.pending = None
-        self.token.text = ""
-        self._api_token = ""
