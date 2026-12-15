@@ -775,7 +775,9 @@ class Panel(qt.QWidget):
             prompt.setTextValue(suggested or "")
             while prompt.exec_():
                 try:
-                    patient = DATASET_PATIENT_ID(prompt.textValue, True)
+                    # PythonQt can expose textValue as a getter or a string.
+                    value = prompt.textValue
+                    patient = DATASET_PATIENT_ID(value() if callable(value) else value, True)
                 except ValueError as error:
                     prompt.setLabelText(str(error))
                     continue
