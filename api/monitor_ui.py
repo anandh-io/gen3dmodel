@@ -322,15 +322,18 @@ class MonitorPanel(qt.QWidget):
         # can make standard arrow icons disappear on the blue navigation bar.
         self.previousSlice = qt.QPushButton("◀  Prev")
         self.nextSlice = qt.QPushButton("Next  ▶")
-        self.previousSlice.setToolTip("Previous slice (<)")
-        self.nextSlice.setToolTip("Next slice (>)")
+        self.previousSlice.setToolTip("Previous slice: comma (,) or <")
+        self.nextSlice.setToolTip("Next slice: period (.) or >")
         # Qt may report the symbol or the underlying shifted punctuation key.
         self.navigationShortcuts = []
-        for button, keys in ((self.previousSlice, ("<", "Shift+<", "Shift+,")),
-                             (self.nextSlice, (">", "Shift+>", "Shift+."))):
+        for button, keys in ((self.previousSlice, (qt.Qt.Key_Comma, "<", "Shift+<", "Shift+,")),
+                             (self.nextSlice, (qt.Qt.Key_Period, ">", "Shift+>", "Shift+."))):
             for key in keys:
                 navigation_key = qt.QShortcut(qt.QKeySequence(key), button)
-                navigation_key.connect("activated()", lambda target=button: self._slice_shortcut(target))
+                navigation_key.setAutoRepeat(False)
+                navigate = lambda target=button: self._slice_shortcut(target)
+                navigation_key.connect("activated()", navigate)
+                navigation_key.connect("activatedAmbiguously()", navigate)
                 self.navigationShortcuts.append(navigation_key)
         self.sliceInput = qt.QSpinBox()
         self.sliceInput.setRange(1, 999999)
@@ -1440,6 +1443,8 @@ class MonitorPanel(qt.QWidget):
         if not button.visible or not button.enabled:
             return
         if slicer.util.selectedModule() != "Gen3DMonitor":
+            return
+        if button is not self.sliceActionButton and self.host.editor_state().get("active"):
             return
         focus = qt.QApplication.focusWidget()
         if focus is not None and any(focus.inherits(kind) for kind in (
