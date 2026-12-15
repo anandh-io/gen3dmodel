@@ -247,7 +247,7 @@ class MonitorPanel(qt.QWidget):
                        self.actionImport, self.actionClose):
             button.setToolButtonStyle(qt.Qt.ToolButtonTextUnderIcon)
         self.actionLogout.text = "Logout"
-        self.actionReload.text = "Reload"
+        self.actionReload.text = "Reload\n(Ctrl + R)"
         self.actionSave.text = "Save"
         self.actionImport.text = "Import Scene"
         self.actionClose.text = "Close Scene"
@@ -278,11 +278,10 @@ class MonitorPanel(qt.QWidget):
             button.setMinimumHeight(60)
             button.setMaximumHeight(60)
             button.setLayoutDirection(qt.Qt.LeftToRight)
-        self.actionReload.setFixedHeight(48)
         for button in (self.actionLogout, self.actionReload, self.actionSave, self.actionImport, self.actionClose):
             button.setIconSize(qt.QSize(24, 24))
         reload_font = self.actionReload.font
-        reload_font.setPointSize(10)
+        reload_font.setPixelSize(12)
         self.actionReload.font = reload_font
         self.actionLogout.connect("clicked()", self.logout)
         self.actionReload.setIcon(self._custom_icon("reload", qt.QStyle.SP_BrowserReload))
