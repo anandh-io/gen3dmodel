@@ -380,7 +380,7 @@ class MonitorPanel(qt.QWidget):
         tool_grid.setColumnStretch(0, 1)
         tool_grid.setColumnStretch(1, 1)
         self.mouseTool = qt.QPushButton("Mouse\n(Q)")
-        self.mouseTool.setToolTip("Click a label in Red to select it. While painting or erasing, use Ctrl+click.")
+        self.mouseTool.setToolTip("Hover over a label in Red and press D to select it during slice correction.")
         self.paintTool = qt.QPushButton("Paint\n(A)")
         self.eraseTool = qt.QPushButton("Erase\n(S)")
         self.undoTool = qt.QPushButton("Undo\n(Ctrl+Z)")

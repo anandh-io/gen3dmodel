@@ -712,49 +712,45 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             pass
 
     def _remove_label_picker(self):
-        for interactor, tag in getattr(self, "_picker_observers", {}).values():
-            interactor.RemoveObserver(tag)
-        self._picker_observers = {}
-        self._pick_position = None
+        shortcut = getattr(self, "_label_shortcut", None)
+        if shortcut is not None:
+            shortcut.setEnabled(False)
+            shortcut.deleteLater()
+            self._label_shortcut = None
 
     def cleanup(self):
         self._remove_label_picker()
 
-    def _install_label_picker(self, view):
+    def exit(self):
         self._remove_label_picker()
-        try:
-            interactor = view.renderWindow().GetInteractor()
-            for event in ("LeftButtonPressEvent", "LeftButtonReleaseEvent", "MouseMoveEvent"):
-                tag = interactor.AddObserver(event, self._on_label_click, 2.0)
-                self._picker_observers[event] = (interactor, tag)
-                if interactor.GetCommand(tag) is None:
-                    raise RuntimeError("Interactor cannot consume selection clicks")
-        except Exception as error:
-            self._remove_label_picker()
-            print("[Gen3DMonitor] Label picker unavailable: %s" % error)
 
-    def _on_label_click(self, interactor, event):
-        # Consume the entire pick gesture before Segment Editor can start a stroke.
-        if event == "LeftButtonPressEvent":
-            self._pick_position = None
-            if (not self._slice_lock_active or self._editor_parameter_node is None
-                    or interactor.GetShiftKey() or interactor.GetAltKey()
-                    or (self._active_editor_effect and not interactor.GetControlKey())
-                    or slicer.util.selectedModule() != NAME):
+    def enter(self):
+        if getattr(self, "_slice_lock_active", False):
+            self._install_label_picker()
+
+    def _install_label_picker(self):
+        self._remove_label_picker()
+        shortcut = qt.QShortcut(qt.QKeySequence("D"), self.parent)
+        shortcut.setAutoRepeat(False)
+        shortcut.connect("activated()", self._pick_hovered_label)
+        self._label_shortcut = shortcut
+
+    def _pick_hovered_label(self):
+        if (not self._slice_lock_active or self._editor_parameter_node is None
+                or slicer.util.selectedModule() != NAME):
+            return
+        try:
+            view = self._slice_view().sliceView()
+            point = view.mapFromGlobal(qt.QCursor.pos())
+            if not view.rect.contains(point):
                 return
-            self._pick_position = interactor.GetEventPosition()
-        if self._pick_position is None:
-            return
-        # The three observers share this callback but each has its own command.
-        interactor.GetCommand(self._picker_observers[event][1]).AbortFlagOn()
-        if event != "LeftButtonReleaseEvent":
-            return
-        position, self._pick_position = self._pick_position, None
-        if self._slice_lock_active and slicer.util.selectedModule() == NAME:
-            try:
-                self._pick_visible_label(position)
-            except Exception as error:
-                print("[Gen3DMonitor] Label selection failed: %s" % error)
+            # Convert logical Qt pixels to VTK pixels, including high-DPI displays.
+            width, height = view.renderWindow().GetSize()
+            x = int(point.x() * width / view.width)
+            y = height - 1 - int(point.y() * height / view.height)
+            self._pick_visible_label((x, y))
+        except Exception as error:
+            print("[Gen3DMonitor] Hover selection failed: %s" % error)
 
     def _pick_visible_label(self, position):
         widget = self._slice_view()
@@ -1117,7 +1113,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     self._editor_parameter_node.SetSelectedSegmentID(str(first_id))
         except Exception:
             pass
-        self._install_label_picker(widget.sliceView())
+        self._install_label_picker()
         self._update_editor_metadata(touch_updated=False, start_slice=index, current_slice=index)
         return True
 
