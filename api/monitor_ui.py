@@ -322,6 +322,16 @@ class MonitorPanel(qt.QWidget):
         # can make standard arrow icons disappear on the blue navigation bar.
         self.previousSlice = qt.QPushButton("◀  Prev")
         self.nextSlice = qt.QPushButton("Next  ▶")
+        self.previousSlice.setToolTip("Previous slice (<)")
+        self.nextSlice.setToolTip("Next slice (>)")
+        # Qt may report the symbol or the underlying shifted punctuation key.
+        self.navigationShortcuts = []
+        for button, keys in ((self.previousSlice, ("<", "Shift+<", "Shift+,")),
+                             (self.nextSlice, (">", "Shift+>", "Shift+."))):
+            for key in keys:
+                navigation_key = qt.QShortcut(qt.QKeySequence(key), button)
+                navigation_key.connect("activated()", lambda target=button: self._slice_shortcut(target))
+                self.navigationShortcuts.append(navigation_key)
         self.sliceInput = qt.QSpinBox()
         self.sliceInput.setRange(1, 999999)
         self.sliceInput.setAlignment(qt.Qt.AlignCenter)
@@ -353,6 +363,9 @@ class MonitorPanel(qt.QWidget):
         self.sliceActionButton.setMinimumHeight(36)
         self.sliceActionButton.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Fixed)
         self.sliceActionButton.connect("clicked()", self.toggle_slice)
+        self.sliceShortcut = qt.QShortcut(qt.QKeySequence("Space"), self.sliceActionButton)
+        self.sliceShortcut.setAutoRepeat(False)
+        self.sliceShortcut.connect("activated()", lambda: self._slice_shortcut(self.sliceActionButton))
         range_row.addWidget(self.sliceActionButton)
         editor_layout.addLayout(range_row)
         editor_controls = qt.QHBoxLayout()
@@ -1368,7 +1381,7 @@ class MonitorPanel(qt.QWidget):
             self._apply_tool_styles()
             self.brushSizeRow.visible = False
         if active:
-            self.sliceActionButton.text = "Stop Slice"
+            self.sliceActionButton.text = "Stop Slice (Space)"
             self.sliceActionButton.setIcon(self._custom_icon("stop", qt.QStyle.SP_MediaStop))
             self.sliceActionButton.setStyleSheet("QPushButton { background: #DC2626; color: white; border: 1px solid #B91C1C; border-radius: 6px; padding: 5px 12px; font-weight: 600; } QPushButton:hover { background: #B91C1C; border: 2px solid #7F1D1D; }")
         else:
@@ -1422,6 +1435,17 @@ class MonitorPanel(qt.QWidget):
                 clearer(self.segmentEditorWidget)
             self._update_editor_state()
             self._refresh_monitor_data()
+
+    def _slice_shortcut(self, button):
+        if not button.visible or not button.enabled:
+            return
+        if slicer.util.selectedModule() != "Gen3DMonitor":
+            return
+        focus = qt.QApplication.focusWidget()
+        if focus is not None and any(focus.inherits(kind) for kind in (
+                "QLineEdit", "QTextEdit", "QPlainTextEdit")):
+            return
+        button.click()
 
     def toggle_slice(self):
         try:
