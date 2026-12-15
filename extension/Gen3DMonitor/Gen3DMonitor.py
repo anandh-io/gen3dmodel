@@ -679,6 +679,10 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             except Exception:
                 pass
 
+    @staticmethod
+    def _editable_segment(segment):
+        return segment is not None and str(segment.GetName()).strip().casefold() not in ("body", "support")
+
     def editor_segment_choices(self):
         segmentation = self._solidbody_segmentation()
         if segmentation is None:
@@ -689,15 +693,24 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         for i in range(ids.GetNumberOfValues()):
             segment_id = ids.GetValue(i)
             segment = segmentation.GetSegmentation().GetSegment(segment_id)
-            color = segment.GetColor() if segment is not None else (0.6, 0.6, 0.6)
-            choices.append((segment_id, segment.GetName() if segment is not None else segment_id, color))
+            if self._editable_segment(segment):
+                choices.append((segment_id, segment.GetName(), segment.GetColor()))
         return choices
 
     def select_editor_segment(self, segment_id):
-        if self._editor_parameter_node is not None and segment_id:
+        node = self._solidbody_segmentation()
+        if node is None or not segment_id or self._editor_parameter_node is None:
+            return
+        if self._editable_segment(node.GetSegmentation().GetSegment(str(segment_id))):
             self._editor_parameter_node.SetSelectedSegmentID(str(segment_id))
 
     def set_editor_effect(self, editor_widget, effect_name):
+        if effect_name in ("Paint", "Erase"):
+            editor = self._editor_parameter_node
+            sid = editor.GetSelectedSegmentID() if editor is not None else None
+            node = self._solidbody_segmentation()
+            if not sid or node is None or not self._editable_segment(node.GetSegmentation().GetSegment(sid)):
+                effect_name = None
         self._active_editor_effect = str(effect_name or "")
         try:
             setter = getattr(editor_widget, "setActiveEffectByName", None)
@@ -774,15 +787,16 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             "vtkMRMLSegmentationsDisplayableManager2D")
         ids = vtk.vtkStringArray()
         manager.GetVisibleSegmentsForPosition(ras, segmentation.GetDisplayNode(), ids)
-        if not ids.GetNumberOfValues():
+        editable = [ids.GetValue(i) for i in range(ids.GetNumberOfValues())
+                    if self._editable_segment(segmentation.GetSegmentation().GetSegment(ids.GetValue(i)))]
+        if not editable:
             return
-        segment_id = ids.GetValue(0)
-        if ids.GetNumberOfValues() > 1:
+        segment_id = editable[0]
+        if len(editable) > 1:
             menu = qt.QMenu(widget)
             try:
                 choices = []
-                for index in range(ids.GetNumberOfValues()):
-                    sid = ids.GetValue(index)
+                for sid in editable:
                     segment = segmentation.GetSegmentation().GetSegment(sid)
                     choices.append((menu.addAction(segment.GetName()), sid))
                 action = menu.exec_(qt.QCursor.pos())
@@ -1112,17 +1126,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             self._set_editor_tools_enabled(editor_widget, True)
             editor_widget.setEnabled(True)
             self._lock_solidbody_selectors(editor_widget, True)
-        # Paint and Erase require a selected target segment.  If the custom
-        # remote label list was populated before the editor finished binding,
-        # select the first SolidBody segment as a safe default.
-        try:
-            if self._editor_parameter_node is not None and not self._editor_parameter_node.GetSelectedSegmentID():
-                segmentation = self._solidbody_segmentation()
-                if segmentation is not None and segmentation.GetSegmentation().GetNumberOfSegments() > 0:
-                    first_id = segmentation.GetSegmentation().GetNthSegmentID(0)
-                    self._editor_parameter_node.SetSelectedSegmentID(str(first_id))
-        except Exception:
-            pass
+        # Slicer may have auto-selected Body when binding the editor.
+        if self._editor_parameter_node is not None and segmentation is not None:
+            selected = self._editor_parameter_node.GetSelectedSegmentID()
+            if not selected or not self._editable_segment(segmentation.GetSegmentation().GetSegment(selected)):
+                choices = self.editor_segment_choices()
+                self._editor_parameter_node.SetSelectedSegmentID(choices[0][0] if choices else "")
         self._install_label_picker()
         self._update_editor_metadata(touch_updated=False, start_slice=index, current_slice=index)
         return True

@@ -1279,7 +1279,8 @@ class MonitorPanel(qt.QWidget):
         self._label_plane = None
         self._slice_labels = None
         self.labelSearch.clear()
-        self._label_choices = list(self.host.editor_segment_choices())
+        self._label_choices = [entry for entry in self.host.editor_segment_choices()
+                               if str(entry[1]).strip().casefold() not in ("body", "support")]
         self.labelList.clear()
         self._refresh_slice_labels(force=True)
 
@@ -1337,6 +1338,8 @@ class MonitorPanel(qt.QWidget):
                 return
             self._label_plane = key
             self._slice_labels = self._labels_on_plane(node, normal, offset)
+            if self._slice_labels is not None:
+                self._slice_labels.intersection_update(str(entry[0]) for entry in self._label_choices)
         except Exception as error:
             self._slice_labels = None
             if not getattr(self, "_label_filter_warned", False):
