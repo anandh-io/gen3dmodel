@@ -758,6 +758,36 @@ class Panel(qt.QWidget):
             popup.hide()
             popup.deleteLater()
 
+    def _scene_export_target(self, folder):
+        segmentation = self.segmentation_for_3d()
+        reference_id = segmentation.GetAttribute("SolidBody.InputVolumeID") if segmentation is not None else None
+        reference = slicer.mrmlScene.GetNodeByID(reference_id) if reference_id else None
+        volume = reference if reference is not None else self.input.currentNode()
+        prompt = qt.QInputDialog(self)
+        prompt.setWindowTitle("Export Scene")
+        prompt.setLabelText("Patient ID for HN_<ID>.mrb")
+        prompt.setOkButtonText("Save")
+        try:
+            try:
+                suggested = DATASET_SUGGEST_ID(volume, segmentation)
+            except Exception:
+                suggested = ""
+            prompt.setTextValue(suggested or "")
+            while prompt.exec_():
+                try:
+                    patient = DATASET_PATIENT_ID(prompt.textValue, True)
+                except ValueError as error:
+                    prompt.setLabelText(str(error))
+                    continue
+                target = Path(folder) / (patient + ".mrb")
+                if target.exists() and not slicer.util.confirmYesNoDisplay(
+                        "Replace the existing scene?\n%s" % target, windowTitle="Confirm scene replacement"):
+                    return None
+                return target
+            return None
+        finally:
+            prompt.deleteLater()
+
     def _apply_export(self):
         folder = self.exportPath.text.strip()
         if not folder:
@@ -772,7 +802,9 @@ class Panel(qt.QWidget):
                 self.export_dataset_dialog()
                 return
             if kind == "Scene":
-                target = Path(folder) / "Gen3DModel_scene.mrb"
+                target = self._scene_export_target(folder)
+                if target is None:
+                    return
                 with self._saving_popup("Saving scene…", "Writing the scene archive. Please keep Slicer open."):
                     target.parent.mkdir(parents=True, exist_ok=True)
                     if not slicer.util.saveScene(str(target)):

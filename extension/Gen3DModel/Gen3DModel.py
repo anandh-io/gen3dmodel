@@ -482,9 +482,13 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
                 panel.export_dataset_dialog()
                 return
             if export_type == "Scene":
-                scene_name = "Gen3DModel_scene.mrb"
-                slicer.util.saveScene(str(Path(folder) / scene_name))
-                slicer.util.infoDisplay("Scene exported to:\n%s" % (Path(folder) / scene_name), windowTitle=DISPLAY_NAME)
+                target = panel._scene_export_target(folder)
+                if target is None:
+                    return
+                with panel._saving_popup("Saving scene…", "Writing the scene archive. Please keep Slicer open."):
+                    if not slicer.util.saveScene(str(target)):
+                        raise RuntimeError("Slicer could not save the scene to %s." % target)
+                slicer.util.infoDisplay("Scene exported to:\n%s" % target, windowTitle=DISPLAY_NAME)
                 return
             segmentation = panel.segmentation_for_3d()
             if segmentation is None:
