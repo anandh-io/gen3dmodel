@@ -377,14 +377,14 @@ class MonitorPanel(qt.QWidget):
         label_column.setSpacing(0)
         self._slice_labels = None
         self._label_plane = None
-        self.showAllLabels = qt.QCheckBox("Show all labels")
-        self.showAllLabels.setToolTip("Include missing labels so you can paint them on this slice.")
+        self.labelLegend = qt.QLabel('<span style="color:#047857">Present</span> · <span style="color:#92400E">Absent</span>')
+        self.labelLegend.setToolTip("Absent labels can still be selected and painted on this slice.")
         label_header = qt.QHBoxLayout()
         self.sliceLabelCount = qt.QLabel("Slice labels: —")
         self.sliceLabelCount.setStyleSheet("font-weight: 600; color: #1E3A5F;")
         label_header.addWidget(self.sliceLabelCount)
         label_header.addStretch(1)
-        label_header.addWidget(self.showAllLabels)
+        label_header.addWidget(self.labelLegend)
         label_column.addLayout(label_header)
         self.labelSearch = qt.QLineEdit()
         self.labelSearch.setPlaceholderText("Search labels…")
@@ -395,9 +395,8 @@ class MonitorPanel(qt.QWidget):
         self.labelList = qt.QListWidget()
         self.labelList.setMinimumHeight(170)
         self.labelList.setMinimumWidth(220)
-        self.labelList.setStyleSheet("QListWidget { border: 1px solid #9CA3AF; border-top: 0px; border-radius: 0px 0px 6px 6px; background: #FFFFFF; } QListWidget::item { padding: 4px 7px; } QListWidget::item:selected { background: #1976D2; color: white; }")
+        self._style_label_selection(None)
         self.labelList.connect("currentRowChanged(int)", self.select_editor_label)
-        self.showAllLabels.connect("toggled(bool)", lambda checked: self._refresh_slice_labels(force=True))
         self.host._monitor_segment_selection_callback = self._select_label_segment
         label_column.addWidget(self.labelList)
         editor_controls.addLayout(label_column, 3)
@@ -1237,7 +1236,7 @@ class MonitorPanel(qt.QWidget):
         for widget in (
             self.previousSlice, self.sliceInput, self.nextSlice,
             self.sliceActionButton,
-            self.sliceLabelCount, self.showAllLabels, self.labelSearch, self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
+            self.sliceLabelCount, self.labelLegend, self.labelSearch, self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
             self.undoTool, self.redoTool,
         ):
             if widget is not None:
@@ -1276,14 +1275,35 @@ class MonitorPanel(qt.QWidget):
         self._label_plane = None
         self._slice_labels = None
         self.labelSearch.clear()
-        self.showAllLabels.setChecked(False)
-        choices = getattr(self.host, "editor_segment_choices", lambda: [])()
+        self._label_choices = list(self.host.editor_segment_choices())
+        self.labelList.clear()
+        self._refresh_slice_labels(force=True)
+
+    def _style_label_selection(self, present):
+        color = "#1976D2" if present is None else ("#047857" if present else "#92400E")
+        self.labelList.setStyleSheet(
+            "QListWidget { border: 1px solid #9CA3AF; border-top: 0px; border-radius: 0px 0px 6px 6px; background: #FFFFFF; }"
+            "QListWidget::item { padding: 4px 7px; } QListWidget::item:selected { background: %s; color: white; }" % color)
+
+    def _order_slice_labels(self):
+        current = self.labelList.currentItem()
+        selected = str(current.data(qt.Qt.UserRole)) if current is not None else None
+        choices = self._label_choices
+        if self._slice_labels is not None:
+            choices = sorted(choices, key=lambda entry: str(entry[0]) not in self._slice_labels)
         self.labelList.blockSignals(True)
         self.labelList.clear()
-        for entry in choices:
+        selected_row = -1
+        for row, entry in enumerate(choices):
             segment_id, name = entry[0], entry[1]
             item = qt.QListWidgetItem(str(name))
             item.setData(qt.Qt.UserRole, str(segment_id))
+            if str(segment_id) == selected:
+                selected_row = row
+            if self._slice_labels is not None:
+                present = str(segment_id) in self._slice_labels
+                item.setForeground(qt.QBrush(qt.QColor("#047857" if present else "#92400E")))
+                item.setToolTip("Present on this slice" if present else "Absent on this slice — select to paint")
             if len(entry) > 2:
                 try:
                     color = entry[2]
@@ -1293,25 +1313,22 @@ class MonitorPanel(qt.QWidget):
                 except Exception:
                     pass
             self.labelList.addItem(item)
-        if self.labelList.count > 0:
-            self.labelList.setCurrentRow(0)
+        self.labelList.setCurrentRow(selected_row)
         self.labelList.blockSignals(False)
-        # The first row is selected while signals are blocked above, so
-        # explicitly synchronize the real Segment Editor parameter node.
-        if self.labelList.count > 0:
-            self.select_editor_label(0)
-
-        self._filter_labels(str(self.labelSearch.text or ""))
+        if selected_row >= 0:
+            self.select_editor_label(selected_row)
+        self.labelList.scrollToTop()
 
     def _refresh_slice_labels(self, force=False):
         # Freeze membership during a stroke. Navigation and Stop Slice refresh it.
+        previous = self._slice_labels
         try:
             node = self.host._solidbody_segmentation()
             red = self.host._slice_view().sliceLogic().GetSliceNode()
             matrix = red.GetSliceToRAS()
             normal = tuple(matrix.GetElement(i, 2) for i in range(3))
             offset = sum(normal[i] * matrix.GetElement(i, 3) for i in range(3))
-            key = (node.GetID(), normal, offset, self.showAllLabels.checked)
+            key = (node.GetID(), normal, offset)
             if not force and key == self._label_plane:
                 return
             self._label_plane = key
@@ -1323,9 +1340,8 @@ class MonitorPanel(qt.QWidget):
                 self._label_filter_warned = True
         count = len(self._slice_labels) if self._slice_labels is not None else "—"
         self.sliceLabelCount.text = "Slice labels: %s" % count
-        self.showAllLabels.text = "Showing all labels" if self._slice_labels is None else "Show all labels"
-        self.labelSearch.setPlaceholderText(
-            "No labels on this slice" if self._slice_labels == set() and not self.showAllLabels.checked else "Search labels…")
+        if self.labelList.count == 0 or previous != self._slice_labels:
+            self._order_slice_labels()
         self._filter_labels(self.labelSearch.text)
 
     @staticmethod
@@ -1380,8 +1396,7 @@ class MonitorPanel(qt.QWidget):
         first_visible = -1
         for row in range(self.labelList.count):
             item = self.labelList.item(row)
-            on_slice = self.showAllLabels.checked or self._slice_labels is None or str(item.data(qt.Qt.UserRole)) in self._slice_labels
-            visible = on_slice and (not query or query in str(item.text()).lower())
+            visible = not query or query in str(item.text()).lower()
             item.setHidden(not visible)
             if visible and first_visible < 0:
                 first_visible = row
@@ -1408,6 +1423,7 @@ class MonitorPanel(qt.QWidget):
             item = self.labelList.item(row)
             segment_id = item.data(qt.Qt.UserRole)
             self.host.select_editor_segment(segment_id)
+            self._style_label_selection(None if self._slice_labels is None else str(segment_id) in self._slice_labels)
             self._update_paint_availability()
         except Exception:
             pass
@@ -1418,8 +1434,6 @@ class MonitorPanel(qt.QWidget):
             if str(item.data(qt.Qt.UserRole)) == str(segment_id):
                 if item.isHidden():
                     self.labelSearch.clear()
-                    if item.isHidden():
-                        self.showAllLabels.setChecked(True)
                 self.labelList.setCurrentRow(row)
                 self.labelList.scrollToItem(item)
                 return
