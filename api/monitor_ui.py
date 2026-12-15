@@ -380,6 +380,7 @@ class MonitorPanel(qt.QWidget):
         tool_grid.setColumnStretch(0, 1)
         tool_grid.setColumnStretch(1, 1)
         self.mouseTool = qt.QPushButton("Mouse\n(Q)")
+        self.mouseTool.setToolTip("Click a label in Red to select it. While painting or erasing, use Ctrl+click.")
         self.paintTool = qt.QPushButton("Paint\n(A)")
         self.eraseTool = qt.QPushButton("Erase\n(S)")
         self.undoTool = qt.QPushButton("Undo\n(Ctrl+Z)")
@@ -1289,6 +1290,8 @@ class MonitorPanel(qt.QWidget):
         for row in range(self.labelList.count):
             item = self.labelList.item(row)
             if str(item.data(qt.Qt.UserRole)) == str(segment_id):
+                if item.isHidden():
+                    self.labelSearch.clear()
                 self.labelList.setCurrentRow(row)
                 self.labelList.scrollToItem(item)
                 return
@@ -1409,6 +1412,7 @@ class MonitorPanel(qt.QWidget):
         starter = getattr(self.host, "start_slice_correction", None)
         if starter is not None and starter(self.segmentEditorWidget):
             self._update_editor_state()
+            self.activate_editor_effect(None)
 
     def end_slice(self):
         ender = getattr(self.host, "end_slice_correction", None)

@@ -33,9 +33,6 @@ class SliceWheelBlocker(qt.QObject):
                 if event.modifiers() != qt.Qt.NoModifier:
                     return False
                 return True
-            if event.type() == qt.QEvent.KeyPress and event.key() in (qt.Qt.Key_Return, qt.Qt.Key_Enter):
-                if self.host.select_segment_under_cursor(watched, event):
-                    return True
         except Exception:
             pass
         return False
@@ -266,6 +263,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def _reload_module(self):
         try:
+            self._remove_label_picker()
             importlib.invalidate_caches()
             loaded_module = sys.modules.get("Gen3DMonitor")
             if loaded_module is not None:
@@ -713,43 +711,84 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             pass
 
-    def select_segment_under_cursor(self, watched, event):
-        """Select the visible SolidBody segment under the cursor on Enter."""
-        if not self._slice_lock_active or self._editor_parameter_node is None:
-            return False
+    def _remove_label_picker(self):
+        for interactor, tag in getattr(self, "_picker_observers", {}).values():
+            interactor.RemoveObserver(tag)
+        self._picker_observers = {}
+        self._pick_position = None
+
+    def cleanup(self):
+        self._remove_label_picker()
+
+    def _install_label_picker(self, view):
+        self._remove_label_picker()
         try:
-            view = self._slice_view().sliceView()
-            point = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            xyz = view.convertDeviceToXYZ(point.x(), point.y())
-            ras = view.convertXYZToRAS(xyz)
-            if ras is None or len(ras) < 3:
-                return False
-            volume = self._source_volume()
-            segmentation = self._solidbody_segmentation()
-            if volume is None or segmentation is None:
-                return False
-            matrix = vtk.vtkMatrix4x4()
-            volume.GetRASToIJKMatrix(matrix)
-            ijk = [0.0, 0.0, 0.0, 1.0]
-            matrix.MultiplyPoint([float(ras[0]), float(ras[1]), float(ras[2]), 1.0], ijk)
-            i, j, k = (int(round(ijk[0])), int(round(ijk[1])), int(round(ijk[2])))
-            image = volume.GetImageData()
-            dims = image.GetDimensions() if image is not None else (0, 0, 0)
-            if not (0 <= i < dims[0] and 0 <= j < dims[1] and 0 <= k < dims[2]):
-                return False
-            for index in range(segmentation.GetSegmentation().GetNumberOfSegments()):
-                segment = segmentation.GetSegmentation().GetNthSegment(index)
-                segment_id = segmentation.GetSegmentation().GetNthSegmentID(index)
-                labelmap = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, segment_id, volume)
-                if labelmap is not None and labelmap.shape[0] > k and labelmap.shape[1] > j and labelmap.shape[2] > i and bool(labelmap[k, j, i]):
-                    self.select_editor_segment(segment_id)
-                    callback = getattr(self, "_monitor_segment_selection_callback", None)
-                    if callback is not None:
-                        callback(segment_id)
-                    return True
-        except Exception:
-            return False
-        return False
+            interactor = view.renderWindow().GetInteractor()
+            for event in ("LeftButtonPressEvent", "LeftButtonReleaseEvent", "MouseMoveEvent"):
+                tag = interactor.AddObserver(event, self._on_label_click, 2.0)
+                self._picker_observers[event] = (interactor, tag)
+                if interactor.GetCommand(tag) is None:
+                    raise RuntimeError("Interactor cannot consume selection clicks")
+        except Exception as error:
+            self._remove_label_picker()
+            print("[Gen3DMonitor] Label picker unavailable: %s" % error)
+
+    def _on_label_click(self, interactor, event):
+        # Consume the entire pick gesture before Segment Editor can start a stroke.
+        if event == "LeftButtonPressEvent":
+            self._pick_position = None
+            if (not self._slice_lock_active or self._editor_parameter_node is None
+                    or interactor.GetShiftKey() or interactor.GetAltKey()
+                    or (self._active_editor_effect and not interactor.GetControlKey())
+                    or slicer.util.selectedModule() != NAME):
+                return
+            self._pick_position = interactor.GetEventPosition()
+        if self._pick_position is None:
+            return
+        # The three observers share this callback but each has its own command.
+        interactor.GetCommand(self._picker_observers[event][1]).AbortFlagOn()
+        if event != "LeftButtonReleaseEvent":
+            return
+        position, self._pick_position = self._pick_position, None
+        if self._slice_lock_active and slicer.util.selectedModule() == NAME:
+            try:
+                self._pick_visible_label(position)
+            except Exception as error:
+                print("[Gen3DMonitor] Label selection failed: %s" % error)
+
+    def _pick_visible_label(self, position):
+        widget = self._slice_view()
+        segmentation = self._solidbody_segmentation()
+        if widget is None or segmentation is None or segmentation.GetDisplayNode() is None:
+            return
+        # VTK event coordinates already use the slice's lower-left pixel origin.
+        matrix = widget.sliceLogic().GetSliceNode().GetXYToRAS()
+        ras = matrix.MultiplyPoint((position[0], position[1], 0, 1))[:3]
+        manager = widget.sliceView().displayableManagerByClassName(
+            "vtkMRMLSegmentationsDisplayableManager2D")
+        ids = vtk.vtkStringArray()
+        manager.GetVisibleSegmentsForPosition(ras, segmentation.GetDisplayNode(), ids)
+        if not ids.GetNumberOfValues():
+            return
+        segment_id = ids.GetValue(0)
+        if ids.GetNumberOfValues() > 1:
+            menu = qt.QMenu(widget)
+            try:
+                choices = []
+                for index in range(ids.GetNumberOfValues()):
+                    sid = ids.GetValue(index)
+                    segment = segmentation.GetSegmentation().GetSegment(sid)
+                    choices.append((menu.addAction(segment.GetName()), sid))
+                action = menu.exec_(qt.QCursor.pos())
+                segment_id = next((sid for item, sid in choices if item == action), None)
+            finally:
+                menu.deleteLater()
+        if not segment_id or not self._slice_lock_active:
+            return
+        self.select_editor_segment(segment_id)
+        callback = getattr(self, "_monitor_segment_selection_callback", None)
+        if callback:
+            callback(segment_id)
 
     def clear_editor_effect(self, editor_widget):
         self.set_editor_effect(editor_widget, None)
@@ -1078,10 +1117,12 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     self._editor_parameter_node.SetSelectedSegmentID(str(first_id))
         except Exception:
             pass
+        self._install_label_picker(widget.sliceView())
         self._update_editor_metadata(touch_updated=False, start_slice=index, current_slice=index)
         return True
 
     def end_slice_correction(self, editor_widget=None):
+        self._remove_label_picker()
         if not self._slice_lock_active or self._slice_active_index is None:
             return False
         self._editor_touch_timer.stop()
