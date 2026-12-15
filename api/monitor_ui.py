@@ -286,13 +286,15 @@ class MonitorPanel(qt.QWidget):
         self.actionReload.font = reload_font
         self.actionLogout.connect("clicked()", self.logout)
         self.actionReload.setIcon(self._custom_icon("reload", qt.QStyle.SP_BrowserReload))
-        self.actionReload.setToolTip("Reload the extension and latest UI from the API")
+        self.actionReload.setToolTip("Reload the installed extension and latest API UI (Ctrl+R)")
         self.actionReload.connect("clicked()", self.reload_ui)
+        self.reloadShortcut = qt.QShortcut(qt.QKeySequence("Ctrl+R"), self.actionReload)
+        self.reloadShortcut.setAutoRepeat(False)
+        self.reloadShortcut.connect("activated()", self._reload_shortcut)
+        self.reloadShortcut.connect("activatedAmbiguously()", self._reload_shortcut)
         self.actionSave.connect("clicked()", self.save_scene)
         self.actionImport.connect("clicked()", self.import_scene)
         self.actionClose.connect("clicked()", self.close_scene)
-        # Save and Reload are intentionally button-only actions.  Do not
-        # install application-wide keyboard shortcuts for either operation.
         action_row_layout.addWidget(self.actionLogout)
         action_row_layout.addWidget(self.actionReload)
         action_row_layout.addWidget(self.actionSave)
@@ -377,15 +379,9 @@ class MonitorPanel(qt.QWidget):
         label_column.setSpacing(0)
         self._slice_labels = None
         self._label_plane = None
-        self.labelLegend = qt.QLabel('<span style="color:#047857">Present</span> · <span style="color:#92400E">Absent</span>')
-        self.labelLegend.setToolTip("Absent labels can still be selected and painted on this slice.")
-        label_header = qt.QHBoxLayout()
         self.sliceLabelCount = qt.QLabel("Slice labels: —")
         self.sliceLabelCount.setStyleSheet("font-weight: 600; color: #1E3A5F;")
-        label_header.addWidget(self.sliceLabelCount)
-        label_header.addStretch(1)
-        label_header.addWidget(self.labelLegend)
-        label_column.addLayout(label_header)
+        label_column.addWidget(self.sliceLabelCount)
         self.labelSearch = qt.QLineEdit()
         self.labelSearch.setPlaceholderText("Search labels…")
         self.labelSearch.setMinimumHeight(28)
@@ -747,14 +743,23 @@ class MonitorPanel(qt.QWidget):
         except Exception:
             self.updateInfo.text = "Local: —    Global: —"
 
+    def _reload_shortcut(self):
+        if (self.actionReload.visible and self.actionReload.enabled
+                and slicer.util.selectedModule() == "Gen3DMonitor"):
+            self.actionReload.click()
+
     def reload_ui(self):
+        if not self.actionReload.enabled:
+            return
+        if self._slice_lock_active_for_ui():
+            self.end_slice()
         settings = slicer.app.settings()
         settings.setValue("Gen3DMonitor/SessionActive", "1")
         settings.setValue("Gen3DMonitor/SessionId", self._monitor_session_id)
         reloader = getattr(self.host, "reload_monitor_ui", None)
         if reloader is not None:
             self.actionReload.enabled = False
-            self.actionReload.text = "Reload"
+            self.actionReload.text = "Reloading…"
             reloader()
 
     def _refresh_metadata_clock(self):
@@ -1236,7 +1241,7 @@ class MonitorPanel(qt.QWidget):
         for widget in (
             self.previousSlice, self.sliceInput, self.nextSlice,
             self.sliceActionButton,
-            self.sliceLabelCount, self.labelLegend, self.labelSearch, self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
+            self.sliceLabelCount, self.labelSearch, self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
             self.undoTool, self.redoTool,
         ):
             if widget is not None:

@@ -2,7 +2,6 @@
 import json
 import importlib
 import queue
-import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -265,15 +264,15 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         try:
             self._remove_label_picker()
             importlib.invalidate_caches()
-            loaded_module = sys.modules.get("Gen3DMonitor")
-            if loaded_module is not None:
-                importlib.reload(loaded_module)
             slicer.util.reloadScriptedModule("Gen3DMonitor")
             # Selecting after the reload gives Slicer a fresh widget instance;
             # the delayed call avoids re-entering the current Qt callback.
             qt.QTimer.singleShot(150, lambda: slicer.util.selectModule("Gen3DMonitor"))
         except Exception as error:
             print("[Gen3DMonitor] Reload failed: %s" % error)
+            if getattr(self, "panel", None) is not None:
+                self.panel.actionReload.text = "Reload"
+                self.panel.actionReload.enabled = True
             self.loadingText.text = "Could not reload Gen3DMonitor: %s" % self._friendly_network_error(error)
             self.loading.visible = True
 
@@ -720,6 +719,17 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
 
     def cleanup(self):
         self._remove_label_picker()
+        panel = getattr(self, "panel", None)
+        for owner, names in ((self, ("timer", "_slice_lock_timer", "_editor_touch_timer")),
+                             (panel, ("metadataTimer", "syncTimer", "statusTimer"))):
+            for name in names:
+                timer = getattr(owner, name, None)
+                if timer is not None:
+                    timer.stop()
+        slicer.app.disconnect("aboutToQuit()", self._on_application_quit)
+        if panel is not None:
+            panel.deleteLater()
+            self.panel = None
 
     def exit(self):
         self._remove_label_picker()
