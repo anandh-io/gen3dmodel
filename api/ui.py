@@ -838,9 +838,23 @@ class Panel(qt.QWidget):
 
 
     def reload_ui(self):
-        if getattr(self.host, "pending", None) is None:
-            self._set_reload_loading()
-            self.host.load_ui()
+        if self.host.pending is not None or not self.reload.enabled:
+            return
+        self._set_reload_loading()
+        # Let the button click finish before Slicer replaces this widget.
+        qt.QTimer.singleShot(0, self._reload_extension)
+
+    def _reload_extension(self):
+        self.reloadTimer.stop()
+        if self.host.pending is not None:
+            self._set_reload_ready()
+            return
+        try:
+            # The new host's _ensure_loaded() requests /ui once the CT is available.
+            slicer.util.reloadScriptedModule("Gen3DModel")
+        except Exception as error:
+            self._set_reload_ready()
+            slicer.util.errorDisplay("Could not reload Gen3DModel.\n%s" % error, windowTitle=DISPLAY_NAME)
 
     def _set_reload_ready(self):
         self.reloadTimer.stop()
