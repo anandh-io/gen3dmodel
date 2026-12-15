@@ -31,7 +31,6 @@ class MonitorPanel(qt.QWidget):
         self._token = ""
         self._operator_name = ""
         self._monitor_session_id = ""
-        self._save_on_logout = False
         self._last_sync_at = None
         self._verified = False
         self._logged_in = False
@@ -594,10 +593,9 @@ class MonitorPanel(qt.QWidget):
             self.loginButton.enabled = True
             self.authHint.text = "Token saved. Click Login to start monitoring."
             self.authHint.visible = True
-            settings = slicer.app.settings()
-            if str(settings.value("Gen3DMonitor/SessionActive", "0") or "0") == "1":
-                self._monitor_session_id = str(settings.value("Gen3DMonitor/SessionId", "") or "")
-                self._resume_existing_session = bool(self._monitor_session_id)
+            self._monitor_session_id = getattr(self.host, "_monitor_session_id", "")
+            if self._monitor_session_id:
+                self._resume_existing_session = True
                 self.login()
 
     def _action_popup(self, title, message, action_text):
@@ -752,9 +750,6 @@ class MonitorPanel(qt.QWidget):
             return
         if self._slice_lock_active_for_ui():
             self.end_slice()
-        settings = slicer.app.settings()
-        settings.setValue("Gen3DMonitor/SessionActive", "1")
-        settings.setValue("Gen3DMonitor/SessionId", self._monitor_session_id)
         reloader = getattr(self.host, "reload_monitor_ui", None)
         if reloader is not None:
             self.actionReload.enabled = False
@@ -876,7 +871,10 @@ class MonitorPanel(qt.QWidget):
             if not isinstance(session, dict):
                 session = {}
             self.sessionsTable.setItem(row, 0, qt.QTableWidgetItem(self._format_monitor_time(session.get("login_at"))))
-            self.sessionsTable.setItem(row, 1, qt.QTableWidgetItem(self._format_monitor_time(session.get("logout_at"))))
+            end = self._format_monitor_time(session.get("logout_at"))
+            if session.get("estimated"):
+                end += " (estimated)"
+            self.sessionsTable.setItem(row, 1, qt.QTableWidgetItem(end))
         self.sessionsSection.visible = True
 
     def _set_monitor_text(self, text):
@@ -980,10 +978,9 @@ class MonitorPanel(qt.QWidget):
             setter = getattr(self.host, "set_monitor_operator", None)
             if setter is not None and self._operator_name:
                 setter(self._operator_name)
-            settings = slicer.app.settings()
-            if str(settings.value("Gen3DMonitor/SessionActive", "0") or "0") == "1":
-                self._monitor_session_id = str(settings.value("Gen3DMonitor/SessionId", "") or "")
-                self._resume_existing_session = bool(self._monitor_session_id)
+            self._monitor_session_id = getattr(self.host, "_monitor_session_id", "")
+            if self._monitor_session_id:
+                self._resume_existing_session = True
                 self.login()
         else:
             print("[Gen3DMonitor] access-token verification failed: %s" % str(value))
@@ -1039,8 +1036,17 @@ class MonitorPanel(qt.QWidget):
         self.authHint.visible = True
 
     def login(self):
-        if not self._verified:
+        if not self._verified or self._logged_in:
             return
+        resume = bool(getattr(self, "_resume_existing_session", False))
+        self._resume_existing_session = False
+        if not resume:
+            try:
+                self._monitor_session_id = self.host.monitor_login(self._token, self._monitor_login_result) or ""
+            except Exception as error:
+                self.authHint.text = "Cannot start a local session: %s" % error
+                self.authHint.visible = True
+                return
         self._logged_in = True
         setter = getattr(self.host, "set_monitor_operator", None)
         if setter is not None and getattr(self, "_operator_name", ""):
@@ -1063,14 +1069,10 @@ class MonitorPanel(qt.QWidget):
         self._status(True)
         self.syncTimer.start()
         self.statusTimer.start()
-        login_call = getattr(self.host, "monitor_login", None)
-        resume = bool(getattr(self, "_resume_existing_session", False))
-        self._resume_existing_session = False
-        if login_call is not None and not resume:
-            login_call(self._token, self._monitor_login_result)
         self._check_api_health()
         self._sync_monitor_data("login")
-        self._refresh_sessions()
+        if resume:
+            self._refresh_sessions()
         # After an automatic refresh/reload, restore the same session choice
         # that is shown after import instead of leaving a blank Editor area.
         if self.host.has_scene():
@@ -1080,8 +1082,9 @@ class MonitorPanel(qt.QWidget):
         if success and isinstance(value, dict) and value.get("recorded"):
             self._monitor_session_id = str(value.get("session_id") or "")
             setter = getattr(self.host, "set_monitor_session_id", None)
-            if setter is not None:
+            if setter is not None:  # Older installed clients
                 setter(self._monitor_session_id)
+            self._refresh_sessions()
             self._refresh_monitor_data()
         elif self._logged_in:
             self.authHint.text = "Login usage could not be recorded; monitoring remains active."
@@ -1099,10 +1102,11 @@ class MonitorPanel(qt.QWidget):
                     return
             else:
                 return
-        self._logout_usage_session()
-        settings = slicer.app.settings()
-        settings.setValue("Gen3DMonitor/SessionActive", "0")
-        settings.setValue("Gen3DMonitor/SessionId", "")
+        try:
+            self._logout_usage_session()
+        except OSError as error:
+            self.host.show_message("Logout", "Could not save the logout record locally. Please retry.\n%s" % error, True)
+            return
         self._sync_monitor_data("logout")
         self._logged_in = False
         sync_timer = getattr(self, "syncTimer", None)
@@ -1132,34 +1136,18 @@ class MonitorPanel(qt.QWidget):
         self._refresh_scene_actions()
 
     def _logout_usage_session(self):
-        if not getattr(self, "_monitor_session_id", "") or not getattr(self, "_token", ""):
+        if not self._monitor_session_id or not self._token:
             return
-        session_id = self._monitor_session_id
-        token = self._token
-        sender = getattr(self.host, "monitor_logout", None)
-        if sender is not None:
-            def completed(success, value):
-                if success and isinstance(value, dict):
-                    recorder = getattr(self.host, "record_monitor_logout", None)
-                    if recorder is not None:
-                        recorder(dict(value, session_id=session_id))
-                    # Refresh the current day's session table once after the
-                    # logout has been recorded. This replaces the old
-                    # per-second polling and avoids duplicate API requests.
-                    self._refresh_sessions()
-            try:
-                sender(token, session_id, completed)
-            except Exception:
-                pass
+        def completed(success, value):
+            if not success or not isinstance(value, dict) or not value.get("recorded"):
+                if not self._logged_in:
+                    self.authHint.text = "Logged out locally. The logout record will sync when connected."
+                    self.authHint.visible = True
+                return
+            if not self._logged_in:
+                self._refresh_sessions()
+        self.host.monitor_logout(self._token, self._monitor_session_id, completed)
         self._monitor_session_id = ""
-
-    def _monitor_logout_result(self, success, value):
-        if success and isinstance(value, dict):
-            recorder = getattr(self.host, "record_monitor_logout", None)
-            if recorder is not None:
-                recorder(dict(value, session_id=self._monitor_session_id))
-                if self._save_on_logout and self.host.has_scene():
-                    self.host.save_scene()
 
     def save_scene(self):
         self.actionSave.text = "Saving..."

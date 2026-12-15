@@ -146,50 +146,68 @@ def _monitor_credential(access_token):
     )
 
 
+def _session_time(value):
+    now = datetime.now(timezone.utc)
+    if value:
+        try:
+            stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            if stamp.tzinfo:
+                now = min(now, stamp.astimezone(timezone.utc))
+        except (ValueError, OverflowError):
+            pass
+    return now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _record_session(body, closing):
+    body = body if isinstance(body, dict) else {}
+    record = _monitor_credential(body.get("access_token"))
+    if record is None:
+        return {"recorded": False, "verified": False}
+    raw_id = body.get("session_id")
+    if closing and not raw_id:
+        return {"recorded": False, "verified": True}
+    sid = str(uuid.UUID(str(raw_id))) if raw_id else str(uuid.uuid4())
+    usage = database().monitor_usage
+    owner = {"team_name": record.get("team_name", ""), "user_name": record.get("user_name", "")}
+    query = {**owner, "sessions.session_id": sid}
+    # A close may arrive before the login acknowledgement. Create the row
+    # once, even when the client retries an event after a lost response.
+    if not closing or body.get("login_at"):
+        started = _session_time(body.get("login_at"))
+        day = {**owner, "day": started[:10]}
+        usage.update_one(day, {"$setOnInsert": {**day, "role": record.get("role", "")}}, upsert=True)
+        entry = {"session_id": sid, "login_at": started, "logout_at": None}
+        usage.update_one({**day, "sessions.session_id": {"$ne": sid}}, {"$push": {"sessions": entry}})
+    projection = {"_id": 0, "sessions": {"$elemMatch": {"session_id": sid}}}
+    doc = usage.find_one(query, projection)
+    if not doc:
+        return {"recorded": False, "verified": True}
+    entry = doc["sessions"][0]
+    if closing and not entry.get("logout_at"):
+        reason = body.get("logout_reason")
+        if reason not in ("manual", "slicer_closed", "recovered"):
+            reason = "manual"
+        ended = max(entry["login_at"], _session_time(body.get("logout_at")))
+        usage.update_one(
+            {**owner, "sessions": {"$elemMatch": {"session_id": sid, "logout_at": None}}},
+            {"$set": {"sessions.$.logout_at": ended, "sessions.$.logout_reason": reason,
+                      "sessions.$.estimated": reason == "recovered"}})
+        entry = usage.find_one(query, projection)["sessions"][0]
+    return {**record, **entry, "verified": True, "recorded": not closing or bool(entry.get("logout_at"))}
+
+
 @app.post("/monitor/auth/login")
 async def record_monitor_login(request: Request):
-    """Create a server-side usage session for an authenticated operator."""
     try:
-        body = await request.json()
-        record = _monitor_credential(body.get("access_token") if isinstance(body, dict) else None)
-        if record is None:
-            return {"recorded": False, "verified": False}
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-        session_id = str(uuid.uuid4())
-        day = now[:10]
-        database().monitor_usage.update_one(
-            {"team_name": record.get("team_name", ""), "user_name": record.get("user_name", ""), "day": day},
-            {"$setOnInsert": {"team_name": record.get("team_name", ""), "user_name": record.get("user_name", ""), "role": record.get("role", ""), "day": day},
-             "$push": {"sessions": {"session_id": session_id, "login_at": now, "logout_at": None}}},
-            upsert=True,
-        )
-        return {"recorded": True, "verified": True, "session_id": session_id, "login_at": now, **record}
+        return _record_session(await request.json(), False)
     except Exception as error:
         raise HTTPException(status_code=503, detail="Usage log service is unavailable.") from error
 
 
 @app.post("/monitor/auth/logout")
 async def record_monitor_logout(request: Request):
-    """Close a previously recorded operator usage session."""
     try:
-        body = await request.json()
-        body = body if isinstance(body, dict) else {}
-        record = _monitor_credential(body.get("access_token"))
-        if record is None:
-            return {"recorded": False, "verified": False}
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-        usage = database().monitor_usage
-        session_id = str(body.get("session_id") or "")
-        # Match the same team and operator identity used when the session was
-        # created.  This avoids updating the wrong document (or no document)
-        # when usernames are reused across teams.
-        query = {
-            "team_name": record.get("team_name", ""),
-            "user_name": record.get("user_name", ""),
-            "sessions.session_id": session_id,
-        }
-        result = usage.update_one(query, {"$set": {"sessions.$.logout_at": now}})
-        return {"recorded": bool(result.modified_count), "verified": True, "logout_at": now, "session_id": session_id, **record}
+        return _record_session(await request.json(), True)
     except Exception as error:
         raise HTTPException(status_code=503, detail="Usage log service is unavailable.") from error
 

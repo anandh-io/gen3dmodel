@@ -1,5 +1,7 @@
 """Minimal API-owned clinical monitoring shell for 3D Slicer."""
 import json
+import hashlib
+import uuid
 import importlib
 import queue
 import threading
@@ -102,6 +104,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self.pending = False
         self._monitor_access_token = ""
         self._monitor_session_id = ""
+        self._init_sessions()
         self._active_scene_path = ""
         self._working_scene_path = ""
         self._slice_lock_active = False
@@ -313,20 +316,147 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._monitor_access_token = str(token or "").strip()
         self.request("/monitor/auth/verify", {"access_token": token}, callback)
 
-    def monitor_login(self, token, callback):
-        self.request("/monitor/auth/login", {"access_token": token}, callback)
+    @staticmethod
+    def _session_now():
+        return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
-    def set_monitor_session_id(self, session_id):
-        self._monitor_session_id = str(session_id or "")
+    def _init_sessions(self):
+        # Slicer's Python namespace survives Ctrl+R but not an application restart.
+        self._session_dir = Path(slicer.app.settings().fileName()).parent / "Gen3DMonitorSessions"
+        self._session_sending = set()
+        self._monitor_access_token = str(slicer.app.settings().value("Gen3DMonitor/AccessToken", "") or "")
+        self._session = getattr(slicer, "_gen3d_session", None)
+        if self._session:
+            self._monitor_session_id = self._session["session_id"]
+            self._monitor_access_token = slicer._gen3d_session_token
+        self._session_timer = qt.QTimer()
+        self._session_timer.setInterval(300000)
+        self._session_timer.connect("timeout()", self._session_checkpoint)
+        self._session_timer.start()
+        self._session_checkpoint()
+
+    def _write_session(self, event):
+        path = self._session_dir / (event["session_id"] + ".json")
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(event), encoding="utf-8")
+        temp.replace(path)
+
+    def _session_lock(self, sid):
+        self._session_dir.mkdir(parents=True, exist_ok=True)
+        lock = qt.QLockFile(str(self._session_dir / (sid + ".lock")))
+        # Never expire a lock based on age. An offline process can still be active.
+        lock.setStaleLockTime(0)
+        return lock if lock.tryLock(0) else None
+
+    def _session_checkpoint(self):
+        try:
+            if self._session:
+                self._session["last_seen"] = self._session_now()
+                self._write_session(self._session)
+                if not self._session.get("confirmed"):
+                    self._send_session(self._session)
+            token = self._monitor_access_token
+            if not token:
+                return
+            for path in self._session_dir.glob("*.json"):
+                if path.stem == self._monitor_session_id or path.stem in self._session_sending:
+                    continue
+                try:
+                    lock = self._session_lock(path.stem)
+                    if lock is None:
+                        continue
+                    try:
+                        event = json.loads(path.read_text(encoding="utf-8"))
+                        if event["session_id"] != path.stem or event["owner"] != hashlib.sha256(token.encode()).hexdigest():
+                            continue
+                        if not event.get("logout_at"):
+                            event.update(logout_at=event["last_seen"], logout_reason="recovered")
+                            self._write_session(event)
+                        self._send_session(event)
+                    finally:
+                        lock.unlock()
+                except (OSError, ValueError, KeyError) as error:
+                    print("[Gen3DMonitor] Session recovery deferred:", error)
+        except Exception as error:
+            print("[Gen3DMonitor] Session checkpoint deferred:", error)
+
+    def monitor_login(self, token, callback):
+        self._monitor_access_token = token
+        self._session_checkpoint()
+        if self._session:
+            return self._monitor_session_id
+        sid = str(uuid.uuid4())
+        now = self._session_now()
+        event = dict(session_id=sid, login_at=now, last_seen=now,
+                     owner=hashlib.sha256(token.encode()).hexdigest())
+        lock = self._session_lock(sid)
+        if lock is None:
+            raise RuntimeError("Could not start a local operator session.")
+        self._write_session(event)
+        slicer._gen3d_session_lock = lock
+        slicer._gen3d_session_token = token
+        slicer._gen3d_session = self._session = event
+        self._monitor_session_id = sid
+        self._send_session(event, callback)
+        return sid
+
+    def _send_session(self, event, callback=None, synchronous=False):
+        sid = event["session_id"]
+        closing = bool(event.get("logout_at"))
+        if sid in self._session_sending and not closing:
+            return
+        payload = {k: event[k] for k in ("session_id", "login_at", "logout_at", "logout_reason") if k in event}
+        payload["session_id"] = event.get("server_id", sid)
+        payload["access_token"] = self._monitor_access_token
+        path = "/monitor/auth/logout" if closing else "/monitor/auth/login"
+        self._session_sending.add(sid)
+
+        def completed(success, value):
+            self._session_sending.discard(sid)
+            # Older deployments generate their own ID. Keep it for logout
+            # while the local journal and UI continue using the original ID.
+            if (not closing and success and isinstance(value, dict) and value.get("recorded")
+                    and value.get("session_id") and value["session_id"] != sid):
+                event["server_id"] = value["session_id"]
+                self._write_session(event)
+                value = dict(value, session_id=sid)
+                if event.get("logout_at"):
+                    self._send_session(event)
+            ok = (success and isinstance(value, dict) and value.get("recorded")
+                  and value.get("session_id") == payload["session_id"] and (not closing or value.get("logout_at")))
+            if ok and closing:
+                (self._session_dir / (sid + ".json")).unlink(missing_ok=True)
+            elif ok and self._session is event:
+                event["confirmed"] = True
+            if callback and (closing or self._session is event):
+                callback(bool(ok), value)
+
+        try:
+            if synchronous:
+                request = Request(BASE_URL + path, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+                with build_opener(NoRedirect()).open(request, timeout=4) as response:
+                    completed(True, json.loads(response.read(1024 * 1024)))
+            else:
+                self.request(path, payload, completed)
+        except Exception:
+            completed(False, None)
+
+    def _finish_session(self, reason, callback=None):
+        if not self._session:
+            return
+        event = self._session
+        event.update(logout_at=self._session_now(), logout_reason=reason)
+        self._write_session(event)
+        self._monitor_session_id = ""
+        slicer._gen3d_session = self._session = None
+        slicer._gen3d_session_token = ""
+        slicer._gen3d_session_lock.unlock()
+        slicer._gen3d_session_lock = None
+        self._send_session(event, callback, synchronous=reason == "slicer_closed")
 
     def monitor_logout(self, token, session_id, callback=None):
-        self.request("/monitor/auth/logout", {"access_token": token, "session_id": session_id}, callback or (lambda success, value: None))
-
-    def monitor_logout_sync(self, token, session_id):
-        payload = json.dumps({"access_token": token, "session_id": session_id}, allow_nan=False).encode("utf-8")
-        request = Request(BASE_URL + "/monitor/auth/logout", data=payload, headers={"Accept": "application/json", "Content-Type": "application/json"})
-        with build_opener(NoRedirect()).open(request, timeout=4) as response:
-            return self._decode(response.read(1024 * 1024).decode("utf-8"))
+        if session_id == self._monitor_session_id:
+            self._finish_session("manual", callback)
 
     def monitor_sessions(self, token, callback):
         self.request("/monitor/sessions", {"access_token": token}, callback)
@@ -519,22 +649,14 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def _on_application_quit(self):
         """Persist the end time when Slicer exits with a saved scene open."""
         try:
-            try:
-                slicer.app.settings().setValue("Gen3DMonitor/SessionActive", "0")
-                slicer.app.settings().setValue("Gen3DMonitor/SessionId", "")
-            except Exception:
-                pass
-            # Close the server-side operator session before checking the
-            # scene.  Previously a scene-less/partially-cleared Slicer quit
-            # returned early and left the login row open forever.
-            if self._monitor_access_token and self._monitor_session_id:
-                self.monitor_logout_sync(self._monitor_access_token, self._monitor_session_id)
+            self._finish_session("slicer_closed")
+        except Exception as error:
+            print("[Gen3DMonitor] Session close deferred:", error)
+        try:
             if self._slice_lock_active:
                 self.end_slice_correction(None)
             if not self.has_scene() or not self.end_patient_session():
                 return
-            if self._monitor_access_token:
-                self.sync_monitor_data_sync(self._monitor_access_token, self.monitor_data(), "application_exit")
             filename = str(self._working_scene_path or "")
             if filename:
                 filename = str(self._monitoring_scene_path(filename))
@@ -544,6 +666,8 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     filename = str(self._monitoring_scene_path(source))
             if filename:
                 slicer.util.saveScene(filename)
+            if self._monitor_access_token:
+                self.sync_monitor_data_sync(self._monitor_access_token, self.monitor_data(), "application_exit")
         except Exception:
             # Application shutdown must never be blocked by monitoring.
             pass
@@ -733,7 +857,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def cleanup(self):
         self._remove_label_picker()
         panel = getattr(self, "panel", None)
-        for owner, names in ((self, ("timer", "_slice_lock_timer", "_editor_touch_timer")),
+        for owner, names in ((self, ("timer", "_session_timer", "_slice_lock_timer", "_editor_touch_timer")),
                              (panel, ("metadataTimer", "syncTimer", "statusTimer"))):
             for name in names:
                 timer = getattr(owner, name, None)
