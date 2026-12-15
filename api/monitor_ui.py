@@ -375,6 +375,17 @@ class MonitorPanel(qt.QWidget):
         editor_controls.setSpacing(10)
         label_column = qt.QVBoxLayout()
         label_column.setSpacing(0)
+        self._slice_labels = None
+        self._label_plane = None
+        self.showAllLabels = qt.QCheckBox("Show all labels")
+        self.showAllLabels.setToolTip("Include missing labels so you can paint them on this slice.")
+        label_header = qt.QHBoxLayout()
+        self.sliceLabelCount = qt.QLabel("Slice labels: —")
+        self.sliceLabelCount.setStyleSheet("font-weight: 600; color: #1E3A5F;")
+        label_header.addWidget(self.sliceLabelCount)
+        label_header.addStretch(1)
+        label_header.addWidget(self.showAllLabels)
+        label_column.addLayout(label_header)
         self.labelSearch = qt.QLineEdit()
         self.labelSearch.setPlaceholderText("Search labels…")
         self.labelSearch.setMinimumHeight(28)
@@ -386,6 +397,7 @@ class MonitorPanel(qt.QWidget):
         self.labelList.setMinimumWidth(220)
         self.labelList.setStyleSheet("QListWidget { border: 1px solid #9CA3AF; border-top: 0px; border-radius: 0px 0px 6px 6px; background: #FFFFFF; } QListWidget::item { padding: 4px 7px; } QListWidget::item:selected { background: #1976D2; color: white; }")
         self.labelList.connect("currentRowChanged(int)", self.select_editor_label)
+        self.showAllLabels.connect("toggled(bool)", lambda checked: self._refresh_slice_labels(force=True))
         self.host._monitor_segment_selection_callback = self._select_label_segment
         label_column.addWidget(self.labelList)
         editor_controls.addLayout(label_column, 3)
@@ -748,6 +760,8 @@ class MonitorPanel(qt.QWidget):
 
     def _refresh_metadata_clock(self):
         if self._logged_in and self.host.has_scene():
+            if self._editor_shown and not self.host._slice_lock_active:
+                self._refresh_slice_labels()
             self._refresh_scene_actions()
             self._refresh_monitor_data()
             self._refresh_sync_text()
@@ -1223,7 +1237,7 @@ class MonitorPanel(qt.QWidget):
         for widget in (
             self.previousSlice, self.sliceInput, self.nextSlice,
             self.sliceActionButton,
-            self.labelSearch, self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
+            self.sliceLabelCount, self.showAllLabels, self.labelSearch, self.labelList, self.mouseTool, self.paintTool, self.eraseTool,
             self.undoTool, self.redoTool,
         ):
             if widget is not None:
@@ -1259,6 +1273,10 @@ class MonitorPanel(qt.QWidget):
             pass
 
     def _populate_custom_labels(self):
+        self._label_plane = None
+        self._slice_labels = None
+        self.labelSearch.clear()
+        self.showAllLabels.setChecked(False)
         choices = getattr(self.host, "editor_segment_choices", lambda: [])()
         self.labelList.blockSignals(True)
         self.labelList.clear()
@@ -1285,20 +1303,103 @@ class MonitorPanel(qt.QWidget):
 
         self._filter_labels(str(self.labelSearch.text or ""))
 
+    def _refresh_slice_labels(self, force=False):
+        # Freeze membership during a stroke. Navigation and Stop Slice refresh it.
+        try:
+            node = self.host._solidbody_segmentation()
+            red = self.host._slice_view().sliceLogic().GetSliceNode()
+            matrix = red.GetSliceToRAS()
+            normal = tuple(matrix.GetElement(i, 2) for i in range(3))
+            offset = sum(normal[i] * matrix.GetElement(i, 3) for i in range(3))
+            key = (node.GetID(), normal, offset, self.showAllLabels.checked)
+            if not force and key == self._label_plane:
+                return
+            self._label_plane = key
+            self._slice_labels = self._labels_on_plane(node, normal, offset)
+        except Exception as error:
+            self._slice_labels = None
+            if not getattr(self, "_label_filter_warned", False):
+                print("[Gen3DMonitor] Showing all labels: %s" % error)
+                self._label_filter_warned = True
+        count = len(self._slice_labels) if self._slice_labels is not None else "—"
+        self.sliceLabelCount.text = "Slice labels: %s" % count
+        self.showAllLabels.text = "Showing all labels" if self._slice_labels is None else "Show all labels"
+        self.labelSearch.setPlaceholderText(
+            "No labels on this slice" if self._slice_labels == set() and not self.showAllLabels.checked else "Search labels…")
+        self._filter_labels(self.labelSearch.text)
+
+    @staticmethod
+    def _labels_on_plane(node, normal, offset):
+        import numpy as np
+        import vtk
+        from vtk.util.numpy_support import vtk_to_numpy
+
+        # Each shared layer can have its own cropped extent and orientation.
+        transform = vtk.vtkMatrix4x4()
+        transform.Identity()
+        parent = node.GetParentTransformNode()
+        if parent is not None and not parent.GetMatrixTransformToWorld(transform):
+            return None
+        segmentation = node.GetSegmentation()
+        layers = {}
+        present = set()
+        for index in range(segmentation.GetNumberOfSegments()):
+            sid = segmentation.GetNthSegmentID(index)
+            segment = segmentation.GetSegment(sid)
+            image = segment.GetRepresentation("Binary labelmap")
+            if image is None:
+                return None
+            if not image.GetNumberOfPoints():
+                continue
+            layer = image.GetAddressAsString("")
+            if layer not in layers:
+                local = vtk.vtkMatrix4x4()
+                image.GetImageToWorldMatrix(local)
+                world = vtk.vtkMatrix4x4()
+                vtk.vtkMatrix4x4.Multiply4x4(transform, local, world)
+                # Project the Red plane into this layer's voxel coordinates.
+                coeff = [sum(normal[r] * world.GetElement(r, c) for r in range(3)) for c in range(4)]
+                axes = [a for a in range(3) if abs(coeff[a]) > 1e-6]
+                if len(axes) != 1:
+                    return None  # Oblique cut: avoid hiding potentially present labels.
+                axis = axes[0]
+                extent = image.GetExtent()
+                plane = int(np.floor((offset - coeff[3]) / coeff[axis] + 0.5))
+                layers[layer] = set()
+                if extent[2*axis] <= plane <= extent[2*axis+1]:
+                    voxels = vtk_to_numpy(image.GetPointData().GetScalars()).reshape(image.GetDimensions()[::-1])
+                    section = voxels.take(plane - extent[2*axis], axis=2-axis)
+                    layers[layer] = set(np.unique(section))
+            if segment.GetLabelValue() in layers[layer]:
+                present.add(str(sid))
+        return present
+
     def _filter_labels(self, query):
         """Filter the custom segment list without changing segment IDs."""
         query = str(query or "").strip().lower()
         first_visible = -1
         for row in range(self.labelList.count):
             item = self.labelList.item(row)
-            visible = not query or query in str(item.text()).lower()
+            on_slice = self.showAllLabels.checked or self._slice_labels is None or str(item.data(qt.Qt.UserRole)) in self._slice_labels
+            visible = on_slice and (not query or query in str(item.text()).lower())
             item.setHidden(not visible)
             if visible and first_visible < 0:
                 first_visible = row
         current = self.labelList.currentRow
         current = int(current() if callable(current) else current)
-        if first_visible >= 0 and (current < 0 or self.labelList.item(current).isHidden()):
-            self.labelList.setCurrentRow(first_visible)
+        if current < 0 or self.labelList.item(current).isHidden():
+            if self.host._slice_lock_active:
+                self.activate_editor_effect(None)
+                self.labelList.setCurrentRow(-1)
+            else:
+                self.labelList.setCurrentRow(first_visible)
+        self._update_paint_availability()
+
+    def _update_paint_availability(self):
+        item = self.labelList.currentItem()
+        enabled = bool(self.host._slice_lock_active and item is not None and not item.isHidden())
+        self.paintTool.enabled = self.eraseTool.enabled = enabled
+        return enabled
 
     def select_editor_label(self, row):
         if row < 0:
@@ -1307,6 +1408,7 @@ class MonitorPanel(qt.QWidget):
             item = self.labelList.item(row)
             segment_id = item.data(qt.Qt.UserRole)
             self.host.select_editor_segment(segment_id)
+            self._update_paint_availability()
         except Exception:
             pass
 
@@ -1316,6 +1418,8 @@ class MonitorPanel(qt.QWidget):
             if str(item.data(qt.Qt.UserRole)) == str(segment_id):
                 if item.isHidden():
                     self.labelSearch.clear()
+                    if item.isHidden():
+                        self.showAllLabels.setChecked(True)
                 self.labelList.setCurrentRow(row)
                 self.labelList.scrollToItem(item)
                 return
@@ -1349,6 +1453,8 @@ class MonitorPanel(qt.QWidget):
 
     def activate_editor_effect(self, effect_name):
         if self._slice_lock_active_for_ui():
+            if effect_name and not self._update_paint_availability():
+                return
             self.host.set_editor_effect(self.segmentEditorWidget, effect_name)
             self._active_tool_name = {None: "Mouse", "Paint": "Paint", "Erase": "Erase"}.get(effect_name)
             self._apply_tool_styles()
@@ -1387,6 +1493,7 @@ class MonitorPanel(qt.QWidget):
         for button in (self.mouseTool, self.paintTool, self.eraseTool, self.undoTool, self.redoTool):
             button.enabled = active
         self.labelList.enabled = active
+        self._refresh_slice_labels(force=True)
         if not active:
             self._active_tool_name = None
             self._apply_tool_styles()
@@ -1409,7 +1516,7 @@ class MonitorPanel(qt.QWidget):
         # Keep the explicit selectors usable like the standard Slicer editor;
         # while timing is active, selection changes are ignored until End
         # Slice so the tracked correction target remains stable.
-        self.editorHint.text = "Correction active: scrolling is locked for this slice." if active else "Select Start Slice to begin correction timing."
+        self.editorHint.text = "Correction active: scrolling is locked for this slice." if self.host._slice_lock_active else "Select Start Slice to begin correction timing."
 
     def previous_slice(self):
         stepper = getattr(self.host, "step_slice", None)
