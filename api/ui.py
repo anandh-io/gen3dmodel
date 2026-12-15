@@ -1,5 +1,6 @@
 """Server-owned Slicer panel. METADATA is supplied by GET /ui."""
 import json
+from contextlib import contextmanager
 import time
 import importlib.util
 import sys
@@ -726,20 +727,66 @@ class Panel(qt.QWidget):
             self.exportPath.text = selected
             slicer.app.settings().setValue("Gen3DModel/ExportRoot", selected)
 
+    @contextmanager
+    def _saving_popup(self, title, message, parent=None):
+        popup = qt.QDialog(parent if parent is not None else self)
+        popup.setWindowTitle(DISPLAY_NAME + " — " + title)
+        popup.setWindowFlags(qt.Qt.Dialog | qt.Qt.CustomizeWindowHint | qt.Qt.WindowTitleHint)
+        popup.setWindowModality(qt.Qt.ApplicationModal)
+        popup.setMinimumWidth(380)
+        popup.setStyleSheet(UI_STYLE)
+        if hasattr(self.host, "popup_icon"):
+            popup.setWindowIcon(self.host.popup_icon())
+        layout = qt.QVBoxLayout(popup)
+        layout.setContentsMargins(18, 16, 18, 16)
+        heading = qt.QLabel(title)
+        heading.setStyleSheet("font-size: 16px; font-weight: bold;")
+        layout.addWidget(heading)
+        detail = qt.QLabel(message)
+        detail.setTextFormat(qt.Qt.PlainText)
+        detail.setWordWrap(True)
+        layout.addWidget(detail)
+        bar = qt.QProgressBar()
+        bar.setRange(0, 0)
+        layout.addWidget(bar)
+        try:
+            popup.show()
+            popup.repaint()
+            slicer.app.processEvents()
+            yield detail
+        finally:
+            popup.hide()
+            popup.deleteLater()
+
     def _apply_export(self):
         folder = self.exportPath.text.strip()
         if not folder:
             slicer.util.errorDisplay("Select an export folder first.", windowTitle=DISPLAY_NAME)
             return
-        Path(folder).mkdir(parents=True, exist_ok=True)
-        if self.exportType.currentText == "Dataset":
-            self.export_folder = folder
-            self.export_dataset_dialog()
-        elif self.exportType.currentText == "Scene":
-            target = Path(folder) / "Gen3DModel_scene.mrb"
-            if slicer.util.saveScene(str(target)):
-                slicer.util.infoDisplay("Scene exported to:\n%s" % target, windowTitle=DISPLAY_NAME)
-        else:
+        kind = self.exportType.currentText
+        self.exportApply.setEnabled(False)
+        try:
+            if kind == "Dataset":
+                Path(folder).mkdir(parents=True, exist_ok=True)
+                self.export_folder = folder
+                self.export_dataset_dialog()
+                return
+            if kind == "Scene":
+                target = Path(folder) / "Gen3DModel_scene.mrb"
+                with self._saving_popup("Saving scene…", "Writing the scene archive. Please keep Slicer open."):
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if not slicer.util.saveScene(str(target)):
+                        raise RuntimeError("Slicer could not save the scene to %s." % target)
+            else:
+                target = self._save_stls(folder)
+            slicer.util.infoDisplay("%s exported to:\n%s" % (kind, target), windowTitle=DISPLAY_NAME)
+        except Exception as error:
+            slicer.util.errorDisplay(str(error), windowTitle=DISPLAY_NAME)
+        finally:
+            self.exportApply.setEnabled(True)
+
+    def _save_stls(self, folder):
+        with self._saving_popup("Saving STL files…", "Preparing segment surfaces and writing STL files. Please keep Slicer open."):
             segmentation = self.segmentation_for_3d()
             if segmentation is None:
                 raise RuntimeError("No completed segmentation is available for STL export.")
@@ -755,7 +802,7 @@ class Panel(qt.QWidget):
                 ok = logic.ExportSegmentsClosedSurfaceRepresentationToFiles(str(out_dir), segmentation, selected)
             if ok is False:
                 raise RuntimeError("Slicer could not export the segmentation STLs.")
-            slicer.util.infoDisplay("STLs exported to:\n%s" % out_dir, windowTitle=DISPLAY_NAME)
+            return out_dir
 
 
     def reload_ui(self):
@@ -1145,10 +1192,12 @@ class Panel(qt.QWidget):
                 export.enabled = False
                 def progress(message):
                     report.text = message
+                    detail.setText(message)
                     slicer.app.processEvents()
-                result = DATASET_EXPORT(folder.text.strip(), patient_id, ct.currentNode(),
-                                        segmentation.currentNode(), update=updating, progress=progress,
-                                        preserve_numeric=True)
+                with self._saving_popup("Saving dataset…", "Preparing CT, labels and scene files.", dialog) as detail:
+                    result = DATASET_EXPORT(folder.text.strip(), patient_id, ct.currentNode(),
+                                            segmentation.currentNode(), update=updating, progress=progress,
+                                            preserve_numeric=True)
                 settings_warning = ""
                 try:
                     slicer.app.settings().setValue("Gen3DModel/DatasetRoot", str(state["root"]))
