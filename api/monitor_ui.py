@@ -790,7 +790,12 @@ class MonitorPanel(qt.QWidget):
             autosave = getattr(self.host, "autosave_scene", None)
             if autosave is not None:
                 autosave()
-        sync(self._token, getter(), trigger, self._sync_result)
+        request_id = object()
+        self._pending_snapshot = request_id
+        def completed(success, value):
+            if self._pending_snapshot is request_id:
+                self._sync_result(success, value)
+        sync(self._token, getter(), trigger, completed)
 
     def _sync_result(self, success, value):
         if success and isinstance(value, dict) and value.get("synced"):
@@ -1645,7 +1650,10 @@ class MonitorPanel(qt.QWidget):
             self.sceneInfo.setMinimumHeight(90)
 
     def import_scene(self):
-        self.host.import_scene()
+        imported = self.host.import_scene()
+        if imported is False or not self.host.has_scene():
+            return
+        self._last_sync_at = None
         setter = getattr(self.host, "set_monitor_operator", None)
         if setter is not None and self._operator_name:
             setter(self._operator_name)
@@ -1656,6 +1664,7 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
         if self.host.has_scene():
+            self._sync_monitor_data("import")
             self._session_choice_popup()
 
     def close_scene(self):

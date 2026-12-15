@@ -2,6 +2,7 @@
 import json
 import hashlib
 import uuid
+import tempfile
 import importlib
 import queue
 import threading
@@ -107,6 +108,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._init_sessions()
         self._active_scene_path = ""
         self._working_scene_path = ""
+        self._new_monitoring_copy = False
         self._slice_lock_active = False
         self._slice_lock_offset = None
         self._slice_observer_tag = None
@@ -461,12 +463,23 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def monitor_sessions(self, token, callback):
         self.request("/monitor/sessions", {"access_token": token}, callback)
 
+    @staticmethod
+    def _snapshot_payload(token, metadata, trigger):
+        return {"access_token": token, "metadata": metadata, "trigger": trigger,
+                "snapshot_at": datetime.now(timezone.utc).isoformat(timespec="microseconds")}
+
     def sync_monitor_data(self, token, metadata, trigger, callback=None):
-        self.request("/monitor/sync", {"access_token": token, "metadata": metadata, "trigger": trigger}, callback or (lambda success, value: None))
+        if not metadata.get("monitoring_id") or self._new_monitoring_copy:
+            if callback:
+                callback(False, None)
+            return
+        self.request("/monitor/sync", self._snapshot_payload(token, metadata, trigger), callback or (lambda success, value: None))
 
     def sync_monitor_data_sync(self, token, metadata, trigger):
         """Best-effort synchronous final snapshot for application shutdown."""
-        payload = json.dumps({"access_token": token, "metadata": metadata, "trigger": trigger}, allow_nan=False).encode("utf-8")
+        if not metadata.get("monitoring_id") or self._new_monitoring_copy:
+            return
+        payload = json.dumps(self._snapshot_payload(token, metadata, trigger), allow_nan=False).encode("utf-8")
         request = Request(BASE_URL + "/monitor/sync", data=payload, headers={"Accept": "application/json", "Content-Type": "application/json"})
         with build_opener(NoRedirect()).open(request, timeout=4) as response:
             response.read(1024 * 1024)
@@ -657,15 +670,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 self.end_slice_correction(None)
             if not self.has_scene() or not self.end_patient_session():
                 return
-            filename = str(self._working_scene_path or "")
-            if filename:
-                filename = str(self._monitoring_scene_path(filename))
-            if not filename:
-                source = str(self._active_scene_path or slicer.mrmlScene.GetURL() or "")
-                if source:
-                    filename = str(self._monitoring_scene_path(source))
-            if filename:
-                slicer.util.saveScene(filename)
+            self.save_scene(show_errors=False)
             if self._monitor_access_token:
                 self.sync_monitor_data_sync(self._monitor_access_token, self.monitor_data(), "application_exit")
         except Exception:
@@ -1433,30 +1438,59 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             return "-NA-"
 
+    def _prepare_monitoring_copy(self, source):
+        """Assign an identity once. Never derive it from a patient or operator."""
+        source = Path(source)
+        metadata, node = self._metadata()
+        if node is not None and not metadata and node.GetAttribute("Gen3DMonitor.MetadataJson") not in (None, "", "{}"):
+            raise ValueError("The scene has unreadable monitoring metadata. No file was overwritten.")
+        existing = metadata.get("monitoring_id")
+        if existing:
+            identity = uuid.UUID(str(existing))
+            if identity.version != 4:
+                raise ValueError("Invalid monitoring ID. No file was overwritten.")
+        else:
+            identity = uuid.uuid4()
+        # Legacy monitoring files keep their path and acquire an ID on first save.
+        resume = source.suffix.lower() == ".mrb" and (bool(existing) or source.stem.lower().endswith("_monitoring"))
+        target = source if resume else source.with_name(source.stem + "_monitoring.mrb")
+        if not resume and target.exists():
+            target = source.with_name(source.stem + "_" + identity.hex[:8] + "_monitoring.mrb")
+        metadata["monitoring_id"] = str(identity)
+        if not metadata.get("patient_id"):
+            metadata["patient_id"] = source.stem.removesuffix("_monitoring")
+        if node is None:
+            node = self._metadata_node(True)
+        node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
+        self._working_scene_path = str(target)
+        self._new_monitoring_copy = not resume
+
     def save_scene(self, show_errors=True):
         try:
-            metadata, node = self._metadata()
-            if node is not None and metadata.get("created_at"):
-                now = self._now_iso()
-                node.SetAttribute("Gen3DMonitor.MetadataJson", json.dumps(metadata, separators=(",", ":")))
-            filename = str(self._working_scene_path or "")
-            if filename:
-                filename = str(self._monitoring_scene_path(filename))
-            if not filename:
-                source = str(self._active_scene_path or slicer.mrmlScene.GetURL() or "")
-                if source:
-                    filename = str(self._monitoring_scene_path(source))
-            if not filename:
-                self.show_message("Save Scene", "The current scene has no file path. Import an HN_ scene first.", True)
-                return
-            if not slicer.util.saveScene(filename):
-                raise RuntimeError("Slicer could not save the scene to %s" % filename)
-            self._working_scene_path = filename
-            self._cleanup_monitoring_duplicates(filename)
-            try:
-                slicer.mrmlScene.SetURL(filename)
-            except Exception:
-                pass
+            if not self._working_scene_path:
+                source = self._active_scene_path or slicer.mrmlScene.GetURL()
+                if not source:
+                    raise ValueError("Import an HN_ scene first.")
+                self._prepare_monitoring_copy(source)
+            target = Path(self._working_scene_path)
+            # Stage next to the target. Failed saves leave existing work intact.
+            with tempfile.TemporaryDirectory(dir=str(target.parent), prefix=".gen3d-") as folder:
+                staged = Path(folder) / target.name
+                if not slicer.util.saveScene(str(staged)) or not staged.is_file():
+                    raise RuntimeError("Slicer could not save the monitoring scene.")
+                if self._new_monitoring_copy:
+                    # Reserve the filename exclusively if another import raced us.
+                    with target.open("xb"):
+                        pass
+                    try:
+                        staged.replace(target)
+                    except Exception:
+                        target.unlink(missing_ok=True)
+                        raise
+                else:
+                    staged.replace(target)
+            self._new_monitoring_copy = False
+            slicer.mrmlScene.SetURL(str(target))
             return True
         except Exception as error:
             if show_errors:
@@ -1466,50 +1500,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
     def autosave_scene(self):
         """Save the working MRB silently during periodic monitoring sync."""
         return bool(self.save_scene(show_errors=False))
-
-    @staticmethod
-    def _cleanup_monitoring_duplicates(canonical_filename):
-        """Remove only stale files with repeated ``_monitoring`` suffixes.
-
-        The original HN scene and the single canonical ``*_monitoring.mrb``
-        file are deliberately preserved.  Older builds could create names
-        such as ``HN_001_monitoring_monitoring.mrb``; those are safe to
-        remove because they are unambiguous generated duplicates.
-        """
-        try:
-            canonical = Path(str(canonical_filename))
-            if canonical.suffix.lower() != ".mrb":
-                return
-            stem = canonical.stem
-            marker = "_monitoring"
-            if not stem.lower().endswith(marker):
-                return
-            base = stem[:-len(marker)]
-            if not base:
-                return
-            canonical_resolved = canonical.resolve()
-            for candidate in canonical.parent.glob(base + "_monitoring*.mrb"):
-                try:
-                    if candidate.resolve() == canonical_resolved:
-                        continue
-                    suffix_part = candidate.stem[len(base):].lower()
-                    if suffix_part.count(marker) >= 2:
-                        candidate.unlink()
-                except Exception:
-                    # Cleanup is best effort and must never make saving fail.
-                    pass
-        except Exception:
-            pass
-
-    @staticmethod
-    def _monitoring_scene_path(source):
-        """Return one stable ``*_monitoring.mrb`` path for a scene."""
-        source_path = Path(str(source))
-        stem = source_path.stem
-        suffix = "_monitoring"
-        while stem.lower().endswith(suffix):
-            stem = stem[:-len(suffix)]
-        return source_path.with_name(stem + suffix + ".mrb")
 
     def import_scene(self):
         try:
@@ -1553,25 +1543,22 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             try:
                 if not slicer.util.loadScene(str(path)):
                     self.show_message("Import Scene", "The selected scene could not be loaded.", True)
+                    return False
                 else:
                     self._active_scene_path = str(path)
-                    # Immediately create/use the separate monitoring copy.
-                    # The selected source scene remains untouched; all later
-                    # saves operate on this canonical monitoring path.
-                    self._working_scene_path = str(self._monitoring_scene_path(self._active_scene_path))
-                    progress_label.text = "Creating monitoring scene copy…"
+                    self._working_scene_path = ""
+                    self._prepare_monitoring_copy(path)
+                    progress_label.text = "Saving monitoring scene…"
                     if not self.save_scene(show_errors=True):
-                        raise RuntimeError("The monitoring scene copy could not be saved.")
-                    try:
-                        slicer.mrmlScene.SetURL(self._working_scene_path)
-                    except Exception:
-                        pass
+                        return False
+                    return True
             finally:
                 progress.close()
                 progress.deleteLater()
                 slicer.app.processEvents()
         except Exception as error:
             self.show_message("Import Scene", "Could not open the scene importer: %s" % error, True)
+            return False
 
     def close_scene(self):
         try:

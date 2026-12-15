@@ -232,25 +232,48 @@ async def get_monitor_sessions(request: Request):
 
 @app.post("/monitor/sync")
 async def sync_monitor_metadata(request: Request):
-    """Store a monitoring metadata snapshot without storing the access key."""
+    """Maintain one current record per monitoring MRB, across operators."""
     try:
         body = await request.json()
         body = body if isinstance(body, dict) else {}
         record = _monitor_credential(body.get("access_token"))
-        metadata_snapshot = body.get("metadata")
-        if record is None or not isinstance(metadata_snapshot, dict):
+        snapshot = body.get("metadata")
+        if record is None or not isinstance(snapshot, dict):
             return {"synced": False, "verified": False}
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-        database().monitor_metadata_sync.insert_one({
-            "team_name": record.get("team_name", ""),
-            "user_name": record.get("user_name", ""),
-            "role": record.get("role", ""),
-            "patient_id": metadata_snapshot.get("patient_id", ""),
-            "synced_at": now,
-            "trigger": str(body.get("trigger") or "interval"),
-            "metadata": metadata_snapshot,
-        })
-        return {"synced": True, "synced_at": now, "user_name": record.get("user_name", "")}
+        try:
+            identity = uuid.UUID(str(snapshot.get("monitoring_id", "")))
+            if identity.version != 4:
+                raise ValueError
+        except ValueError:
+            return {"synced": False, "reason": "missing_or_invalid_monitoring_id"}
+        mid = snapshot["monitoring_id"] = str(identity)
+        now = datetime.now(timezone.utc)
+        try:
+            captured = datetime.fromisoformat(str(body.get("snapshot_at", "")).replace("Z", "+00:00"))
+            if captured.tzinfo is None:
+                raise ValueError
+            captured = min(captured.astimezone(timezone.utc), now)
+        except (ValueError, OverflowError):
+            return {"synced": False, "reason": "invalid_snapshot_time"}
+        stamp = captured.isoformat(timespec="microseconds")
+        synced_at = now.isoformat(timespec="microseconds").replace("+00:00", "Z")
+        team, operator = record["team_name"], record["user_name"]
+        # MongoDB's unique _id index prevents a second record for the same MRB.
+        # A delayed request cannot replace a newer snapshot or another team's data.
+        from pymongo.errors import DuplicateKeyError
+        try:
+            database().monitor_metadata_sync.update_one(
+                {"_id": mid, "team_name": team, "snapshot_at": {"$lt": stamp}},
+                {"$setOnInsert": {"monitoring_id": mid, "created_at": synced_at},
+                 "$set": {"team_name": team, "user_name": operator, "role": record.get("role", ""),
+                          "patient_id": snapshot.get("patient_id", ""), "synced_at": synced_at,
+                          "last_synced_by": operator, "last_synced_at": synced_at, "snapshot_at": stamp,
+                          "trigger": str(body.get("trigger") or "interval"), "metadata": snapshot},
+                 "$addToSet": {"operators": operator}, "$inc": {"sync_count": 1}},
+                upsert=True)
+        except DuplicateKeyError:
+            return {"synced": False, "reason": "stale_or_conflicting_snapshot"}
+        return {"synced": True, "monitoring_id": mid, "synced_at": synced_at, "user_name": operator}
     except Exception as error:
         raise HTTPException(status_code=503, detail="Metadata sync service is unavailable.") from error
 
