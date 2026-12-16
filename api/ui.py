@@ -354,6 +354,11 @@ class Panel(qt.QWidget):
         self._set_reload_done()
         apply_layout.addWidget(self.reload)
         apply_layout.addWidget(self.run)
+        self.decryptDICOM = qt.QPushButton("Decrypt field")
+        self.decryptDICOM.setFixedSize(112, 30)
+        self.decryptDICOM.setStyleSheet(action_style)
+        self.decryptDICOM.connect("clicked()", lambda: SHOW_DICOM_DECRYPTION(self))
+        apply_layout.addWidget(self.decryptDICOM)
         self.show3D = qt.QPushButton()
         self.show3D.setIcon(slicer.modules.models.icon)
         self.show3D.setToolTip("Show segmentation in 3D")
@@ -1377,6 +1382,7 @@ class Panel(qt.QWidget):
                 widget.visible = operation == 0 or (operation == 1 and name == "target")
         self.groups["Settings"].visible = operation != 2
         self.groups["Advanced settings"].visible = operation == 0
+        self.decryptDICOM.visible = operation == 2
         self.input.enabled = operation != 2
         self.inputInfo.visible = operation != 2
         self.run.toolTip = ("Run segmentation", "Create interpolated CT",

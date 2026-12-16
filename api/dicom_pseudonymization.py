@@ -1,6 +1,7 @@
 """Local classic CT/MR metadata cleanup and encrypted identity recovery."""
 import argparse
 import base64
+import hmac
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,8 @@ from collections import defaultdict
 MAX_PATIENTS = 50
 MAX_BYTES = 7_400_000_000
 IDENTITY_CREATOR = "GEN3D_ENCRYPTED_IDENTITY"
-IDENTITY_FIELDS = ("PatientName", "PatientID", "StudyID")
+IDENTITY_FIELDS = ("PatientName", "PatientID", "StudyID", "ClinicalTrialSubjectID")
+RECOVERY_FIELDS = (*IDENTITY_FIELDS, "StudyDescription", "SeriesDescription", "StudyDate")
 IMAGE_AAD = b"GEN3D-DICOM-IDENTITY-1\n"
 CLASSIC_IMAGES = {"1.2.840.10008.5.1.4.1.1.2", "1.2.840.10008.5.1.4.1.1.4"}
 # Export only these technical fields. Exclude free text, private tags and
@@ -129,13 +131,31 @@ def seal_image_identity(clean, original, key, salt):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
     nonce = os.urandom(12)
-    identity = {field: str(original[field].value) for field in IDENTITY_FIELDS
+    identity = {field: str(original[field].value) for field in RECOVERY_FIELDS
                 if field in original and not original[field].is_empty}
     aad = IMAGE_AAD + str(clean.SOPInstanceUID).encode("ascii")
     payload = AESGCM(key).encrypt(nonce, json.dumps(identity).encode("utf-8"), aad)
     block = clean.private_block(0x0011, IDENTITY_CREATOR, create=True)
     block.add_new(1, "OB", base64.b64encode(salt + nonce + payload))
-    return block.get_tag(1)
+    patient_scope = (str(original.get("IssuerOfPatientID", "")).strip(),
+                     str(original.get("PatientID", "")).strip())
+    study_scope = str(original.get("StudyInstanceUID", ""))
+    tokens = {}
+    for field in IDENTITY_FIELDS:
+        if field == "ClinicalTrialSubjectID" and field not in identity:
+            continue
+        scope = study_scope if field == "StudyID" else patient_scope
+        message = json.dumps(["Gen3D protected field", field, scope]).encode("utf-8")
+        tokens[field] = "ENC_" + hmac.digest(key, message, "sha256").hex()[:12].upper()
+    series_scope = str(original.get("SeriesInstanceUID", ""))
+    series_code = hmac.digest(key, ("Gen3D series " + series_scope).encode("utf-8"),
+                              "sha256").hex()[:10].upper()
+    tokens["StudyDescription"] = f"Protected study {tokens['StudyID']}"
+    tokens["SeriesDescription"] = f"{clean.Modality} series {series_code}"
+    clean.StudyDate = ""
+    for field, token in tokens.items():
+        setattr(clean, field, token)
+    return block.get_tag(1), tokens
 
 
 def recover_image_identity(path, passphrase):
@@ -196,7 +216,7 @@ def export_image(image, path, uids, key, salt):
     clean.file_meta.MediaStorageSOPClassUID = clean.SOPClassUID
     clean.file_meta.MediaStorageSOPInstanceUID = clean.SOPInstanceUID
     path.parent.mkdir(parents=True, exist_ok=True)
-    identity_tag = seal_image_identity(clean, image, key, salt)
+    identity_tag, tokens = seal_image_identity(clean, image, key, salt)
     clean.save_as(path, enforce_file_format=True)
     check = pydicom.dcmread(path)
     if check.PixelData != image.PixelData or any(
@@ -204,21 +224,16 @@ def export_image(image, path, uids, key, salt):
         ("ImageOrientationPatient", "ImagePositionPatient", "PixelSpacing",
          "SliceThickness", "RescaleSlope", "RescaleIntercept")
     ) or check[identity_tag].value.rstrip(b"\0") != clean[identity_tag].value.rstrip(b"\0") or any(
-        check.get(field) for field in ("PatientName", "PatientID", "StudyID")
+        str(check.get(field, "")) != token for field, token in tokens.items()
     ):
         raise ValueError("An output failed verification.")
 
 
-def export_companion(source, destination, key, salt):
+def export_companion(source, destination, key, salt, uids):
     import pydicom
-    from pydicom.uid import ImplicitVRLittleEndian, ExplicitVRLittleEndian
+    from pydicom.uid import ImplicitVRLittleEndian, ExplicitVRLittleEndian, generate_uid
 
     document = pydicom.dcmread(source, force=True)
-    populated = [field for field in IDENTITY_FIELDS
-                 if field in document and not document[field].is_empty]
-    if not populated:
-        shutil.copyfile(source, destination)
-        return
     if not document.get("SOPInstanceUID") or not document.get("SOPClassUID"):
         raise ValueError("A companion file lacks its required DICOM instance or class UID.")
     if not document.file_meta.get("TransferSyntaxUID"):
@@ -226,14 +241,33 @@ def export_companion(source, destination, key, salt):
         if document.original_encoding not in syntax:
             raise ValueError("Cannot determine the companion file's DICOM transfer syntax.")
         document.file_meta.TransferSyntaxUID = syntax[document.original_encoding]
+    # Capture the original scope and identity before remapping the references.
+    from copy import deepcopy
+    original_identity = pydicom.dataset.Dataset()
+    for field in (*RECOVERY_FIELDS, "IssuerOfPatientID", "StudyInstanceUID", "SeriesInstanceUID"):
+        if field in document:
+            original_identity.add(deepcopy(document[field]))
+    for field in UID_FIELDS:
+        original = str(document.get(field, ""))
+        if original and original not in uids:
+            uids[original] = generate_uid()
+    for element in document.iterall():
+        if element.VR != "UI" or element.keyword.endswith("SOPClassUID"):
+            continue
+        if element.VM == 1:
+            element.value = uids.get(str(element.value), element.value)
+        elif element.VM > 1:
+            element.value = [uids.get(str(value), value) for value in element.value]
     document.file_meta.MediaStorageSOPClassUID = document.SOPClassUID
     document.file_meta.MediaStorageSOPInstanceUID = document.SOPInstanceUID
-    identity_tag = seal_image_identity(document, document, key, salt)
-    for field in populated:
-        document[field].value = ""
+    identity_tag, tokens = seal_image_identity(document, original_identity, key, salt)
+    for field in ("PatientBirthDate", "PatientSex", "StudyDate", "StudyTime",
+                  "IssuerOfPatientID", "IssuerOfPatientIDQualifiersSequence"):
+        if field in document:
+            del document[field]
     document.save_as(destination, enforce_file_format=True)
     check = pydicom.dcmread(destination, stop_before_pixels=True)
-    if any(check.get(field) for field in IDENTITY_FIELDS) or (
+    if any(str(check.get(field, "")) != token for field, token in tokens.items()) or (
         check[identity_tag].value.rstrip(b"\0") != document[identity_tag].value.rstrip(b"\0")
     ):
         raise ValueError("An encrypted companion file failed verification.")
@@ -294,7 +328,7 @@ def run_batch(source, output, passphrase, cases, companions, progress, confirm, 
             while destination.exists():
                 destination = folder / f"{path.stem}_{suffix}{path.suffix}"
                 suffix += 1
-            export_companion(path, destination, key, salt)
+            export_companion(path, destination, key, salt, uids)
         if stopped():
             raise InterruptedError()
         target = output / f"Gen3D_{uuid.uuid4().hex[:12]}"
@@ -496,7 +530,7 @@ def show_pseudonymization(parent):
                             f"Process {patients:,} patients "
                             f"({files:,} images, {companion_count:,} companion files, {size / 1e9:.2f} GB)?\n\n"
                             + ("Companion files are saved alongside the images. Other companion metadata may include patient identifiers. "
-                             "Their CT references still point to the source images.\n\n" if companion_count else "")
+                             "References to exported CT images are updated.\n\n" if companion_count else "")
                             + "Review the exported images for identifying text and facial features before sharing.",
                             windowTitle="Confirm DICOM batch", parent=popup)
                         if accepted:
@@ -541,3 +575,72 @@ def show_pseudonymization(parent):
     timer.start(80)
     popup.show()
 
+
+def recover_field(path, token, passphrase):
+    import pydicom
+
+    original = recover_image_identity(path, passphrase)
+    header = pydicom.dcmread(path, stop_before_pixels=True)
+    matches = [(field, value) for field, value in original.items()
+               if str(header.get(field, "")).strip() == token.strip()]
+    if not matches:
+        raise ValueError("That value does not match a recoverable field in this DICOM.")
+    return matches
+
+
+def show_decryption(parent):
+    import qt
+
+    dialog = qt.QDialog(parent)
+    dialog.setWindowTitle("Gen3DModel · Decrypt DICOM field")
+    dialog.setMinimumWidth(500)
+    form = qt.QFormLayout(dialog)
+    file_row = qt.QWidget(dialog)
+    file_layout = qt.QHBoxLayout(file_row)
+    file_layout.setContentsMargins(0, 0, 0, 0)
+    path = qt.QLineEdit(file_row)
+    browse = qt.QPushButton("Browse…", file_row)
+
+    def choose():
+        selected = qt.QFileDialog.getOpenFileName(dialog, "Select exported DICOM", "", "All files (*)")
+        if selected:
+            path.text = selected
+
+    browse.connect("clicked()", choose)
+    file_layout.addWidget(path)
+    file_layout.addWidget(browse)
+    form.addRow("Exported DICOM", file_row)
+    token = qt.QLineEdit(dialog)
+    token.setPlaceholderText("Copy the displayed field value, e.g. ENC_…")
+    form.addRow("Protected value", token)
+    secret = qt.QLineEdit(dialog)
+    secret.setEchoMode(qt.QLineEdit.Password)
+    form.addRow("Recovery passphrase", secret)
+    result = qt.QPlainTextEdit(dialog)
+    result.setReadOnly(True)
+    result.setMaximumHeight(110)
+    form.addRow("Result", result)
+    buttons = qt.QDialogButtonBox(qt.QDialogButtonBox.Close, dialog)
+    action = buttons.addButton("Decrypt", qt.QDialogButtonBox.ActionRole)
+    buttons.connect("rejected()", dialog.reject)
+    form.addRow(buttons)
+
+    def reveal():
+        result.clear()
+        if not path.text.strip() or not token.text.strip() or not secret.text:
+            result.setPlainText("Select a DICOM and enter the protected value and passphrase.")
+            return
+        try:
+            matches = recover_field(Path(path.text.strip()), token.text, secret.text)
+            result.setPlainText("\n".join(f"{field}: {value}" for field, value in matches))
+        except ValueError as error:
+            result.setPlainText(str(error))
+        except (OSError, ImportError):
+            result.setPlainText("Could not read the DICOM or load the recovery dependencies.")
+        finally:
+            secret.clear()
+
+    action.connect("clicked()", reveal)
+    dialog.exec_()
+    result.clear()
+    secret.clear()
