@@ -1086,9 +1086,26 @@ class Panel(qt.QWidget):
                     process.deleteLater()
 
             if install_specs:
-                run_installer("Installing Python packages", ["-m", "pip", "install"]
-                              + sorted(set(install_specs))
-                              + ["--disable-pip-version-check", "--no-input"])
+                pip_options = ["--disable-pip-version-check", "--no-input"]
+                with _ui_tempfile.TemporaryDirectory(prefix="gen3d-pip-plan-") as plan_dir:
+                    plan_path = Path(plan_dir) / "plan.json"
+                    run_installer("Resolving Python packages",
+                                  ["-m", "pip", "install", "--dry-run", "--report", str(plan_path)]
+                                  + sorted(set(install_specs)) + pip_options)
+                    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+                    # TotalSegmentator declares FURY for its standalone preview renderer.
+                    # Gen3DModel uses Slicer's renderer and its bundled VTK.
+                    packages = []
+                    for entry in plan["install"]:
+                        metadata = entry["metadata"]
+                        name = metadata["name"]
+                        if name.lower() not in {"vtk", "fury"}:
+                            packages.append(f"{name}=={metadata['version']}")
+                    if packages:
+                        # Install only the resolved packages so pip cannot restore
+                        # the excluded visualization dependencies transitively.
+                        run_installer("Installing Python packages",
+                                      ["-m", "pip", "install", "--no-deps"] + packages + pip_options)
             if weights_missing:
                 weight_code = (
                     "from moosez.models import Model; from moosez.system import OutputManager; "
