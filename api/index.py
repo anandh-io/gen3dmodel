@@ -424,6 +424,10 @@ def get_ui_code():
     rtstruct = (Path(__file__).resolve().parents[1] / "solidbody_pipeline/rtstruct.py").read_text(encoding="utf-8")
     header += "_rtstruct_namespace = {}\nexec(compile(" + repr(rtstruct) + ", '<Gen3DModel RTSTRUCT>', 'exec'), _rtstruct_namespace)\n"
     header += "FIND_RTSTRUCT_GTV = _rtstruct_namespace['find_rtstruct_gtv']\n"
+    pseudonymization = Path(__file__).with_name("dicom_pseudonymization.py").read_text(encoding="utf-8")
+    header += "_pseudonymization_namespace = {'__name__': 'gen3d_dicom_pseudonymization'}\n"
+    header += "exec(compile(" + repr(pseudonymization) + ", '<Gen3DModel DICOM pseudonymization>', 'exec'), _pseudonymization_namespace)\n"
+    header += "SHOW_PSEUDONYMIZATION = _pseudonymization_namespace['show_pseudonymization']\n"
     return PlainTextResponse(header + source, headers={"Cache-Control": "no-store"})
 
 

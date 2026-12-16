@@ -313,7 +313,7 @@ class Panel(qt.QWidget):
 
         operation_form = input_form
         self.operation = qt.QComboBox()
-        self.operation.addItems(["Segmentation / 3D model", "CT enhancement"])
+        self.operation.addItems(["Segmentation / 3D model", "CT enhancement", "DICOM metadata encryption"])
         operation_form.addRow("Workflow", self.operation)
 
         self.run = qt.QPushButton("Apply")
@@ -1371,13 +1371,16 @@ class Panel(qt.QWidget):
             slider.blockSignals(blocked)
 
     def operation_changed(self, *args):
-        enhancement = self.operation.currentIndex == 1
+        operation = self.operation.currentIndex
         for name, row in self.basicRows.items():
             for widget in row:
-                widget.visible = not enhancement or name == "target"
-        self.groups["Advanced settings"].visible = not enhancement
-        if self.run is not None:
-            self.run.toolTip = "Create interpolated CT" if enhancement else "Run segmentation"
+                widget.visible = operation == 0 or (operation == 1 and name == "target")
+        self.groups["Settings"].visible = operation != 2
+        self.groups["Advanced settings"].visible = operation == 0
+        self.input.enabled = operation != 2
+        self.inputInfo.visible = operation != 2
+        self.run.toolTip = ("Run segmentation", "Create interpolated CT",
+                            "Select DICOM folders and set up recovery")[operation]
 
     def update_dependencies(self, *args):
         mode = METADATA["configuration_schema"]["properties"]["outer_body"]["enum"][self.fields["outer_body"].currentIndex]
@@ -1484,6 +1487,12 @@ class Panel(qt.QWidget):
 
     def run_selected(self):
         if getattr(self, "_processing", False):
+            return
+        if self.operation.currentIndex == 2:
+            SHOW_PSEUDONYMIZATION(self)
+            return
+        if self.input.currentNode() is None:
+            slicer.util.errorDisplay("Import or select a CT volume first.", windowTitle=DISPLAY_NAME)
             return
         self.showResults.enabled = False
         self.output = None

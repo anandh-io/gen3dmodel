@@ -554,12 +554,8 @@ class Gen3DModelWidget(ScriptedLoadableModuleWidget):
         if self.acknowledgement is not None:
             self.acknowledgement.visible = available
         if self.panel is not None:
-            self.panel.visible = available
-        if not available:
-            self.loading.hide()
-            self.loadingTimer.stop()
-            self.status.hide()
-        elif self.panel is None and self.pending is None and self.moduleActive:
+            self.panel.visible = True
+        if self.panel is None and self.pending is None and self.moduleActive:
             self.load_ui()
 
     def animate_loading(self):
