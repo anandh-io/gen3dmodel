@@ -1,6 +1,7 @@
 """Local classic CT/MR metadata cleanup and encrypted identity recovery."""
 import argparse
 import base64
+import csv
 import hmac
 import json
 import os
@@ -155,7 +156,7 @@ def seal_image_identity(clean, original, key, salt):
     clean.StudyDate = ""
     for field, token in tokens.items():
         setattr(clean, field, token)
-    return block.get_tag(1), tokens
+    return block.get_tag(1), tokens, identity
 
 
 def recover_image_identity(path, passphrase):
@@ -216,7 +217,7 @@ def export_image(image, path, uids, key, salt):
     clean.file_meta.MediaStorageSOPClassUID = clean.SOPClassUID
     clean.file_meta.MediaStorageSOPInstanceUID = clean.SOPInstanceUID
     path.parent.mkdir(parents=True, exist_ok=True)
-    identity_tag, tokens = seal_image_identity(clean, image, key, salt)
+    identity_tag, tokens, identity = seal_image_identity(clean, image, key, salt)
     clean.save_as(path, enforce_file_format=True)
     check = pydicom.dcmread(path)
     if check.PixelData != image.PixelData or any(
@@ -227,6 +228,7 @@ def export_image(image, path, uids, key, salt):
         str(check.get(field, "")) != token for field, token in tokens.items()
     ):
         raise ValueError("An output failed verification.")
+    return {field: (tokens.get(field, ""), original) for field, original in identity.items()}
 
 
 def export_companion(source, destination, key, salt, uids):
@@ -260,7 +262,7 @@ def export_companion(source, destination, key, salt, uids):
             element.value = [uids.get(str(value), value) for value in element.value]
     document.file_meta.MediaStorageSOPClassUID = document.SOPClassUID
     document.file_meta.MediaStorageSOPInstanceUID = document.SOPInstanceUID
-    identity_tag, tokens = seal_image_identity(document, original_identity, key, salt)
+    identity_tag, tokens, identity = seal_image_identity(document, original_identity, key, salt)
     for field in ("PatientBirthDate", "PatientSex", "StudyDate", "StudyTime",
                   "IssuerOfPatientID", "IssuerOfPatientIDQualifiersSequence"):
         if field in document:
@@ -271,6 +273,7 @@ def export_companion(source, destination, key, salt, uids):
         check[identity_tag].value.rstrip(b"\0") != document[identity_tag].value.rstrip(b"\0")
     ):
         raise ValueError("An encrypted companion file failed verification.")
+    return {field: (tokens.get(field, ""), original) for field, original in identity.items()}
 
 
 def run_batch(source, output, passphrase, cases, companions, progress, confirm, stopped):
@@ -292,7 +295,7 @@ def run_batch(source, output, passphrase, cases, companions, progress, confirm, 
     key = derive_key(passphrase, salt)
     uids = {}
     patient_folders = {}
-    study_folders = {}
+    mapping_rows = set()
     # A separate run directory prevents collisions with earlier exports.
     with tempfile.TemporaryDirectory(prefix=".gen3d-stage-", dir=output) as directory:
         stage = Path(directory)
@@ -301,16 +304,15 @@ def run_batch(source, output, passphrase, cases, companions, progress, confirm, 
                 raise InterruptedError()
             code = f"HN_{index:05d}"
             patient_folders[patient] = stage / code
-            studies = {}
             for file_index, (path, original_size, stamp) in enumerate(records, 1):
                 stat = path.stat()
                 if (stat.st_size, stat.st_mtime_ns) != (original_size, stamp):
                     raise ValueError("A source image changed after the folder scan.")
                 image = load_image(path)
-                study = studies.setdefault(str(image.StudyInstanceUID), f"STUDY_{len(studies) + 1:03d}")
-                study_folders[patient, str(image.StudyInstanceUID)] = stage / code / study
-                relative = Path(code) / study / f"image_{file_index:06d}.dcm"
-                export_image(image, stage / relative, uids, key, salt)
+                relative = Path(code) / f"image_{file_index:06d}.dcm"
+                mapping = export_image(image, stage / relative, uids, key, salt)
+                mapping_rows.update((code, field, protected, original)
+                                    for field, (protected, original) in mapping.items())
                 if file_index == 1 or file_index % 20 == 0 or file_index == len(records):
                     progress(f"Patient {index} of {len(cases)} · image {file_index:,} of {len(records):,}")
         if stopped():
@@ -322,15 +324,25 @@ def run_batch(source, output, passphrase, cases, companions, progress, confirm, 
             if (stat.st_size, stat.st_mtime_ns) != (size, stamp):
                 raise ValueError("A companion file changed after the folder scan.")
             progress(f"Encrypting companion file {index:,} of {len(companions):,}")
-            folder = study_folders.get((patient, study), patient_folders[patient])
+            folder = patient_folders[patient]
             destination = folder / path.name
             suffix = 1
             while destination.exists():
                 destination = folder / f"{path.stem}_{suffix}{path.suffix}"
                 suffix += 1
-            export_companion(path, destination, key, salt, uids)
+            mapping = export_companion(path, destination, key, salt, uids)
+            mapping_rows.update((folder.name, field, protected, original)
+                                for field, (protected, original) in mapping.items())
         if stopped():
             raise InterruptedError()
+        with (stage / "identity_mapping.csv").open("w", newline="", encoding="utf-8-sig") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(("Patient folder", "Field", "Protected value", "Original value"))
+            for folder, field, protected, original in sorted(mapping_rows):
+                # Prevent spreadsheet software from evaluating source text as a formula.
+                if original.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
+                    original = "'" + original
+                writer.writerow((folder, field, protected, original))
         target = output / f"Gen3D_{uuid.uuid4().hex[:12]}"
         stage.rename(target)
     return target
@@ -531,6 +543,7 @@ def show_pseudonymization(parent):
                             f"({files:,} images, {companion_count:,} companion files, {size / 1e9:.2f} GB)?\n\n"
                             + ("Companion files are saved alongside the images. Other companion metadata may include patient identifiers. "
                              "References to exported CT images are updated.\n\n" if companion_count else "")
+                            + "The export includes identity_mapping.csv with readable patient information. Keep it private.\n\n"
                             + "Review the exported images for identifying text and facial features before sharing.",
                             windowTitle="Confirm DICOM batch", parent=popup)
                         if accepted:
