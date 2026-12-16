@@ -252,6 +252,8 @@ def run_batch(source, output, passphrase, cases, companions, progress, confirm, 
         )
     if not confirm(len(cases), file_count, total_bytes, len(companions)):
         return None
+    if shutil.disk_usage(output).free < total_bytes:
+        raise ValueError("The output drive lacks enough free space for this export.")
     salt = os.urandom(16)
     key = derive_key(passphrase, salt)
     uids = {}
@@ -407,17 +409,21 @@ def show_pseudonymization(parent):
     executor = ThreadPoolExecutor(max_workers=1)
     future = executor.submit(work)
     timer = qt.QTimer(popup)
+    last_phase = "Scanning source folder…"
 
     def poll():
+        nonlocal last_phase
         try:
             while True:
                 kind, value = events.get_nowait()
                 if kind == "status":
+                    last_phase = value
                     popup.setLabelText(value)
                 elif kind == "preview":
                     patients, files, size, companion_count = value
                     timer.stop()
                     try:
+                        popup.setLabelText("Scan finished. Waiting for batch confirmation…")
                         accepted = not stop.is_set() and slicer.util.confirmYesNoDisplay(
                             f"Process {patients:,} patients "
                             f"({files:,} images, {companion_count:,} companion files, {size / 1e9:.2f} GB)?\n\n"
@@ -428,8 +434,11 @@ def show_pseudonymization(parent):
                         if accepted:
                             popup.setLabelText("Preparing encrypted export…")
                         response.put(accepted)
-                    except Exception:
+                    except Exception as error:
                         response.put(False)
+                        slicer.util.errorDisplay(
+                            f"Could not show the batch confirmation ({type(error).__name__}).",
+                            windowTitle="DICOM export stopped", parent=popup)
                     finally:
                         timer.start(80)
         except Empty:
@@ -447,9 +456,15 @@ def show_pseudonymization(parent):
         except InterruptedError:
             slicer.util.infoDisplay("Export cancelled.", parent=parent)
         except ValueError as error:
-            slicer.util.errorDisplay(str(error), windowTitle="DICOM export stopped", parent=parent)
-        except Exception:
-            slicer.util.errorDisplay("The export stopped. Check available disk space and input files.",
+            slicer.util.errorDisplay(f"{last_phase}\n\n{error}",
+                                     windowTitle="DICOM export stopped", parent=parent)
+        except OSError as error:
+            reason = error.strerror or type(error).__name__
+            code = getattr(error, "winerror", None) or error.errno
+            slicer.util.errorDisplay(f"{last_phase}\n\nFile operation failed ({code}) · {reason}",
+                                     windowTitle="DICOM export stopped", parent=parent)
+        except Exception as error:
+            slicer.util.errorDisplay(f"{last_phase}\n\nUnexpected error · {type(error).__name__}",
                                      windowTitle="DICOM export stopped", parent=parent)
         finally:
             popup.deleteLater()
