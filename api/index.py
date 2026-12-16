@@ -427,6 +427,7 @@ def get_ui_code():
     pseudonymization = Path(__file__).with_name("dicom_pseudonymization.py").read_text(encoding="utf-8")
     header += "_pseudonymization_namespace = {'__name__': 'gen3d_dicom_pseudonymization'}\n"
     header += "exec(compile(" + repr(pseudonymization) + ", '<Gen3DModel DICOM pseudonymization>', 'exec'), _pseudonymization_namespace)\n"
+    header += "_pseudonymization_namespace['DICOM_WORKER_SOURCE'] = " + repr(pseudonymization) + "\n"
     header += "SHOW_PSEUDONYMIZATION = _pseudonymization_namespace['show_pseudonymization']\n"
     return PlainTextResponse(header + source, headers={"Cache-Control": "no-store"})
 

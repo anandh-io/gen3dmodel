@@ -302,7 +302,42 @@ def run_batch(source, output, passphrase, cases, companions, progress, confirm, 
     return target
 
 
+def worker_main():
+    import sys
+
+    def send(kind, value):
+        print(json.dumps([kind, value]), flush=True)
+
+    request = json.loads(sys.stdin.readline())
+    source = Path(request["source"])
+    output = Path(request["output"])
+    stopped = Path(request["cancel"]).exists
+
+    def confirm(*preview):
+        send("preview", preview)
+        return sys.stdin.readline().strip() == "yes"
+
+    try:
+        progress = lambda message: send("status", message)
+        cases, companions = scan_folders(source, progress, stopped)
+        target = run_batch(source, output, request["passphrase"], cases, companions,
+                           progress, confirm, stopped)
+        send("result", str(target) if target else None)
+    except InterruptedError:
+        send("cancelled", None)
+    except ValueError as error:
+        send("error", str(error))
+    except OSError as error:
+        send("error", f"File operation failed ({getattr(error, 'winerror', None) or error.errno}) · {error.strerror}")
+    except Exception as error:
+        send("error", f"DICOM operation failed · {type(error).__name__}")
+
+
 if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["--worker"]:
+        worker_main()
+        raise SystemExit(0)
     from getpass import getpass
     parser = argparse.ArgumentParser(description="Recover one authorized Gen3D identity mapping.")
     parser.add_argument("dicom", type=Path)
@@ -395,16 +430,49 @@ def show_pseudonymization(parent):
     popup.setAutoReset(False)
     popup.setWindowModality(qt.Qt.ApplicationModal)
     popup.connect("canceled()", stop.set)
-    progress = lambda message: events.put(("status", message))
 
-    def confirm(*preview):
-        events.put(("preview", preview))
-        return response.get() and not stop.is_set()
+    worker_dir = tempfile.TemporaryDirectory(prefix="gen3d-dicom-worker-")
+    worker_path = Path(worker_dir.name) / "worker.py"
+    worker_source = globals().get("DICOM_WORKER_SOURCE")
+    if worker_source is None:
+        worker_source = Path(__file__).read_text(encoding="utf-8")
+    worker_path.write_text(worker_source, encoding="utf-8")
+    cancel_path = Path(worker_dir.name) / "cancel"
+    popup.connect("canceled()", lambda: cancel_path.touch())
 
     def work():
-        cases, companions = scan_folders(source, progress, stop.is_set)
-        return run_batch(source, output, passphrase, cases, companions, progress, confirm, stop.is_set)
+        import subprocess
 
+        executable = Path(slicer_home) / "bin" / ("PythonSlicer.exe" if os.name == "nt" else "PythonSlicer")
+        try:
+            with subprocess.Popen(
+                [str(executable), "-u", str(worker_path), "--worker"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            ) as process:
+                request = {"source": str(source), "output": str(output),
+                           "passphrase": passphrase, "cancel": str(cancel_path)}
+                process.stdin.write(json.dumps(request) + "\n")
+                process.stdin.flush()
+                for line in process.stdout:
+                    kind, payload = json.loads(line)
+                    if kind == "preview":
+                        events.put((kind, payload))
+                        process.stdin.write("yes\n" if response.get() and not stop.is_set() else "no\n")
+                        process.stdin.flush()
+                    elif kind == "result":
+                        return payload
+                    elif kind == "error":
+                        raise ValueError(payload)
+                    elif kind == "cancelled":
+                        raise InterruptedError()
+                    else:
+                        events.put((kind, payload))
+                raise ValueError(f"The DICOM worker exited before reporting a result (code {process.wait()}).")
+        finally:
+            worker_dir.cleanup()
+
+    slicer_home = slicer.app.slicerHome
     popup.show()
     executor = ThreadPoolExecutor(max_workers=1)
     future = executor.submit(work)
