@@ -1036,58 +1036,66 @@ class Panel(qt.QWidget):
         try:
             self.status.text = "Installing missing dependencies…"
             slicer.app.processEvents()
-            code = 0
-            if install_specs:
+            python_slicer = Path(slicer.app.slicerHome) / "bin" / (
+                "PythonSlicer.exe" if sys.platform == "win32" else "PythonSlicer")
+            executable = str(python_slicer) if python_slicer.is_file() else sys.executable
+
+            def run_installer(label, arguments):
+                import re
+                from collections import deque
+
                 process = qt.QProcess(self)
                 process.setProcessChannelMode(qt.QProcess.MergedChannels)
-                arguments = ["-m", "pip", "install"] + sorted(set(install_specs)) + [
-                    "--disable-pip-version-check", "--no-input"]
-                process.start(sys.executable, arguments)
+                progress_label.text = label + "…"
+                process.start(executable, arguments)
                 if not process.waitForStarted(5000):
-                    raise RuntimeError("Could not start Slicer's Python installer.")
-                last_output = ""
-                while not process.waitForFinished(250):
-                    slicer.app.processEvents()
-                    try:
-                        output = bytes(process.readAll()).decode("utf-8", "replace").strip()
-                        if output:
-                            last_output = output.splitlines()[-1][-180:]
-                            progress_label.text = "Installing missing dependencies…\n" + last_output
-                    except Exception:
-                        pass
+                    raise RuntimeError(f"{label} could not start: {process.errorString()}")
+                tail = deque(maxlen=24)
+                pending = ""
+
+                def collect(final=False):
+                    nonlocal pending
+                    chunk = process.readAll()
+                    raw = chunk.data() if hasattr(chunk, "data") else bytes(chunk)
+                    pending += raw if isinstance(raw, str) else bytes(raw).decode("utf-8", "replace")
+                    lines = pending.split("\n")
+                    pending = lines.pop()
+                    if final and pending.strip():
+                        lines.append(pending)
+                        pending = ""
+                    for line in lines:
+                        # Keep package-index credentials and signed URLs out of the popup.
+                        line = re.sub(r"https?://[^\s<>]+", "[URL hidden]", line).strip()
+                        if line:
+                            tail.append(line[-360:])
+
                 try:
-                    output = bytes(process.readAll()).decode("utf-8", "replace").strip()
-                    if output:
-                        progress_label.text = "Installation output:\n" + output.splitlines()[-1][-180:]
-                except Exception:
-                    pass
-                slicer.app.processEvents()
-                code = process.exitCode()
-            if code != 0:
-                raise RuntimeError("pip exited with code %s" % code)
+                    while not process.waitForFinished(250):
+                        collect()
+                        if tail:
+                            progress_label.text = label + "…\n" + tail[-1]
+                        slicer.app.processEvents()
+                        if process.state() == qt.QProcess.NotRunning:
+                            break
+                    collect(final=True)
+                    code = process.exitCode()
+                    if code != 0 or process.exitStatus() != qt.QProcess.NormalExit:
+                        details = "\n".join(tail) or process.errorString()
+                        raise RuntimeError(f"{label} failed with exit code {code}.\n\n{details}")
+                finally:
+                    process.deleteLater()
+
+            if install_specs:
+                run_installer("Installing Python packages", ["-m", "pip", "install"]
+                              + sorted(set(install_specs))
+                              + ["--disable-pip-version-check", "--no-input"])
             if weights_missing:
-                progress_label.text = "Downloading Skeleton model weights…"
-                slicer.app.processEvents()
-                weight_process = qt.QProcess(self)
-                weight_process.setProcessChannelMode(qt.QProcess.MergedChannels)
                 weight_code = (
                     "from moosez.models import Model; from moosez.system import OutputManager; "
                     "o=OutputManager(False,False); "
                     "[Model(n,o) for n in ['clin_ct_vertebrae','clin_ct_ribs']]"
                 )
-                weight_process.start(sys.executable, ["-c", weight_code])
-                if not weight_process.waitForStarted(5000):
-                    raise RuntimeError("Could not start the model-weight downloader.")
-                while not weight_process.waitForFinished(250):
-                    slicer.app.processEvents()
-                    try:
-                        output = bytes(weight_process.readAll()).decode("utf-8", "replace").strip()
-                        if output:
-                            progress_label.text = "Downloading Skeleton model weights…\n" + output.splitlines()[-1][-180:]
-                    except Exception:
-                        pass
-                if weight_process.exitCode() != 0:
-                    raise RuntimeError("Model-weight download exited with code %s" % weight_process.exitCode())
+                run_installer("Downloading Skeleton model weights", ["-c", weight_code])
             progress_label.text = "Installation completed. Verifying dependencies…"
             slicer.app.processEvents()
             qt.QMessageBox.information(self, DISPLAY_NAME, "Missing dependencies were installed successfully. Restart Slicer before Full Body segmentation.")
