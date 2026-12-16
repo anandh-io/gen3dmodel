@@ -4,6 +4,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import uuid
 from collections import defaultdict
@@ -37,13 +38,17 @@ UID_FIELDS = ("StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID",
               "FrameOfReferenceUID", "IrradiationEventUID")
 
 
-def load_image(path, header_only=False):
+def load_image(path, header_only=False, skip_non_image=False):
     import pydicom
     from pydicom.errors import InvalidDicomError
     try:
         image = pydicom.dcmread(path, stop_before_pixels=header_only)
     except InvalidDicomError:
         image = pydicom.dcmread(path, force=True, stop_before_pixels=header_only)
+    if skip_non_image and str(image.get("Modality", "")).upper() in (
+        "RTSTRUCT", "REG", "RTPLAN", "RTDOSE", "SEG", "SR", "PR"
+    ):
+        return None
     if (str(image.get("SOPClassUID", "")) not in CLASSIC_IMAGES
             or int(image.get("NumberOfFrames", 1)) != 1
             or str(image.get("Modality", "")) not in ("CT", "MR")):
@@ -57,11 +62,14 @@ def load_image(path, header_only=False):
 
 
 def scan_folders(source, progress=lambda message: None, stopped=lambda: False):
+    from pydicom import dcmread
     from pydicom.misc import is_dicom
     cases = defaultdict(list)
     names = {}
     studies = {}
-    instances = set()
+    instances = {}
+    duplicates = 0
+    companions = []
     for path in sorted(source.rglob("*")):
         if stopped():
             raise InterruptedError()
@@ -70,23 +78,46 @@ def scan_folders(source, progress=lambda message: None, stopped=lambda: False):
         if path.suffix.lower() not in (".dcm", ".dicom", ".ima") and not is_dicom(path):
             continue
         n = len(instances) + 1
-        if n == 1 or n % 100 == 0:
-            progress(f"Reading DICOM metadata · {n:,} files")
-        image = load_image(path, header_only=True)
+        if n == 1 or n % 10 == 0:
+            progress(f"Reading DICOM metadata · {n:,} images")
+        image = load_image(path, header_only=True, skip_non_image=True)
+        if image is None:
+            stat = path.stat()
+            header = dcmread(path, force=True, stop_before_pixels=True,
+                             specific_tags=["PatientID", "IssuerOfPatientID", "StudyInstanceUID"])
+            patient = (str(header.get("IssuerOfPatientID", "")).strip(),
+                       str(header.get("PatientID", "")).strip())
+            study = str(header.get("StudyInstanceUID", ""))
+            companions.append((path, stat.st_size, stat.st_mtime_ns, patient, study))
+            continue
         study = str(image.StudyInstanceUID)
         instance = str(image.SOPInstanceUID)
         patient = (str(image.get("IssuerOfPatientID", "")).strip(), str(image.PatientID).strip())
         name = str(image.get("PatientName", "")).strip()
         if name and names.setdefault(patient, name) != name:
             raise ValueError("A patient ID has conflicting names. Process the source institutions separately.")
-        if studies.setdefault(study, patient) != patient or instance in instances:
-            raise ValueError("Conflicting study ownership or duplicate SOP instances in the source.")
-        instances.add(instance)
+        if studies.setdefault(study, patient) != patient:
+            raise ValueError("A DICOM study is assigned to more than one patient.")
+        if instance in instances:
+            first = load_image(instances[instance])
+            copy = load_image(path)
+            fields = (*KEEP, *UID_FIELDS, *IDENTITY_FIELDS, "IssuerOfPatientID")
+            if (first.file_meta.get("TransferSyntaxUID") != copy.file_meta.get("TransferSyntaxUID")
+                    or first.original_encoding != copy.original_encoding
+                    or any(first.get(field) != copy.get(field) for field in fields)):
+                raise ValueError("Two files reuse a DICOM image UID with different pixel data or image metadata.")
+            duplicates += 1
+            continue
+        instances[instance] = path
         stat = path.stat()
         cases[patient].append((path, stat.st_size, stat.st_mtime_ns))
     if not cases:
         raise ValueError("No supported CT/MR DICOM files were found in the source folder.")
-    return cases
+    for _, _, _, patient, study in companions:
+        if patient not in cases or (study in studies and studies[study] != patient):
+            raise ValueError("A companion file could not be matched to one patient safely.")
+    progress(f"Scan complete · {len(instances):,} images · {len(companions):,} original companion files · {duplicates:,} duplicates skipped")
+    return cases, companions
 
 
 def derive_key(passphrase, salt):
@@ -98,7 +129,8 @@ def seal_image_identity(clean, original, key, salt):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
     nonce = os.urandom(12)
-    identity = {field: str(original.get(field, "")) for field in IDENTITY_FIELDS}
+    identity = {field: str(original[field].value) for field in IDENTITY_FIELDS
+                if field in original and not original[field].is_empty}
     aad = IMAGE_AAD + str(clean.SOPInstanceUID).encode("ascii")
     payload = AESGCM(key).encrypt(nonce, json.dumps(identity).encode("utf-8"), aad)
     block = clean.private_block(0x0011, IDENTITY_CREATOR, create=True)
@@ -177,28 +209,62 @@ def export_image(image, path, uids, key, salt):
         raise ValueError("An output failed verification.")
 
 
-def run_batch(source, output, passphrase, cases, progress, confirm, stopped):
+def export_companion(source, destination, key, salt):
+    import pydicom
+    from pydicom.uid import ImplicitVRLittleEndian, ExplicitVRLittleEndian
+
+    document = pydicom.dcmread(source, force=True)
+    populated = [field for field in IDENTITY_FIELDS
+                 if field in document and not document[field].is_empty]
+    if not populated:
+        shutil.copyfile(source, destination)
+        return
+    if not document.get("SOPInstanceUID") or not document.get("SOPClassUID"):
+        raise ValueError("A companion file lacks its required DICOM instance or class UID.")
+    if not document.file_meta.get("TransferSyntaxUID"):
+        syntax = {(True, True): ImplicitVRLittleEndian, (False, True): ExplicitVRLittleEndian}
+        if document.original_encoding not in syntax:
+            raise ValueError("Cannot determine the companion file's DICOM transfer syntax.")
+        document.file_meta.TransferSyntaxUID = syntax[document.original_encoding]
+    document.file_meta.MediaStorageSOPClassUID = document.SOPClassUID
+    document.file_meta.MediaStorageSOPInstanceUID = document.SOPInstanceUID
+    identity_tag = seal_image_identity(document, document, key, salt)
+    for field in populated:
+        document[field].value = ""
+    document.save_as(destination, enforce_file_format=True)
+    check = pydicom.dcmread(destination, stop_before_pixels=True)
+    if any(check.get(field) for field in IDENTITY_FIELDS) or (
+        check[identity_tag].value.rstrip(b"\0") != document[identity_tag].value.rstrip(b"\0")
+    ):
+        raise ValueError("An encrypted companion file failed verification.")
+
+
+def run_batch(source, output, passphrase, cases, companions, progress, confirm, stopped):
     if source == output or source in output.parents or output in source.parents:
         raise ValueError("Choose separate source and output folders that do not contain one another.")
     file_count = sum(len(records) for records in cases.values())
     total_bytes = sum(size for records in cases.values() for _, size, _ in records)
+    total_bytes += sum(size for _, size, _, _, _ in companions)
     if len(cases) > MAX_PATIENTS or total_bytes > MAX_BYTES:
         raise ValueError(
             f"The source contains {len(cases):,} patients and {total_bytes / 1e9:.2f} GB. "
             "Choose a source with at most 50 patients and 7.4 GB."
         )
-    if not confirm(len(cases), file_count, total_bytes):
+    if not confirm(len(cases), file_count, total_bytes, len(companions)):
         return None
     salt = os.urandom(16)
     key = derive_key(passphrase, salt)
     uids = {}
+    patient_folders = {}
+    study_folders = {}
     # A separate run directory prevents collisions with earlier exports.
     with tempfile.TemporaryDirectory(prefix=".gen3d-stage-", dir=output) as directory:
         stage = Path(directory)
-        for index, records in enumerate(cases.values(), 1):
+        for index, (patient, records) in enumerate(cases.items(), 1):
             if stopped():
                 raise InterruptedError()
             code = f"HN_{index:05d}"
+            patient_folders[patient] = stage / code
             studies = {}
             for file_index, (path, original_size, stamp) in enumerate(records, 1):
                 stat = path.stat()
@@ -206,10 +272,27 @@ def run_batch(source, output, passphrase, cases, progress, confirm, stopped):
                     raise ValueError("A source image changed after the folder scan.")
                 image = load_image(path)
                 study = studies.setdefault(str(image.StudyInstanceUID), f"STUDY_{len(studies) + 1:03d}")
+                study_folders[patient, str(image.StudyInstanceUID)] = stage / code / study
                 relative = Path(code) / study / f"image_{file_index:06d}.dcm"
                 export_image(image, stage / relative, uids, key, salt)
                 if file_index == 1 or file_index % 20 == 0 or file_index == len(records):
                     progress(f"Patient {index} of {len(cases)} · image {file_index:,} of {len(records):,}")
+        if stopped():
+            raise InterruptedError()
+        for index, (path, size, stamp, patient, study) in enumerate(companions, 1):
+            if stopped():
+                raise InterruptedError()
+            stat = path.stat()
+            if (stat.st_size, stat.st_mtime_ns) != (size, stamp):
+                raise ValueError("A companion file changed after the folder scan.")
+            progress(f"Encrypting companion file {index:,} of {len(companions):,}")
+            folder = study_folders.get((patient, study), patient_folders[patient])
+            destination = folder / path.name
+            suffix = 1
+            while destination.exists():
+                destination = folder / f"{path.stem}_{suffix}{path.suffix}"
+                suffix += 1
+            export_companion(path, destination, key, salt)
         if stopped():
             raise InterruptedError()
         target = output / f"Gen3D_{uuid.uuid4().hex[:12]}"
@@ -317,8 +400,8 @@ def show_pseudonymization(parent):
         return response.get() and not stop.is_set()
 
     def work():
-        cases = scan_folders(source, progress, stop.is_set)
-        return run_batch(source, output, passphrase, cases, progress, confirm, stop.is_set)
+        cases, companions = scan_folders(source, progress, stop.is_set)
+        return run_batch(source, output, passphrase, cases, companions, progress, confirm, stop.is_set)
 
     popup.show()
     executor = ThreadPoolExecutor(max_workers=1)
@@ -332,13 +415,15 @@ def show_pseudonymization(parent):
                 if kind == "status":
                     popup.setLabelText(value)
                 elif kind == "preview":
-                    patients, files, size = value
+                    patients, files, size, companion_count = value
                     timer.stop()
                     try:
                         accepted = not stop.is_set() and slicer.util.confirmYesNoDisplay(
                             f"Process {patients:,} patients "
-                            f"({files:,} images, {size / 1e9:.2f} GB)?\n\n"
-                            "This workflow changes metadata. Review the images for identifying text and facial features before sharing.",
+                            f"({files:,} images, {companion_count:,} companion files, {size / 1e9:.2f} GB)?\n\n"
+                            + ("Companion files are saved alongside the images. Other companion metadata may include patient identifiers. "
+                             "Their CT references still point to the source images.\n\n" if companion_count else "")
+                            + "Review the exported images for identifying text and facial features before sharing.",
                             windowTitle="Confirm DICOM batch", parent=popup)
                         if accepted:
                             popup.setLabelText("Preparing encrypted export…")
