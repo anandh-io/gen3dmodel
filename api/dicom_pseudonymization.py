@@ -238,9 +238,8 @@ def show_pseudonymization(parent):
     try:
         import pydicom
         import cryptography
-        import filelock
     except ImportError:
-        slicer.util.errorDisplay("This Slicer Python needs pydicom, cryptography and filelock.")
+        slicer.util.errorDisplay("This Slicer Python needs pydicom and cryptography.")
         return
 
     dialog = qt.QDialog(parent)
@@ -269,6 +268,9 @@ def show_pseudonymization(parent):
     secret.setEchoMode(qt.QLineEdit.Password)
     secret.setPlaceholderText("At least 12 characters")
     form.addRow("Recovery passphrase", secret)
+    repeated = qt.QLineEdit(dialog)
+    repeated.setEchoMode(qt.QLineEdit.Password)
+    form.addRow("Confirm passphrase", repeated)
     info = qt.QLabel(
         "Up to 50 patients and 7.4 GB per run. Keep the passphrase to recover identity from an exported DICOM.", dialog)
     info.setWordWrap(True)
@@ -276,7 +278,13 @@ def show_pseudonymization(parent):
     buttons = qt.QDialogButtonBox(qt.QDialogButtonBox.Cancel, dialog)
     apply = buttons.addButton("Scan and continue", qt.QDialogButtonBox.AcceptRole)
     buttons.connect("rejected()", dialog.reject)
-    apply.connect("clicked()", dialog.accept)
+    def validate_passphrase():
+        if secret.text != repeated.text:
+            slicer.util.errorDisplay("The recovery passphrases differ.", parent=dialog)
+            return
+        dialog.accept()
+
+    apply.connect("clicked()", validate_passphrase)
     form.addRow(buttons)
     if not dialog.exec_():
         return
@@ -287,37 +295,21 @@ def show_pseudonymization(parent):
     source, output = (Path(field.text.strip()).resolve() for field in folders)
     passphrase = secret.text
     secret.clear()
+    repeated.clear()
     if not all(folder.is_dir() for folder in (source, output)) or len(passphrase) < 12:
         slicer.util.errorDisplay("Select existing folders and enter a passphrase of at least 12 characters.")
-        return
-    repeated, accepted = qt.QInputDialog.getText(
-        parent, "Confirm passphrase", "Re-enter the recovery passphrase", qt.QLineEdit.Password)
-    if not accepted:
-        return
-    if repeated != passphrase:
-        slicer.util.errorDisplay("The recovery passphrases differ.")
         return
     stop = Event()
     events = Queue()
     response = Queue()
-    class ProgressDialog(qt.QDialog):
-        def reject(self):
-            stop.set()
-
-    popup = ProgressDialog(parent)
+    popup = qt.QProgressDialog("Scanning source folder…", "Cancel export", 0, 0, parent)
     popup.setWindowTitle("Gen3DModel · DICOM progress")
-    popup.setWindowFlags(popup.windowFlags() & ~qt.Qt.WindowCloseButtonHint)
+    popup.setMinimumWidth(440)
+    popup.setMinimumDuration(0)
+    popup.setAutoClose(False)
+    popup.setAutoReset(False)
     popup.setWindowModality(qt.Qt.ApplicationModal)
-    progress_layout = qt.QVBoxLayout(popup)
-    status = qt.QLabel("Scanning source folder…", popup)
-    status.setMinimumWidth(405)
-    status.setWordWrap(True)
-    bar = qt.QProgressBar(popup)
-    bar.setRange(0, 0)
-    cancel = qt.QPushButton("Cancel export", popup)
-    cancel.connect("clicked()", stop.set)
-    for widget in (status, bar, cancel):
-        progress_layout.addWidget(widget)
+    popup.connect("canceled()", stop.set)
     progress = lambda message: events.put(("status", message))
 
     def confirm(*preview):
@@ -328,6 +320,7 @@ def show_pseudonymization(parent):
         cases = scan_folders(source, progress, stop.is_set)
         return run_batch(source, output, passphrase, cases, progress, confirm, stop.is_set)
 
+    popup.show()
     executor = ThreadPoolExecutor(max_workers=1)
     future = executor.submit(work)
     timer = qt.QTimer(popup)
@@ -337,7 +330,7 @@ def show_pseudonymization(parent):
             while True:
                 kind, value = events.get_nowait()
                 if kind == "status":
-                    status.text = value
+                    popup.setLabelText(value)
                 elif kind == "preview":
                     patients, files, size = value
                     timer.stop()
@@ -347,6 +340,8 @@ def show_pseudonymization(parent):
                             f"({files:,} images, {size / 1e9:.2f} GB)?\n\n"
                             "This workflow changes metadata. Review the images for identifying text and facial features before sharing.",
                             windowTitle="Confirm DICOM batch", parent=popup)
+                        if accepted:
+                            popup.setLabelText("Preparing encrypted export…")
                         response.put(accepted)
                     except Exception:
                         response.put(False)
