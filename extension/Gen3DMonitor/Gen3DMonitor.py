@@ -121,7 +121,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_filtered_objects = []
         self._slice_view_disabled = None
         self._slice_widget_disabled = None
-        self._previous_layout = None
         self._quit_hook_connected = False
         try:
             slicer.app.connect("aboutToQuit()", self._on_application_quit)
@@ -1142,32 +1141,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         except Exception:
             pass
 
-    def _enter_single_red_layout(self):
-        try:
-            layout_manager = slicer.app.layoutManager()
-            if self._previous_layout is None:
-                previous = getattr(layout_manager, "layout")
-                self._previous_layout = int(previous() if callable(previous) else previous)
-            try:
-                one_up_red = slicer.vtkMRMLLayout.OneUpRedSliceView
-            except Exception:
-                # Slicer 5.12.4 uses layout id 6 for one-up Red slice view.
-                one_up_red = 6
-            layout_manager.setLayout(one_up_red)
-            layout_manager.sliceWidget("Red").setFocus()
-            return True
-        except Exception:
-            return False
-
-    def _restore_previous_layout(self):
-        if self._previous_layout is None:
-            return
-        try:
-            slicer.app.layoutManager().setLayout(int(self._previous_layout))
-        except Exception:
-            pass
-        self._previous_layout = None
-
     def prepare_free_slice_view(self):
         """Ensure the pre-timing Red view is interactive and not locked."""
         if self._slice_lock_active:
@@ -1182,7 +1155,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             pass
         self._slice_view_filtered = None
         self._slice_filtered_objects = []
-        self._restore_previous_layout()
         try:
             widget = self._slice_view()
             if widget is not None:
@@ -1214,11 +1186,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         # stale metadata index left by scrolling/reloading the module.
         index = self.current_slice_index()
         self.set_slice_index(index)
-        self._enter_single_red_layout()
-        widget = self._slice_view()
-        if widget is None:
-            self._restore_previous_layout()
-            return False
         node = widget.sliceLogic().GetSliceNode()
         self._slice_lock_offset = float(node.GetSliceOffset())
         self._slice_lock_active = True
@@ -1321,7 +1288,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._slice_interaction_observer_tag = None
         self._segmentation_observer_tag = None
         self._slice_lock_timer.stop()
-        self._restore_previous_layout()
         self._slice_lock_active = False
         self._slice_lock_offset = None
         self._slice_start_monotonic = None
@@ -1593,7 +1559,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
             self._slice_lock_offset = None
             self._slice_start_monotonic = None
             self._slice_active_index = None
-            self._restore_previous_layout()
             self._editor_parameter_node = None
             slicer.mrmlScene.Clear(0)
             try:
