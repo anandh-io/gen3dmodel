@@ -562,7 +562,7 @@ class MonitorPanel(qt.QWidget):
         self.ctDefaultStatus.setProperty("monitorHint", True)
         display_heading.addWidget(self.ctDefaultStatus)
         self.ctMakeDefault = qt.QPushButton("Make Default")
-        self.ctMakeDefault.setToolTip("Use the current display settings for new CT scenes on this workstation.")
+        self.ctMakeDefault.setToolTip("Apply these display settings whenever a CT scene is imported on this workstation.")
         self.ctMakeDefault.connect("clicked()", self._save_ct_display_default)
         display_heading.addWidget(self.ctMakeDefault)
         display_layout.addLayout(display_heading)
@@ -1819,9 +1819,20 @@ class MonitorPanel(qt.QWidget):
             self.start_slice()
 
     def _refresh_ct_display(self, has_scene):
-        volume = self.host._source_volume() if self._logged_in and has_scene else None
-        if volume is not None and volume.GetDisplayNode() is None:
-            volume = None
+        volume = None
+        if self._logged_in and has_scene:
+            manager = slicer.app.layoutManager()
+            red = manager.sliceWidget("Red") if manager is not None else None
+            if red is not None:
+                background = red.sliceLogic().GetBackgroundLayer().GetVolumeNode()
+                if (background is not None and background.IsA("vtkMRMLScalarVolumeNode")
+                        and not background.IsA("vtkMRMLLabelMapVolumeNode")
+                        and background.GetImageData() is not None):
+                    volume = background
+            if volume is None:
+                volume = self.host._source_volume()
+            if volume is not None and volume.GetDisplayNode() is None:
+                volume = None
         if volume != self._display_volume:
             self.ctWindowLevel.setMRMLVolumeNode(volume)
             self._display_volume = volume
@@ -1872,11 +1883,12 @@ class MonitorPanel(qt.QWidget):
             color = slicer.mrmlScene.GetNodeByID(color_id) if isinstance(color_id, str) else None
             if color is not None and color.IsA("vtkMRMLColorNode"):
                 display.SetAndObserveColorNodeID(color_id)
+            display.SetAutoWindowLevel(auto)
             if not auto:
                 display.SetWindowLevel(window, level)
-            display.SetAutoWindowLevel(auto)
         finally:
             display.EndModify(previous_state)
+        self.ctDefaultStatus.text = "Default applied"
 
     def _refresh_scene_actions(self):
         has_scene = bool(self.host.has_scene())
@@ -1958,11 +1970,7 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
         if self.host.has_scene():
-            # A resumed monitoring file already has its own display settings.
-            source_path = getattr(self.host, "_active_scene_path", "")
-            working_path = getattr(self.host, "_working_scene_path", "")
-            if source_path and working_path and source_path != working_path:
-                self._apply_ct_display_default()
+            self._apply_ct_display_default()
             self._sync_monitor_data("import")
             self._session_choice_popup()
 
