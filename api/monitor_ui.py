@@ -417,7 +417,7 @@ class MonitorPanel(qt.QWidget):
         self._eye_icons = {visible: self._label_eye_icon(visible) for visible in (True, False)}
         display_controls = qt.QHBoxLayout()
         self.labelVisibility = qt.QPushButton("Show all")
-        self.labelVisibility.setToolTip("Show or hide editable labels, including those outside the search results.")
+        self.labelVisibility.setToolTip("Show or hide all listed labels, including Body and labels outside the search results.")
         self.labelVisibility.connect("clicked()", self._toggle_all_label_visibility)
         display_controls.addWidget(self.labelVisibility)
         label_column.addLayout(display_controls)
@@ -1330,13 +1330,11 @@ class MonitorPanel(qt.QWidget):
 
     def _refresh_label_display(self):
         display, segments = self._label_display()
-        bulk_ids = [sid for sid, segment in segments.items()
-                    if str(segment.GetName()).strip().casefold() != "body"]
-        self.labelVisibility.enabled = bool(display is not None and bulk_ids)
+        self.labelVisibility.enabled = bool(display is not None and segments)
         if display is None:
             return
         states = {sid: bool(display.GetSegmentVisibility(sid)) for sid in segments}
-        self.labelVisibility.text = "Hide all" if bulk_ids and all(states[sid] for sid in bulk_ids) else "Show all"
+        self.labelVisibility.text = "Hide all" if states and all(states.values()) else "Show all"
         for sid, button in self._label_eyes.items():
             visible = states.get(sid, False)
             button.enabled = sid in states
@@ -1370,7 +1368,7 @@ class MonitorPanel(qt.QWidget):
         self._refresh_label_display()
 
     def _toggle_all_label_visibility(self):
-        display, segments = self._label_display(include_body=False)
+        display, segments = self._label_display()
         if display is None or not segments:
             return
         visible = not all(display.GetSegmentVisibility(sid) for sid in segments)
