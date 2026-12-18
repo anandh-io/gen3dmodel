@@ -145,6 +145,10 @@ SEGMENT_COLORS = {
     "atrial_appendage_left": _rgb("#831843"),
     # Bone/cartilage family. Costal cartilage intentionally matches sternum.
     "sternum": _rgb("#7C3AED"), "costal_cartilages": _rgb("#7C3AED"),
+    # Distinct shoulder girdle and upper arm overlays for axial review.
+    "clavicula_left": _rgb("#A22D32"), "clavicula_right": _rgb("#A35E15"),
+    "scapula_left": _rgb("#145F9D"), "scapula_right": _rgb("#138548"),
+    "humerus_left": _rgb("#6A30A3"), "humerus_right": _rgb("#A32978"),
     # Individual lung labels.
     "lung_upper_lobe_left": _rgb("#0C4A6E"), "lung_lower_lobe_left": _rgb("#0369A1"),
     "lung_upper_lobe_right": _rgb("#164E63"), "lung_middle_lobe_right": _rgb("#1F4E79"),
