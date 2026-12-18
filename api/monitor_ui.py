@@ -5,6 +5,8 @@ online status/dashboard shell. Monitoring metrics can be added later without
 changing the Slicer transport module.
 """
 import html
+import json
+import math
 import qt
 import ctk
 import slicer
@@ -22,6 +24,18 @@ QGroupBox { border: none; border-top: 2px solid #8ED8BA; margin-top: 10px; paddi
 QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 5px; color: #115E59; font-weight: 600; }
 QLabel[monitorHint="true"] { color: palette(mid); font-size: 11px; }
 """
+
+
+CT_DISPLAY_DEFAULT_KEY = "Gen3DMonitor/CTDisplayDefault"
+CT_DISPLAY_PRESETS = (
+    ("CT_BONE", "CT Bone", "CT-bone"),
+    ("CT_AIR", "CT Air", "CT-air"),
+    ("CT_BRAIN", "CT Brain", "Brain"),
+    ("CT_ABDOMEN", "CT Soft Tissue", "Abdomen"),
+    ("CT_LUNG", "CT Lung", "Lung"),
+    ("PET", "PET", "PET"),
+    ("DTI", "DTI", "DTI"),
+)
 
 
 class MonitorPanel(qt.QWidget):
@@ -544,16 +558,32 @@ class MonitorPanel(qt.QWidget):
         display_title = qt.QLabel("CT Display")
         display_title.setStyleSheet("font-weight: 600;")
         display_heading.addWidget(display_title, 1)
-        self.ctPreset = qt.QComboBox()
-        self.ctPreset.addItem("Apply preset…", "")
-        self.ctPreset.addItem("Soft tissue", "CT_ABDOMEN")
-        self.ctPreset.addItem("Bone", "CT_BONE")
-        self.ctPreset.addItem("Brain", "CT_BRAIN")
-        self.ctPreset.addItem("Lung", "CT_LUNG")
-        self.ctPreset.addItem("Air", "CT_AIR")
-        self.ctPreset.connect("activated(int)", self._apply_ct_preset)
-        display_heading.addWidget(self.ctPreset)
+        self.ctDefaultStatus = qt.QLabel()
+        self.ctDefaultStatus.setProperty("monitorHint", True)
+        display_heading.addWidget(self.ctDefaultStatus)
+        self.ctMakeDefault = qt.QPushButton("Make Default")
+        self.ctMakeDefault.setToolTip("Use the current display settings for new CT scenes on this workstation.")
+        self.ctMakeDefault.connect("clicked()", self._save_ct_display_default)
+        display_heading.addWidget(self.ctMakeDefault)
         display_layout.addLayout(display_heading)
+
+        display_layout.addWidget(qt.QLabel("Presets"))
+        preset_row = qt.QHBoxLayout()
+        preset_row.setSpacing(4)
+        for preset_id, label, icon_name in CT_DISPLAY_PRESETS:
+            button = qt.QToolButton()
+            button.setObjectName("MonitorPreset_" + preset_id)
+            button.setText(label)
+            button.setToolTip(label)
+            icon = qt.QIcon(":/Icons/WindowLevelPreset-" + icon_name + ".png")
+            if not icon.isNull():
+                button.setIcon(icon)
+                button.setIconSize(qt.QSize(32, 32))
+            button.setSizePolicy(qt.QSizePolicy.Ignored, qt.QSizePolicy.Fixed)
+            button.setMinimumSize(30, 39)
+            button.connect("clicked()", lambda preset=preset_id: self._apply_ct_preset(preset))
+            preset_row.addWidget(button, 1)
+        display_layout.addLayout(preset_row)
         self.ctWindowLevel = slicer.qMRMLWindowLevelWidget()
         display_layout.addWidget(self.ctWindowLevel)
         self._display_volume = None
@@ -1795,15 +1825,58 @@ class MonitorPanel(qt.QWidget):
         if volume != self._display_volume:
             self.ctWindowLevel.setMRMLVolumeNode(volume)
             self._display_volume = volume
+            self.ctDefaultStatus.text = ""
         self.ctDisplaySection.setVisible(volume is not None)
 
-    def _apply_ct_preset(self, index):
-        preset_id = self.ctPreset.itemData(index)
-        self.ctPreset.setCurrentIndex(0)
-        if preset_id and self._display_volume is not None:
+    def _apply_ct_preset(self, preset_id):
+        if self._display_volume is not None:
             slicer.modules.volumes.logic().ApplyVolumeDisplayPreset(
                 self._display_volume.GetDisplayNode(), preset_id
             )
+
+    def _save_ct_display_default(self):
+        if self._display_volume is None:
+            return
+        display = self._display_volume.GetDisplayNode()
+        settings = slicer.app.settings()
+        settings.setValue(CT_DISPLAY_DEFAULT_KEY, json.dumps({
+            "auto": bool(display.GetAutoWindowLevel()),
+            "window": display.GetWindow(),
+            "level": display.GetLevel(),
+            "color": display.GetColorNodeID(),
+        }))
+        settings.sync()
+        self.ctDefaultStatus.text = (
+            "Default saved" if settings.status() == qt.QSettings.NoError else "Could not save default"
+        )
+
+    def _apply_ct_display_default(self):
+        if self._display_volume is None:
+            return
+        raw = slicer.app.settings().value(CT_DISPLAY_DEFAULT_KEY, "")
+        if not raw:
+            return
+        try:
+            settings = json.loads(str(raw))
+            auto = settings["auto"]
+            window = float(settings["window"])
+            level = float(settings["level"])
+        except (KeyError, TypeError, ValueError):
+            return
+        if not isinstance(auto, bool) or not (math.isfinite(window) and math.isfinite(level) and window >= 0):
+            return
+        display = self._display_volume.GetDisplayNode()
+        color_id = settings.get("color")
+        previous_state = display.StartModify()
+        try:
+            color = slicer.mrmlScene.GetNodeByID(color_id) if isinstance(color_id, str) else None
+            if color is not None and color.IsA("vtkMRMLColorNode"):
+                display.SetAndObserveColorNodeID(color_id)
+            if not auto:
+                display.SetWindowLevel(window, level)
+            display.SetAutoWindowLevel(auto)
+        finally:
+            display.EndModify(previous_state)
 
     def _refresh_scene_actions(self):
         has_scene = bool(self.host.has_scene())
@@ -1885,6 +1958,11 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
         if self.host.has_scene():
+            # A resumed monitoring file already has its own display settings.
+            source_path = getattr(self.host, "_active_scene_path", "")
+            working_path = getattr(self.host, "_working_scene_path", "")
+            if source_path and working_path and source_path != working_path:
+                self._apply_ct_display_default()
             self._sync_monitor_data("import")
             self._session_choice_popup()
 
