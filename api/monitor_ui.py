@@ -533,6 +533,33 @@ class MonitorPanel(qt.QWidget):
         layout.addWidget(self.editorSection)
         self._set_editor_content_visible(False)
 
+        self.ctDisplaySection = qt.QWidget()
+        self.ctDisplaySection.setObjectName("CTDisplaySection")
+        self.ctDisplaySection.setStyleSheet(
+            "QWidget#CTDisplaySection { border-top: 1px solid #8ED8BA; }"
+        )
+        display_layout = qt.QVBoxLayout(self.ctDisplaySection)
+        display_layout.setContentsMargins(8, 6, 8, 6)
+        display_heading = qt.QHBoxLayout()
+        display_title = qt.QLabel("CT Display")
+        display_title.setStyleSheet("font-weight: 600;")
+        display_heading.addWidget(display_title, 1)
+        self.ctPreset = qt.QComboBox()
+        self.ctPreset.addItem("Apply preset…", "")
+        self.ctPreset.addItem("Soft tissue", "CT_ABDOMEN")
+        self.ctPreset.addItem("Bone", "CT_BONE")
+        self.ctPreset.addItem("Brain", "CT_BRAIN")
+        self.ctPreset.addItem("Lung", "CT_LUNG")
+        self.ctPreset.addItem("Air", "CT_AIR")
+        self.ctPreset.connect("activated(int)", self._apply_ct_preset)
+        display_heading.addWidget(self.ctPreset)
+        display_layout.addLayout(display_heading)
+        self.ctWindowLevel = slicer.qMRMLWindowLevelWidget()
+        display_layout.addWidget(self.ctWindowLevel)
+        self._display_volume = None
+        self.ctDisplaySection.hide()
+        layout.addWidget(self.ctDisplaySection)
+
         self.monitorSection = qt.QWidget()
         self.monitorSection.setObjectName("MonitorSection")
         self.monitorSection.setSizePolicy(qt.QSizePolicy.Expanding, qt.QSizePolicy.Preferred)
@@ -791,6 +818,8 @@ class MonitorPanel(qt.QWidget):
             self._refresh_scene_actions()
             self._refresh_monitor_data()
             self._refresh_sync_text()
+        elif self._display_volume is not None:
+            self._refresh_ct_display(False)
 
     def _refresh_sync_text(self):
         if self._last_sync_at is None:
@@ -1759,8 +1788,26 @@ class MonitorPanel(qt.QWidget):
         else:
             self.start_slice()
 
+    def _refresh_ct_display(self, has_scene):
+        volume = self.host._source_volume() if self._logged_in and has_scene else None
+        if volume is not None and volume.GetDisplayNode() is None:
+            volume = None
+        if volume != self._display_volume:
+            self.ctWindowLevel.setMRMLVolumeNode(volume)
+            self._display_volume = volume
+        self.ctDisplaySection.setVisible(volume is not None)
+
+    def _apply_ct_preset(self, index):
+        preset_id = self.ctPreset.itemData(index)
+        self.ctPreset.setCurrentIndex(0)
+        if preset_id and self._display_volume is not None:
+            slicer.modules.volumes.logic().ApplyVolumeDisplayPreset(
+                self._display_volume.GetDisplayNode(), preset_id
+            )
+
     def _refresh_scene_actions(self):
         has_scene = bool(self.host.has_scene())
+        self._refresh_ct_display(has_scene)
         if not has_scene:
             self._editor_shown = False
             self.editorSection.visible = False
