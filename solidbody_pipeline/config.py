@@ -152,9 +152,21 @@ SEGMENT_COLORS = {
 }
 
 
+# Continue the same cycle across C7/T1 so adjacent vertebrae always differ.
+_CERVICAL_THORACIC_PALETTE = tuple(_rgb(color) for color in ("#174EA6", "#A56A12", "#97166D"))
+
+
 def segment_color(name):
-    """Return a stable family color for labels not listed explicitly above."""
+    """Return a stable display color for labels not listed explicitly above."""
     label = str(name).lower()
+    vertebra = label.removeprefix("vertebrae_")
+    level = vertebra[1:]
+    if vertebra.startswith(("c", "t")) and level.isascii() and level.isdigit():
+        number = int(level)
+        cervical = vertebra.startswith("c")
+        if 1 <= number <= (7 if cervical else 12):
+            index = number - 1 if cervical else 7 + number - 1
+            return _CERVICAL_THORACIC_PALETTE[index % len(_CERVICAL_THORACIC_PALETTE)]
     # Bone family: dark blue/slate and earth tones, with left/right variation.
     if (label.startswith(("vertebrae_", "rib_", "humerus_", "scapula_", "clavicula_", "femur_", "hip_"))
             or label in {"sacrum", "vertebrae_s1"}):
