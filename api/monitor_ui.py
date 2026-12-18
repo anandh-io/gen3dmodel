@@ -564,6 +564,10 @@ class MonitorPanel(qt.QWidget):
         self.ctMakeDefault = qt.QPushButton("Make Default")
         self.ctMakeDefault.setToolTip("Apply these display settings whenever a CT scene is imported on this workstation.")
         self.ctMakeDefault.connect("clicked()", self._save_ct_display_default)
+        self.ctRestoreOriginal = qt.QPushButton("Restore Original")
+        self.ctRestoreOriginal.setToolTip("Restore the display settings loaded with this scene.")
+        self.ctRestoreOriginal.connect("clicked()", self._restore_original_ct_display)
+        display_heading.addWidget(self.ctRestoreOriginal)
         display_heading.addWidget(self.ctMakeDefault)
         display_layout.addLayout(display_heading)
 
@@ -587,6 +591,7 @@ class MonitorPanel(qt.QWidget):
         self.ctWindowLevel = slicer.qMRMLWindowLevelWidget()
         display_layout.addWidget(self.ctWindowLevel)
         self._display_volume = None
+        self._original_ct_displays = {}
         self.ctDisplaySection.hide()
         layout.addWidget(self.ctDisplaySection)
 
@@ -1833,6 +1838,12 @@ class MonitorPanel(qt.QWidget):
                 volume = self.host._source_volume()
             if volume is not None and volume.GetDisplayNode() is None:
                 volume = None
+        if not has_scene:
+            self._original_ct_displays.clear()
+        if volume is not None:
+            display = volume.GetDisplayNode()
+            if display.GetID() not in self._original_ct_displays:
+                self._original_ct_displays[display.GetID()] = self._ct_display_settings(display)
         if volume != self._display_volume:
             self.ctWindowLevel.setMRMLVolumeNode(volume)
             self._display_volume = volume
@@ -1845,17 +1856,30 @@ class MonitorPanel(qt.QWidget):
                 self._display_volume.GetDisplayNode(), preset_id
             )
 
+    @staticmethod
+    def _ct_display_settings(display):
+        return {
+            "auto": bool(display.GetAutoWindowLevel()),
+            "window": display.GetWindow(),
+            "level": display.GetLevel(),
+            "color": display.GetColorNodeID(),
+        }
+
+    def _restore_original_ct_display(self):
+        if self._display_volume is None:
+            return
+        display = self._display_volume.GetDisplayNode()
+        original = self._original_ct_displays.get(display.GetID())
+        if original is not None:
+            self._apply_ct_display_settings(display, original)
+            self.ctDefaultStatus.text = "Original restored"
+
     def _save_ct_display_default(self):
         if self._display_volume is None:
             return
         display = self._display_volume.GetDisplayNode()
         settings = slicer.app.settings()
-        settings.setValue(CT_DISPLAY_DEFAULT_KEY, json.dumps({
-            "auto": bool(display.GetAutoWindowLevel()),
-            "window": display.GetWindow(),
-            "level": display.GetLevel(),
-            "color": display.GetColorNodeID(),
-        }))
+        settings.setValue(CT_DISPLAY_DEFAULT_KEY, json.dumps(self._ct_display_settings(display)))
         settings.sync()
         self.ctDefaultStatus.text = (
             "Default saved" if settings.status() == qt.QSettings.NoError else "Could not save default"
@@ -1877,18 +1901,26 @@ class MonitorPanel(qt.QWidget):
         if not isinstance(auto, bool) or not (math.isfinite(window) and math.isfinite(level) and window >= 0):
             return
         display = self._display_volume.GetDisplayNode()
-        color_id = settings.get("color")
+        self._apply_ct_display_settings(display, {
+            "auto": auto, "window": window, "level": level, "color": settings.get("color"),
+        })
+        self.ctDefaultStatus.text = "Default applied"
+
+    @staticmethod
+    def _apply_ct_display_settings(display, settings):
+        color_id = settings["color"]
         previous_state = display.StartModify()
         try:
             color = slicer.mrmlScene.GetNodeByID(color_id) if isinstance(color_id, str) else None
             if color is not None and color.IsA("vtkMRMLColorNode"):
                 display.SetAndObserveColorNodeID(color_id)
-            display.SetAutoWindowLevel(auto)
-            if not auto:
-                display.SetWindowLevel(window, level)
+            elif color_id is None:
+                display.SetAndObserveColorNodeID(None)
+            display.SetAutoWindowLevel(settings["auto"])
+            if not settings["auto"]:
+                display.SetWindowLevel(settings["window"], settings["level"])
         finally:
             display.EndModify(previous_state)
-        self.ctDefaultStatus.text = "Default applied"
 
     def _refresh_scene_actions(self):
         has_scene = bool(self.host.has_scene())
@@ -1951,8 +1983,9 @@ class MonitorPanel(qt.QWidget):
 
     def import_scene(self):
         imported = self.host.import_scene()
-        if imported is False or not self.host.has_scene():
+        if not imported or not self.host.has_scene():
             return
+        self._original_ct_displays.clear()
         # Apply the default once on import. Preserve manual visibility changes
         # as the operator navigates slices or reloads the editor.
         display, segments = self._label_display(include_body=False)
