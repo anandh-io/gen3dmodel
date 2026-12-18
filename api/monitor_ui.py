@@ -413,6 +413,7 @@ class MonitorPanel(qt.QWidget):
         self.host._monitor_segment_selection_callback = self._select_label_segment
         label_column.addWidget(self.labelList)
         self._label_eyes = {}
+        self._label_names = {}
         self._eye_icons = {visible: self._label_eye_icon(visible) for visible in (True, False)}
         display_controls = qt.QHBoxLayout()
         self.labelVisibility = qt.QPushButton("Show all")
@@ -1296,33 +1297,46 @@ class MonitorPanel(qt.QWidget):
         except Exception:
             pass
 
+    def _display_label_choices(self):
+        choices = [entry for entry in self.host.editor_segment_choices()
+                   if str(entry[1]).strip().casefold() not in ("body", "support")]
+        node = self.host._solidbody_segmentation()
+        if node is not None:
+            segmentation = node.GetSegmentation()
+            body_id = segmentation.GetSegmentIdBySegmentName("Body")
+            if body_id:
+                body = segmentation.GetSegment(body_id)
+                choices.insert(0, (body_id, body.GetName(), body.GetColor()))
+        return choices
+
     def _populate_custom_labels(self):
         self._label_plane = None
         self._slice_labels = None
         self.labelSearch.clear()
-        self._label_choices = [entry for entry in self.host.editor_segment_choices()
-                               if str(entry[1]).strip().casefold() not in ("body", "support")]
+        self._label_choices = self._display_label_choices()
         self.labelList.clear()
         self._refresh_slice_labels(force=True)
 
-    def _editable_display(self):
+    def _label_display(self, include_body=True):
         node = self.host._solidbody_segmentation()
         if node is None:
             return None, {}
         segmentation = node.GetSegmentation()
         return node.GetDisplayNode(), {
             str(entry[0]): segmentation.GetSegment(str(entry[0]))
-            for entry in self.host.editor_segment_choices()
-            if str(entry[1]).strip().casefold() not in ("body", "support")
+            for entry in self._display_label_choices()
+            if include_body or str(entry[1]).strip().casefold() != "body"
         }
 
     def _refresh_label_display(self):
-        display, segments = self._editable_display()
-        self.labelVisibility.enabled = bool(display is not None and segments)
+        display, segments = self._label_display()
+        bulk_ids = [sid for sid, segment in segments.items()
+                    if str(segment.GetName()).strip().casefold() != "body"]
+        self.labelVisibility.enabled = bool(display is not None and bulk_ids)
         if display is None:
             return
         states = {sid: bool(display.GetSegmentVisibility(sid)) for sid in segments}
-        self.labelVisibility.text = "Hide all" if states and all(states.values()) else "Show all"
+        self.labelVisibility.text = "Hide all" if bulk_ids and all(states[sid] for sid in bulk_ids) else "Show all"
         for sid, button in self._label_eyes.items():
             visible = states.get(sid, False)
             button.enabled = sid in states
@@ -1350,13 +1364,13 @@ class MonitorPanel(qt.QWidget):
         return qt.QIcon(pixmap)
 
     def _change_label_visibility(self, sid):
-        display, segments = self._editable_display()
+        display, segments = self._label_display()
         if display is not None and sid in segments:
             display.SetSegmentVisibility(sid, not display.GetSegmentVisibility(sid))
         self._refresh_label_display()
 
     def _toggle_all_label_visibility(self):
-        display, segments = self._editable_display()
+        display, segments = self._label_display(include_body=False)
         if display is None or not segments:
             return
         visible = not all(display.GetSegmentVisibility(sid) for sid in segments)
@@ -1365,7 +1379,7 @@ class MonitorPanel(qt.QWidget):
         self._refresh_label_display()
 
     def _change_label_color(self, sid):
-        _, segments = self._editable_display()
+        _, segments = self._label_display()
         segment = segments.get(sid)
         if segment is None:
             return
@@ -1373,15 +1387,25 @@ class MonitorPanel(qt.QWidget):
         color = qt.QColorDialog.getColor(initial, self, "Label color")
         if color.isValid():
             segment.SetColor(color.redF(), color.greenF(), color.blueF())
-            self._label_choices = [entry for entry in self.host.editor_segment_choices()
-                                   if str(entry[1]).strip().casefold() not in ("body", "support")]
+            self._label_choices = self._display_label_choices()
             self._order_slice_labels()
 
     def _style_label_selection(self, present):
         color = "#1976D2" if present is None else ("#047857" if present else "#92400E")
         self.labelList.setStyleSheet(
             "QListWidget { border: 1px solid #9CA3AF; border-top: 0px; border-radius: 0px 0px 6px 6px; background: #FFFFFF; }"
-            "QListWidget::item { padding: 4px 7px 4px 51px; } QListWidget::item:selected { background: %s; color: white; }" % color)
+            "QListWidget::item:selected { background: %s; }" % color)
+        current = self.labelList.currentItem()
+        selected_id = current.data(qt.Qt.UserRole) if current is not None else None
+        for sid, button in getattr(self, "_label_names", {}).items():
+            foreground = "#1E293B"
+            if sid == selected_id:
+                foreground = "#FFFFFF"
+            elif self._slice_labels is not None:
+                foreground = "#047857" if sid in self._slice_labels else "#92400E"
+            button.setStyleSheet(
+                "QPushButton { background: transparent; border: none; text-align: left;"
+                " padding: 0 4px; color: %s; }" % foreground)
 
     def _order_slice_labels(self):
         current = self.labelList.currentItem()
@@ -1391,23 +1415,29 @@ class MonitorPanel(qt.QWidget):
             choices = sorted(choices, key=lambda entry: str(entry[0]) not in self._slice_labels)
         self.labelList.blockSignals(True)
         self._label_eyes.clear()
+        self._label_names.clear()
         self.labelList.clear()
         selected_row = -1
         for row, entry in enumerate(choices):
             segment_id, name = entry[0], entry[1]
-            item = qt.QListWidgetItem(str(name))
+            editable = str(name).strip().casefold() != "body"
+            item = qt.QListWidgetItem()
+            if not editable:
+                item.setFlags(item.flags() & ~qt.Qt.ItemIsSelectable)
             item.setData(qt.Qt.UserRole, str(segment_id))
-            if str(segment_id) == selected:
+            item.setData(qt.Qt.UserRole + 1, str(name))
+            item.setData(qt.Qt.AccessibleTextRole, str(name))
+            item.setSizeHint(qt.QSize(0, 27))
+            if editable and str(segment_id) == selected:
                 selected_row = row
             if self._slice_labels is not None:
                 present = str(segment_id) in self._slice_labels
-                item.setForeground(qt.QBrush(qt.QColor("#047857" if present else "#92400E")))
                 item.setToolTip("Present on this slice" if present else "Absent on this slice — select to paint")
             self.labelList.addItem(item)
             controls = qt.QWidget()
             layout = qt.QHBoxLayout(controls)
-            layout.setContentsMargins(3, 0, 0, 0)
-            layout.setSpacing(3)
+            layout.setContentsMargins(5, 0, 5, 0)
+            layout.setSpacing(5)
             eye = qt.QToolButton(controls)
             eye.setFixedSize(21, 21)
             eye.setIconSize(qt.QSize(16, 16))
@@ -1426,13 +1456,28 @@ class MonitorPanel(qt.QWidget):
             swatch.connect("clicked()", lambda sid=str(segment_id): self._change_label_color(sid))
             layout.addWidget(eye)
             layout.addWidget(swatch)
-            layout.addStretch()
+            name_button = qt.QPushButton(str(name), controls)
+            name_button.setFlat(True)
+            name_button.setFocusPolicy(qt.Qt.NoFocus)
+            name_button.setSizePolicy(qt.QSizePolicy.Ignored, qt.QSizePolicy.Expanding)
+            name_button.setToolTip(str(name))
+            if editable:
+                name_button.connect("clicked()", lambda item=item: self.labelList.setCurrentItem(item))
+            else:
+                name_button.setEnabled(False)
+                name_button.setToolTip("Body display only")
+            self._label_names[str(segment_id)] = name_button
+            layout.addWidget(name_button, 1)
             self.labelList.setItemWidget(item, controls)
         self.labelList.setCurrentRow(selected_row)
         self.labelList.blockSignals(False)
         if selected_row >= 0:
             self.select_editor_label(selected_row)
         self._filter_labels(self.labelSearch.text)
+        current = self.labelList.currentItem()
+        self._style_label_selection(
+            None if current is None or self._slice_labels is None
+            else current.data(qt.Qt.UserRole) in self._slice_labels)
         self._refresh_label_display()
         self.labelList.scrollToTop()
 
@@ -1451,7 +1496,7 @@ class MonitorPanel(qt.QWidget):
             self._label_plane = key
             self._slice_labels = self._labels_on_plane(node, normal, offset)
             if self._slice_labels is not None:
-                self._slice_labels.intersection_update(str(entry[0]) for entry in self._label_choices)
+                self._slice_labels.intersection_update(str(entry[0]) for entry in self.host.editor_segment_choices())
         except Exception as error:
             self._slice_labels = None
             if not getattr(self, "_label_filter_warned", False):
@@ -1515,9 +1560,9 @@ class MonitorPanel(qt.QWidget):
         first_visible = -1
         for row in range(self.labelList.count):
             item = self.labelList.item(row)
-            visible = not query or query in str(item.text()).lower()
+            visible = not query or query in str(item.data(qt.Qt.UserRole + 1)).lower()
             item.setHidden(not visible)
-            if visible and first_visible < 0:
+            if visible and first_visible < 0 and item.flags() & qt.Qt.ItemIsSelectable:
                 first_visible = row
         current = self.labelList.currentRow
         current = int(current() if callable(current) else current)
@@ -1531,15 +1576,21 @@ class MonitorPanel(qt.QWidget):
 
     def _update_paint_availability(self):
         item = self.labelList.currentItem()
-        enabled = bool(self.host._slice_lock_active and item is not None and not item.isHidden())
+        enabled = bool(self.host._slice_lock_active and item is not None and not item.isHidden()
+                       and item.flags() & qt.Qt.ItemIsSelectable)
         self.paintTool.enabled = self.eraseTool.enabled = enabled
         return enabled
 
     def select_editor_label(self, row):
         if row < 0:
+            self._style_label_selection(None)
+            self._update_paint_availability()
             return
         try:
             item = self.labelList.item(row)
+            if not item.flags() & qt.Qt.ItemIsSelectable:
+                self._update_paint_availability()
+                return
             segment_id = item.data(qt.Qt.UserRole)
             self.host.select_editor_segment(segment_id)
             self._style_label_selection(None if self._slice_labels is None else str(segment_id) in self._slice_labels)
