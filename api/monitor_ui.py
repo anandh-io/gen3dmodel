@@ -429,7 +429,7 @@ class MonitorPanel(qt.QWidget):
         tool_grid.setColumnStretch(0, 1)
         tool_grid.setColumnStretch(1, 1)
         self.mouseTool = qt.QPushButton("Mouse\n(Q)")
-        self.mouseTool.setToolTip("Hover over a label in Red and press D to select it during slice correction.")
+        self.mouseTool.setToolTip("Hover over a label in Red and press D to select it before or during correction.")
         self.paintTool = qt.QPushButton("Paint\n(A)")
         self.eraseTool = qt.QPushButton("Erase\n(S)")
         self.undoTool = qt.QPushButton("Undo\n(Ctrl+Z)")
@@ -1823,6 +1823,12 @@ class MonitorPanel(qt.QWidget):
         imported = self.host.import_scene()
         if imported is False or not self.host.has_scene():
             return
+        # Apply the default once on import. Preserve manual visibility changes
+        # as the operator navigates slices or reloads the editor.
+        display, segments = self._label_display(include_body=False)
+        if display is not None:
+            for segment_id in segments:
+                display.SetSegmentVisibility(segment_id, True)
         self._last_sync_at = None
         setter = getattr(self.host, "set_monitor_operator", None)
         if setter is not None and self._operator_name:

@@ -876,8 +876,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._remove_label_picker()
 
     def enter(self):
-        if getattr(self, "_slice_lock_active", False):
-            self._install_label_picker()
+        self._install_label_picker()
 
     def _install_label_picker(self):
         self._remove_label_picker()
@@ -887,8 +886,13 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._label_shortcut = shortcut
 
     def _pick_hovered_label(self):
-        if (not self._slice_lock_active or self._editor_parameter_node is None
-                or slicer.util.selectedModule() != NAME):
+        panel = getattr(self, "panel", None)
+        if (not getattr(panel, "_logged_in", False) or not getattr(panel, "_editor_shown", False)
+                or self._editor_parameter_node is None or slicer.util.selectedModule() != NAME):
+            return
+        focus = slicer.app.focusWidget()
+        if focus is not None and any(focus.inherits(kind) for kind in
+                                     ("QLineEdit", "QTextEdit", "QPlainTextEdit", "QAbstractSpinBox")):
             return
         try:
             view = self._slice_view().sliceView()
@@ -931,7 +935,7 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                 segment_id = next((sid for item, sid in choices if item == action), None)
             finally:
                 menu.deleteLater()
-        if not segment_id or not self._slice_lock_active:
+        if not segment_id:
             return
         self.select_editor_segment(segment_id)
         callback = getattr(self, "_monitor_segment_selection_callback", None)
@@ -1233,7 +1237,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         return True
 
     def end_slice_correction(self, editor_widget=None):
-        self._remove_label_picker()
         if not self._slice_lock_active or self._slice_active_index is None:
             return False
         self._editor_touch_timer.stop()
