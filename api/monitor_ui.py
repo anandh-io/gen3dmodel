@@ -5,8 +5,6 @@ online status/dashboard shell. Monitoring metrics can be added later without
 changing the Slicer transport module.
 """
 import html
-import json
-import math
 import qt
 import ctk
 import slicer
@@ -26,7 +24,6 @@ QLabel[monitorHint="true"] { color: palette(mid); font-size: 11px; }
 """
 
 
-CT_DISPLAY_DEFAULT_KEY = "Gen3DMonitor/CTDisplayDefault"
 CT_DISPLAY_PRESETS = (
     ("CT_BONE", "CT Bone", "CT-bone"),
     ("CT_AIR", "CT Air", "CT-air"),
@@ -558,17 +555,13 @@ class MonitorPanel(qt.QWidget):
         display_title = qt.QLabel("CT Display")
         display_title.setStyleSheet("font-weight: 600;")
         display_heading.addWidget(display_title, 1)
-        self.ctDefaultStatus = qt.QLabel()
-        self.ctDefaultStatus.setProperty("monitorHint", True)
-        display_heading.addWidget(self.ctDefaultStatus)
-        self.ctMakeDefault = qt.QPushButton("Make Default")
-        self.ctMakeDefault.setToolTip("Apply these display settings whenever a CT scene is imported on this workstation.")
-        self.ctMakeDefault.connect("clicked()", self._save_ct_display_default)
+        self.ctDisplayStatus = qt.QLabel()
+        self.ctDisplayStatus.setProperty("monitorHint", True)
+        display_heading.addWidget(self.ctDisplayStatus)
         self.ctRestoreOriginal = qt.QPushButton("Restore Original")
         self.ctRestoreOriginal.setToolTip("Restore the display settings loaded with this scene.")
         self.ctRestoreOriginal.connect("clicked()", self._restore_original_ct_display)
         display_heading.addWidget(self.ctRestoreOriginal)
-        display_heading.addWidget(self.ctMakeDefault)
         display_layout.addLayout(display_heading)
 
         display_layout.addWidget(qt.QLabel("Presets"))
@@ -1847,7 +1840,7 @@ class MonitorPanel(qt.QWidget):
         if volume != self._display_volume:
             self.ctWindowLevel.setMRMLVolumeNode(volume)
             self._display_volume = volume
-            self.ctDefaultStatus.text = ""
+            self.ctDisplayStatus.text = ""
         self.ctDisplaySection.setVisible(volume is not None)
 
     def _apply_ct_preset(self, preset_id):
@@ -1872,39 +1865,7 @@ class MonitorPanel(qt.QWidget):
         original = self._original_ct_displays.get(display.GetID())
         if original is not None:
             self._apply_ct_display_settings(display, original)
-            self.ctDefaultStatus.text = "Original restored"
-
-    def _save_ct_display_default(self):
-        if self._display_volume is None:
-            return
-        display = self._display_volume.GetDisplayNode()
-        settings = slicer.app.settings()
-        settings.setValue(CT_DISPLAY_DEFAULT_KEY, json.dumps(self._ct_display_settings(display)))
-        settings.sync()
-        self.ctDefaultStatus.text = (
-            "Default saved" if settings.status() == qt.QSettings.NoError else "Could not save default"
-        )
-
-    def _apply_ct_display_default(self):
-        if self._display_volume is None:
-            return
-        raw = slicer.app.settings().value(CT_DISPLAY_DEFAULT_KEY, "")
-        if not raw:
-            return
-        try:
-            settings = json.loads(str(raw))
-            auto = settings["auto"]
-            window = float(settings["window"])
-            level = float(settings["level"])
-        except (KeyError, TypeError, ValueError):
-            return
-        if not isinstance(auto, bool) or not (math.isfinite(window) and math.isfinite(level) and window >= 0):
-            return
-        display = self._display_volume.GetDisplayNode()
-        self._apply_ct_display_settings(display, {
-            "auto": auto, "window": window, "level": level, "color": settings.get("color"),
-        })
-        self.ctDefaultStatus.text = "Default applied"
+            self.ctDisplayStatus.text = "Original restored"
 
     @staticmethod
     def _apply_ct_display_settings(display, settings):
@@ -2003,7 +1964,6 @@ class MonitorPanel(qt.QWidget):
         self._set_editor_content_visible(False)
         self._refresh_scene_actions()
         if self.host.has_scene():
-            self._apply_ct_display_default()
             self._sync_monitor_data("import")
             self._session_choice_popup()
 
