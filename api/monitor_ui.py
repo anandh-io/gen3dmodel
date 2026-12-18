@@ -378,8 +378,14 @@ class MonitorPanel(qt.QWidget):
                                "Toggle slice intersection visibility")), None)
             if action is not None:
                 self.sliceIntersections = qt.QToolButton()
-                self.sliceIntersections.setDefaultAction(action)
-                self.sliceIntersections.setToolButtonStyle(qt.Qt.ToolButtonTextOnly)
+                self.sliceIntersections.setText("Coordinates")
+                self.sliceIntersections.setIcon(action.icon)
+                self.sliceIntersections.setToolTip(action.toolTip)
+                self.sliceIntersections.setCheckable(True)
+                self.sliceIntersections.setChecked(action.checked)
+                self.sliceIntersections.setToolButtonStyle(qt.Qt.ToolButtonTextBesideIcon)
+                self.sliceIntersections.connect("clicked()", action.trigger)
+                action.connect("toggled(bool)", self.sliceIntersections.setChecked)
                 self.sliceIntersections.setMinimumHeight(36)
                 self.sliceIntersections.setFocusPolicy(qt.Qt.NoFocus)
                 range_row.addWidget(self.sliceIntersections)
@@ -406,15 +412,12 @@ class MonitorPanel(qt.QWidget):
         self.labelList.connect("currentRowChanged(int)", self.select_editor_label)
         self.host._monitor_segment_selection_callback = self._select_label_segment
         label_column.addWidget(self.labelList)
-        self.labelList.connect("itemChanged(QListWidgetItem*)", self._change_label_visibility)
+        self._label_eyes = {}
+        self._eye_icons = {visible: self._label_eye_icon(visible) for visible in (True, False)}
         display_controls = qt.QHBoxLayout()
-        self.labelColor = qt.QPushButton("Color…")
-        self.labelColor.setToolTip("Change the selected label’s display color.")
-        self.labelColor.connect("clicked()", self._change_label_color)
         self.labelVisibility = qt.QPushButton("Show all")
         self.labelVisibility.setToolTip("Show or hide editable labels, including those outside the search results.")
         self.labelVisibility.connect("clicked()", self._toggle_all_label_visibility)
-        display_controls.addWidget(self.labelColor)
         display_controls.addWidget(self.labelVisibility)
         label_column.addLayout(display_controls)
         editor_controls.addLayout(label_column, 3)
@@ -1257,7 +1260,7 @@ class MonitorPanel(qt.QWidget):
         for widget in (
             self.previousSlice, self.sliceInput, self.nextSlice,
             self.sliceActionButton, self.sliceIntersections,
-            self.sliceLabelCount, self.labelSearch, self.labelList, self.labelColor,
+            self.sliceLabelCount, self.labelSearch, self.labelList,
             self.labelVisibility, self.mouseTool, self.paintTool, self.eraseTool,
             self.undoTool, self.redoTool,
         ):
@@ -1315,28 +1318,41 @@ class MonitorPanel(qt.QWidget):
 
     def _refresh_label_display(self):
         display, segments = self._editable_display()
-        current = self.labelList.currentItem()
-        self.labelColor.enabled = bool(current is not None and current.data(qt.Qt.UserRole) in segments)
         self.labelVisibility.enabled = bool(display is not None and segments)
         if display is None:
             return
         states = {sid: bool(display.GetSegmentVisibility(sid)) for sid in segments}
         self.labelVisibility.text = "Hide all" if states and all(states.values()) else "Show all"
-        blocked = self.labelList.blockSignals(True)
-        try:
-            for row in range(self.labelList.count):
-                item = self.labelList.item(row)
-                sid = item.data(qt.Qt.UserRole)
-                if sid in states:
-                    item.setCheckState(qt.Qt.Checked if states[sid] else qt.Qt.Unchecked)
-        finally:
-            self.labelList.blockSignals(blocked)
+        for sid, button in self._label_eyes.items():
+            visible = states.get(sid, False)
+            button.enabled = sid in states
+            button.setIcon(self._eye_icons[visible])
+            button.setToolTip("Hide label" if visible else "Show label")
+            button.setAccessibleName(button.toolTip)
 
-    def _change_label_visibility(self, item):
+    @staticmethod
+    def _label_eye_icon(visible):
+        pixmap = qt.QPixmap(16, 16)
+        pixmap.fill(qt.Qt.transparent)
+        painter = qt.QPainter(pixmap)
+        try:
+            painter.setRenderHint(qt.QPainter.Antialiasing)
+            painter.setPen(qt.QPen(qt.QColor("#334155" if visible else "#64748B"), 1.4))
+            eye = qt.QPainterPath(qt.QPointF(1.5, 8.0))
+            eye.quadTo(8.0, 0.0, 14.5, 8.0)
+            eye.quadTo(8.0, 16.0, 1.5, 8.0)
+            painter.drawPath(eye)
+            painter.drawEllipse(qt.QPointF(8.0, 8.0), 2.0, 2.0)
+            if not visible:
+                painter.drawLine(qt.QPointF(2.0, 14.0), qt.QPointF(14.0, 2.0))
+        finally:
+            painter.end()
+        return qt.QIcon(pixmap)
+
+    def _change_label_visibility(self, sid):
         display, segments = self._editable_display()
-        sid = item.data(qt.Qt.UserRole)
         if display is not None and sid in segments:
-            display.SetSegmentVisibility(sid, item.checkState() == qt.Qt.Checked)
+            display.SetSegmentVisibility(sid, not display.GetSegmentVisibility(sid))
         self._refresh_label_display()
 
     def _toggle_all_label_visibility(self):
@@ -1348,11 +1364,7 @@ class MonitorPanel(qt.QWidget):
             display.SetSegmentVisibility(sid, visible)
         self._refresh_label_display()
 
-    def _change_label_color(self):
-        item = self.labelList.currentItem()
-        if item is None:
-            return
-        sid = item.data(qt.Qt.UserRole)
+    def _change_label_color(self, sid):
         _, segments = self._editable_display()
         segment = segments.get(sid)
         if segment is None:
@@ -1369,7 +1381,7 @@ class MonitorPanel(qt.QWidget):
         color = "#1976D2" if present is None else ("#047857" if present else "#92400E")
         self.labelList.setStyleSheet(
             "QListWidget { border: 1px solid #9CA3AF; border-top: 0px; border-radius: 0px 0px 6px 6px; background: #FFFFFF; }"
-            "QListWidget::item { padding: 4px 7px; } QListWidget::item:selected { background: %s; color: white; }" % color)
+            "QListWidget::item { padding: 4px 7px 4px 51px; } QListWidget::item:selected { background: %s; color: white; }" % color)
 
     def _order_slice_labels(self):
         current = self.labelList.currentItem()
@@ -1378,29 +1390,44 @@ class MonitorPanel(qt.QWidget):
         if self._slice_labels is not None:
             choices = sorted(choices, key=lambda entry: str(entry[0]) not in self._slice_labels)
         self.labelList.blockSignals(True)
+        self._label_eyes.clear()
         self.labelList.clear()
         selected_row = -1
         for row, entry in enumerate(choices):
             segment_id, name = entry[0], entry[1]
             item = qt.QListWidgetItem(str(name))
             item.setData(qt.Qt.UserRole, str(segment_id))
-            item.setFlags(item.flags() | qt.Qt.ItemIsUserCheckable)
-            item.setCheckState(qt.Qt.Checked)
             if str(segment_id) == selected:
                 selected_row = row
             if self._slice_labels is not None:
                 present = str(segment_id) in self._slice_labels
                 item.setForeground(qt.QBrush(qt.QColor("#047857" if present else "#92400E")))
                 item.setToolTip("Present on this slice" if present else "Absent on this slice — select to paint")
-            if len(entry) > 2:
-                try:
-                    color = entry[2]
-                    pixmap = qt.QPixmap(12, 12)
-                    pixmap.fill(qt.QColor.fromRgbF(float(color[0]), float(color[1]), float(color[2])))
-                    item.setData(qt.Qt.DecorationRole, pixmap)
-                except Exception:
-                    pass
             self.labelList.addItem(item)
+            controls = qt.QWidget()
+            layout = qt.QHBoxLayout(controls)
+            layout.setContentsMargins(3, 0, 0, 0)
+            layout.setSpacing(3)
+            eye = qt.QToolButton(controls)
+            eye.setFixedSize(21, 21)
+            eye.setIconSize(qt.QSize(16, 16))
+            eye.setAutoRaise(True)
+            eye.setFocusPolicy(qt.Qt.NoFocus)
+            eye.connect("clicked()", lambda sid=str(segment_id): self._change_label_visibility(sid))
+            self._label_eyes[str(segment_id)] = eye
+            swatch = qt.QToolButton(controls)
+            swatch.setFixedSize(15, 15)
+            swatch.setToolTip("Change color")
+            swatch.setAccessibleName("Change color for " + str(name))
+            swatch.setFocusPolicy(qt.Qt.NoFocus)
+            if len(entry) > 2:
+                color = qt.QColor.fromRgbF(*entry[2])
+                swatch.setStyleSheet("QToolButton { background: %s; border: 1px solid #64748B; border-radius: 2px; }" % color.name())
+            swatch.connect("clicked()", lambda sid=str(segment_id): self._change_label_color(sid))
+            layout.addWidget(eye)
+            layout.addWidget(swatch)
+            layout.addStretch()
+            self.labelList.setItemWidget(item, controls)
         self.labelList.setCurrentRow(selected_row)
         self.labelList.blockSignals(False)
         if selected_row >= 0:
@@ -1506,8 +1533,6 @@ class MonitorPanel(qt.QWidget):
         item = self.labelList.currentItem()
         enabled = bool(self.host._slice_lock_active and item is not None and not item.isHidden())
         self.paintTool.enabled = self.eraseTool.enabled = enabled
-        if hasattr(self, "labelColor"):
-            self.labelColor.enabled = bool(item is not None and not item.isHidden())
         return enabled
 
     def select_editor_label(self, row):
