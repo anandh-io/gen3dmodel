@@ -1423,8 +1423,6 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         # Legacy monitoring files keep their path and acquire an ID on first save.
         resume = source.suffix.lower() == ".mrb" and (bool(existing) or source.stem.lower().endswith("_monitoring"))
         target = source if resume else source.with_name(source.stem + "_monitoring.mrb")
-        if not resume and target.exists():
-            target = source.with_name(source.stem + "_" + identity.hex[:8] + "_monitoring.mrb")
         metadata["monitoring_id"] = str(identity)
         if not metadata.get("patient_id"):
             metadata["patient_id"] = source.stem.removesuffix("_monitoring")
@@ -1434,6 +1432,21 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
         self._working_scene_path = str(target)
         self._new_monitoring_copy = not resume
 
+    @staticmethod
+    def _reserve_monitoring_copy(target):
+        """Claim the first available working-copy name without overwriting a file."""
+        stem = target.stem.removesuffix("_monitoring")
+        candidate = target
+        number = 1
+        while True:
+            try:
+                with candidate.open("xb"):
+                    pass
+                return candidate
+            except FileExistsError:
+                candidate = target.with_name(f"{stem}_WorkingCopy_{number:02d}_monitoring.mrb")
+                number += 1
+
     def save_scene(self, show_errors=True):
         try:
             if not self._working_scene_path:
@@ -1442,22 +1455,21 @@ class Gen3DMonitorWidget(ScriptedLoadableModuleWidget):
                     raise ValueError("Import an HN_ scene first.")
                 self._prepare_monitoring_copy(source)
             target = Path(self._working_scene_path)
-            # Stage next to the target. Failed saves leave existing work intact.
-            with tempfile.TemporaryDirectory(dir=str(target.parent), prefix=".gen3d-") as folder:
-                staged = Path(folder) / target.name
-                if not slicer.util.saveScene(str(staged)) or not staged.is_file():
-                    raise RuntimeError("Slicer could not save the monitoring scene.")
-                if self._new_monitoring_copy:
-                    # Reserve the filename exclusively if another import raced us.
-                    with target.open("xb"):
-                        pass
-                    try:
-                        staged.replace(target)
-                    except Exception:
-                        target.unlink(missing_ok=True)
-                        raise
-                else:
+            reserved = self._new_monitoring_copy
+            if reserved:
+                target = self._reserve_monitoring_copy(target)
+            try:
+                # Stage next to the target so failed saves leave existing work intact.
+                with tempfile.TemporaryDirectory(dir=str(target.parent), prefix=".gen3d-") as folder:
+                    staged = Path(folder) / target.name
+                    if not slicer.util.saveScene(str(staged)) or not staged.is_file():
+                        raise RuntimeError("Slicer could not save the monitoring scene.")
                     staged.replace(target)
+                    reserved = False
+            finally:
+                if reserved:
+                    target.unlink(missing_ok=True)
+            self._working_scene_path = str(target)
             self._new_monitoring_copy = False
             slicer.mrmlScene.SetURL(str(target))
             return True
