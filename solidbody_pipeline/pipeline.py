@@ -76,7 +76,7 @@ from .slicer_support import (
 )
 from .totalsegmentator import group_total_label, run_total_task
 from .progress import elapsed_text, PipelineCancellation
-from .partition import partition_voxels
+from .partition import partition_voxels, reconcile_support
 from .config import tasks
 from .task_selection import plan_tasks
 from .rtstruct import rtstruct_gtv_mask
@@ -505,9 +505,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             final_body = unpack_body_envelope(
                 segmentation.GetAttribute("SolidBody.SkinEnvelope"), ct.shape
             )
-            removed_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
-                segmentation, removed_id, volume
-            ).astype(bool)
+            if not np.array_equal(existing_body, final_body):
+                raise RuntimeError("Protected Body differs from the saved shell. Resolve the shell edit explicitly before continuing.")
             # An outward shell cannot reliably reconstruct its interior when
             # clipped by image edges. Restore the exact pre-shell envelope.
             if segmentation.GetAttribute("SolidBody.EnvelopeShape") != repr(tuple(ct.shape)):
@@ -689,15 +688,31 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 segmentation, body_id, volume
             ).astype(bool)
 
-            segmentation.SetAttribute("SolidBody.PipelineStage", "hollow_complete")
+            if not np.array_equal(final_body, skin_shell):
+                raise RuntimeError("Body shell verification failed before tissue extraction.")
             segmentation.SetAttribute("SolidBody.PartialWithoutBody", None)
             segmentation.SetAttribute(
                 "SolidBody.PosteriorCutPlaneRAS_Y", str(cut_plane_ras_y)
             )
 
-        if resume_body:
-            saved_cut_plane = segmentation.GetAttribute("SolidBody.PosteriorCutPlaneRAS_Y")
-            cut_plane_ras_y = float(saved_cut_plane) if saved_cut_plane else float("nan")
+        # Support was derived before smoothing and outward skin growth. Repair
+        # old checkpoints too, before a costly inference run can start.
+        if not without_body:
+            def read_support():
+                return slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, removed_id, volume)
+
+            def write_support(mask):
+                slicer.util.updateSegmentBinaryLabelmapFromArray(
+                    mask.astype(np.uint8), segmentation, removed_id, volume
+                )
+
+            removed_mask, trimmed = reconcile_support(
+                read_support(), solid_body_mask, final_body, write_support, read_support
+            )
+            if trimmed:
+                print("Support cleanup: removed %d voxels inside the body or skin." % trimmed, flush=True)
+            if not resume_body:
+                segmentation.SetAttribute("SolidBody.PipelineStage", "hollow_complete")
 
         segmentation.SetAttribute("SolidBody.OuterBodyMode", outer_body_mode)
 
@@ -1131,7 +1146,10 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     expected = slicer.util.arrayFromSegmentBinaryLabelmap(
                         rollback_node, original_id, volume
                     ).astype(bool)
-                    if not without_body and name not in (BODY_NAME, REMOVED_NAME):
+                    if not without_body and name == REMOVED_NAME:
+                        # Only reference voxels inside the saved body may have changed.
+                        expected &= ~(solid_body_mask | final_body)
+                    elif not without_body and name not in (BODY_NAME, "BodyShell"):
                         expected &= solid_body_mask | final_body
                     if not current_id or not np.array_equal(
                         expected,

@@ -88,6 +88,45 @@ class VoxelPartitionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Voxel partition failed"):
             self.run_partition(writer=lambda name, mask: None)
 
+    def test_support_cleanup_preserves_outside_and_skips_clean_writes(self):
+        from solidbody_pipeline.partition import reconcile_support
+        writes = []
+        def write(mask):
+            writes.append(mask.copy())
+            self.masks["Support"] = mask.copy()
+        def read():
+            return self.masks["Support"]
+        expected = read() & ~(self.skin | self.interior)
+        for count in (36, 0):
+            cleaned, removed = reconcile_support(read(), self.interior, self.skin, write, read)
+            self.np.testing.assert_array_equal(cleaned, expected)
+            self.assertEqual(removed, count)
+        self.assertEqual(len(writes), 1)
+
+    def test_failed_support_write_is_detected_immediately(self):
+        from solidbody_pipeline.partition import reconcile_support
+        with self.assertRaisesRegex(RuntimeError, "Support cleanup failed verification"):
+            reconcile_support(self.masks["Support"], self.interior, self.skin,
+                              lambda mask: None, lambda: self.masks["Support"])
+
+    def test_small_shell_components_are_preserved_during_island_cleanup(self):
+        self.partition(self.masks.get, self.masks.__setitem__, list(self.masks), self.priority,
+                       self.interior, self.skin, fill_gaps=False, minimum_island_voxels=1000)
+        self.np.testing.assert_array_equal(self.masks["Body"], self.skin)
+
+    def test_cartilage_does_not_hide_later_readback_conflicts(self):
+        self.priority.extend(["costal_cartilages", "sternum", "rib_left_1"])
+        for name in self.priority[-3:]:
+            self.masks[name] = self.np.zeros_like(self.skin)
+        self.masks["sternum"][1, 2, 2] = True
+        self.masks["rib_left_1"][1, 2, 2] = True
+        def write(name, mask):
+            if name != "rib_left_1":
+                self.masks[name] = mask.copy()
+        with self.assertRaisesRegex(RuntimeError, "rib_left_1=1") as error:
+            self.run_partition(fill=False, writer=write)
+        self.assertNotIn("unassigned", str(error.exception))
+
     def test_unknown_or_duplicate_classes_are_rejected(self):
         self.masks["Unconfigured class"] = self.np.zeros_like(self.interior)
         with self.assertRaisesRegex(RuntimeError, "No voxel priority"):

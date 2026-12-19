@@ -9,10 +9,23 @@ from .air_fat import remove_small_air_islands
 # Direct TotalSegmentator cartilage output: valid small components must not be
 # removed by the configurable common island threshold.
 ISLAND_CLEANUP_EXEMPT_NAMES = {"costal_cartilages"}
-# Costal cartilage is intentionally retained as a direct model output and can
-# touch sternum/rib masks at their anatomical interface. Its priority owns
-# those shared voxels instead of treating the interface as a pipeline error.
-OVERLAP_EXEMPT_NAMES = {"costal_cartilages"}
+
+
+def reconcile_support(mask, interior, skin, write, read):
+    """Keep the bed reference outside the final envelope, including its outward skin."""
+    mask = np.asarray(mask, dtype=bool)
+    if mask.shape != interior.shape or mask.shape != skin.shape:
+        raise RuntimeError("Support does not match the reference CT grid.")
+    conflict = mask & (interior | skin)
+    count = int(np.count_nonzero(conflict))
+    if not count:
+        return mask, 0
+    cleaned = mask & ~conflict
+    write(cleaned)
+    if not np.array_equal(np.asarray(read(), dtype=bool), cleaned):
+        raise RuntimeError("Support cleanup failed verification on the CT grid. "
+                           "Check the Support and Body geometry before continuing.")
+    return cleaned, count
 
 
 def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
@@ -24,6 +37,8 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     unlabeled voxels remain background when no catch-all class is configured.
     Re-read written masks to verify the actual stored output before returning.
     """
+    interior = np.asarray(interior, dtype=bool)
+    skin = np.asarray(skin, dtype=bool)
     if interior.shape != skin.shape:
         raise ValueError("Skin and interior reference grids differ.")
     if len(names) != len(set(names)) or len(priority) != len(set(priority)):
@@ -141,13 +156,11 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if name == "Air":
             clean, removed_islands, removed_air_voxels = remove_small_air_islands(clean, air_minimum_size_voxels)
         common_removed_islands = common_removed_voxels = 0
-        if name != diagnostic_name:
-            if name in ISLAND_CLEANUP_EXEMPT_NAMES:
-                common_removed_islands, common_removed_voxels = 0, 0
-            else:
-                clean, common_removed_islands, common_removed_voxels = remove_small_components(
-                    clean, minimum_island_voxels
-                )
+        # The saved shell must survive exactly, including disconnected edge fragments.
+        if name not in (body_name, diagnostic_name) and name not in ISLAND_CLEANUP_EXEMPT_NAMES:
+            clean, common_removed_islands, common_removed_voxels = remove_small_components(
+                clean, minimum_island_voxels
+            )
         filled = 0
         if name == fat_name and fill_gaps:
             gaps = interior & ~claimed & ~clean
@@ -165,19 +178,23 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
 
     # Keep removed-bed/support as a diagnostic outside the final solid domain.
     if diagnostic_name in names and diagnostic_name not in locked:
-        write_mask(diagnostic_name, load(diagnostic_name) & ~domain)
+        support = load(diagnostic_name)
+        if np.any(support & domain):
+            write_mask(diagnostic_name, support & ~domain)
 
     seen = np.zeros(interior.shape, dtype=bool)
-    seen_names = set()
+    conflicts = {}
     for name in priority:
         if name not in names:
             continue
         mask = load(name)
-        if name not in OVERLAP_EXEMPT_NAMES and not (seen_names & OVERLAP_EXEMPT_NAMES):
-            report["overlap_voxels"] += int(np.count_nonzero(seen & mask))
+        # Island cleanup exemptions never exempt a class or later classes from ownership.
+        overlap = int(np.count_nonzero(seen & mask))
+        if overlap:
+            conflicts[name] = overlap
+            report["overlap_voxels"] += overlap
         report["outside_voxels"] += int(np.count_nonzero(mask & ~domain))
         seen |= mask
-        seen_names.add(name)
     report["unassigned_voxels"] = int(np.count_nonzero(domain & ~seen))
     report["protected_segments"] = sorted(locked)
     report["effective_priority"] = priority
@@ -186,10 +203,18 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
             raise RuntimeError("Protected segment changed during processing: " + name)
     report["shell_changed_voxels"] = int(np.count_nonzero(load(body_name) ^ skin)) if not without_body else 0
     if diagnostic_name in names:
-        report["overlap_voxels"] += int(np.count_nonzero(load(diagnostic_name) & seen))
+        overlap = int(np.count_nonzero(load(diagnostic_name) & seen))
+        if overlap:
+            conflicts[diagnostic_name] = overlap
+            report["overlap_voxels"] += overlap
     if report["shell_changed_voxels"]:
         raise RuntimeError("Preserved shell verification failed: %d changed voxels." % report["shell_changed_voxels"])
     if report["overlap_voxels"] or report["outside_voxels"] or (fill_gaps and report["unassigned_voxels"]):
-        raise RuntimeError("Voxel partition failed: overlap=%d, unassigned=%d, outside=%d."
-                           % (report["overlap_voxels"], report["unassigned_voxels"], report["outside_voxels"]))
+        details = ["overlap=%d" % report["overlap_voxels"], "outside=%d" % report["outside_voxels"]]
+        if fill_gaps:
+            details.append("unassigned=%d" % report["unassigned_voxels"])
+        if conflicts:
+            details.append("overlaps with earlier classes: " + ", ".join(
+                "%s=%d" % item for item in conflicts.items()))
+        raise RuntimeError("Voxel partition failed: " + "; ".join(details) + ".")
     return report
