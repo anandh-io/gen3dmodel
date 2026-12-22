@@ -18,6 +18,7 @@ from .config import (
     AI_TITLE,
     DISPLAY_NAME,
     AIR_LABEL_NAME,
+    TRACHEA_LABEL_NAME,
     AIR_LENGTH_FROM_TOP_MM,
     AIR_MAX_HU,
     AIR_MIN_ISLAND_VOXELS,
@@ -265,7 +266,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
     preparation("Preparing selected RTSTRUCT GTV...")
     gtv_input = rtstruct_gtv_mask(slicer, volume) if "gtv" in run_tasks else None
     task_outputs = {"body": {BODY_NAME, REMOVED_NAME}, "gtv": {"GTV"}, "bone": set(tissue_names),
-                    "tissues": set(tissue_names), "air": {AIR_LABEL_NAME}}
+                    "tissues": set(tissue_names), "air": {AIR_LABEL_NAME, TRACHEA_LABEL_NAME}}
     editable_names = set().union(*(task_outputs[name] for name in run_tasks))
     protected_names = existing_names_for_plan - editable_names
     planned_run_tasks = list(run_tasks)
@@ -847,7 +848,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             partition_verified = fill_gaps
             if fill_gaps:
                 air_report = report["classes"].get(AIR_LABEL_NAME, {})
-                print("Air-only island cleanup: minimum=%d voxels; removed %d islands (%d voxels)."
+                print("Combined airway island cleanup: minimum=%d voxels; removed %d islands (%d voxels)."
                       % (AIR_MIN_ISLAND_VOXELS, air_report.get("small_air_islands_removed", 0),
                          air_report.get("small_air_voxels_removed", 0)))
                 segmentation.SetAttribute("SolidBody.AirMinIslandVoxels", str(AIR_MIN_ISLAND_VOXELS))
@@ -888,9 +889,9 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     # Merge one final class at a time to limit temporary memory use.
                     # Only explicitly supported TotalSegmentator classes are imported.
                     for group_name in TS_GROUP_NAMES:
-                        if group_name == AIR_LABEL_NAME and "air" not in run_tasks:
+                        if group_name == TRACHEA_LABEL_NAME and "air" not in run_tasks:
                             continue
-                        if group_name != AIR_LABEL_NAME and "tissues" not in run_tasks:
+                        if group_name != TRACHEA_LABEL_NAME and "tissues" not in run_tasks:
                             continue
                         updateProgress("Combining general tissue labels: %s..." % group_name)
                         group_mask = np.zeros(ct.shape, dtype=bool)
@@ -903,9 +904,9 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                             ).astype(bool)
                             group_mask |= source_mask
                             del source_mask
-                        if group_name == AIR_LABEL_NAME:
+                        if group_name == TRACHEA_LABEL_NAME:
                             # Trachea is held separately until the Air checkpoint is accepted.
-                            pending_trachea_mask = group_mask.copy()
+                            pending_trachea_mask = group_mask
                         else:
                             _add_final_segment(group_name, group_mask, colors[group_name], visible=True)
                         del group_mask
@@ -953,22 +954,19 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 slicer.util.errorDisplay(message)
 
         def create_internal_air():
-            """Create and verify cavity Air independently of residual Other."""
+            """Use the same airway geometry for separate Air and Trachea segments."""
+            nonlocal pending_trachea_mask
             try:
-                updateProgress("Creating the internal Air cavity...", stage=7, title="Internal air cavities")
+                updateProgress("Creating Air and Trachea...", stage=7, title="Air and Trachea")
                 segmentation_object = segmentation.GetSegmentation()
-                # Replace the previous Air output only after its checkpoint.
-                previous_air_id = segmentation_object.GetSegmentIdBySegmentName(AIR_LABEL_NAME)
-                trachea_air_mask = (
-                    pending_trachea_mask if pending_trachea_mask is not None
-                    else np.zeros(ct.shape, dtype=bool)
-                )
-                if pending_trachea_mask is None:
+                trachea_air_mask = pending_trachea_mask
+                pending_trachea_mask = None
+                if trachea_air_mask is None:
                     # Air may be selected independently of Bone/Tissues. In
                     # that case explicitly run the TotalSegmentator `total`
                     # task for its trachea label instead of silently falling
                     # back to HU thresholding alone.
-                    updateProgress("Preparing TotalSegmentator trachea Air...", stage=7, title="Trachea Air")
+                    updateProgress("Preparing TotalSegmentator trachea...", stage=7, title="Air and Trachea")
                     trachea_segmentation = run_total_task(
                         slicer, volume, "total", ["trachea"], updateProgress,
                         total_quality, TS_CPU_ONLY,
@@ -977,9 +975,10 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     )
                     try:
                         trachea_seg = trachea_segmentation.GetSegmentation()
-                        trachea_id = trachea_seg.GetSegmentIdBySegmentName("trachea")
+                        trachea_id = ("trachea" if trachea_seg.GetSegment("trachea") is not None
+                                      else trachea_seg.GetSegmentIdBySegmentName("trachea"))
                         if not trachea_id:
-                            trachea_id = trachea_seg.GetNthSegmentID(0)
+                            raise RuntimeError("TotalSegmentator did not return a trachea segment.")
                         trachea_air_mask = slicer.util.arrayFromSegmentBinaryLabelmap(
                             trachea_segmentation, trachea_id, volume
                         ).astype(bool)
@@ -988,13 +987,11 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                             slicer.mrmlScene.RemoveNode(trachea_segmentation)
                         del trachea_segmentation
                         gc.collect()
-                if previous_air_id:
-                    segmentation_object.RemoveSegment(previous_air_id)
                 occupied_before_air = np.zeros(ct.shape, dtype=bool)
                 for segment_index in range(segmentation_object.GetNumberOfSegments()):
                     source_id = segmentation_object.GetNthSegmentID(segment_index)
                     source_name = segmentation_object.GetSegment(source_id).GetName()
-                    if source_name == AIR_LABEL_NAME:
+                    if source_name in task_outputs["air"]:
                         continue
                     occupied_before_air |= slicer.util.arrayFromSegmentBinaryLabelmap(
                         segmentation, source_id, volume
@@ -1021,15 +1018,21 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                     seed_mask=trachea_air_mask,
                     max_seed_distance_mm=AIR_MAX_LATERAL_DISTANCE_MM,
                 )
-                air_id = segmentation_object.AddEmptySegment(
-                    AIR_LABEL_NAME, AIR_LABEL_NAME, SEGMENT_COLORS[AIR_LABEL_NAME]
-                )
-                slicer.util.updateSegmentBinaryLabelmapFromArray(
-                    air_mask.astype(np.uint8), segmentation, air_id, volume
-                )
-                segmentation.GetDisplayNode().SetSegmentVisibility(air_id, True)
+                # Preserve the existing height and lateral limits. Only voxels inside
+                # the retained airway may be assigned to the predicted trachea.
+                trachea = air_mask & trachea_air_mask
+                for name in (TRACHEA_LABEL_NAME, AIR_LABEL_NAME):
+                    previous = segmentation_object.GetSegmentIdBySegmentName(name)
+                    if previous:
+                        segmentation_object.RemoveSegment(previous)
+                    segment_id = segmentation_object.AddEmptySegment(name, name, SEGMENT_COLORS[name])
+                    candidate = trachea if name == TRACHEA_LABEL_NAME else air_mask & ~trachea
+                    slicer.util.updateSegmentBinaryLabelmapFromArray(
+                        candidate.astype(np.uint8), segmentation, segment_id, volume
+                    )
+                    segmentation.GetDisplayNode().SetSegmentVisibility(segment_id, True)
                 print(
-                    "Air combines all CT cavity components (<= %.1f HU) and TotalSegmentator trachea; opening close %.1f mm; contour clearance %.1f mm; superior-to-cutoff extent %.1f mm; left/right clearance %.1f mm; found %d candidate components (%d voxels retained)."
+                    "Air and Trachea candidates (CT <= %.1f HU plus TotalSegmentator trachea); opening close %.1f mm; contour clearance %.1f mm; superior-to-cutoff extent %.1f mm; left/right clearance %.1f mm; found %d candidate components (%d voxels retained)."
                     % (AIR_MAX_HU, AIR_OPENING_CLOSE_MM, AIR_PADDING_MM,
                        AIR_LENGTH_FROM_TOP_MM, AIR_LATERAL_MARGIN_MM, air_island_count, int(air_mask.sum()))
                 )
@@ -1043,7 +1046,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                 segmentation.SetAttribute("SolidBody.AirMinIslandVoxels", str(AIR_MIN_ISLAND_VOXELS))
             except Exception as air_error:
                 extraction_state["failed"] = True
-                slicer.util.errorDisplay("Air creation did not finish: %s" % air_error)
+                slicer.util.errorDisplay("Air and Trachea creation did not finish: %s" % air_error)
 
         def fill_remaining_as_fat():
             """Fill remaining space without rerunning or requiring Air creation."""
@@ -1115,7 +1118,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         if not extraction_state["failed"] and "air" in run_tasks:
             if confirm_checkpoint(
                     "air",
-                    "The selected TotalSegmentator tasks are complete.\n\nContinue with internal Air creation, or Stop and keep the completed results?"):
+                    "The selected TotalSegmentator tasks are complete.\n\nContinue with Air and Trachea creation, or Stop and keep the completed results?"):
                 create_internal_air()
             else:
                 stop_remaining_tasks("air")

@@ -65,6 +65,52 @@ class DatasetExportTests(unittest.TestCase):
     def export(self, patient="HN_001", **kwargs):
         return export_dataset(self.root, patient, self.volume, self.segmentation, **kwargs)
 
+    def test_neck_structures_have_distinct_training_ids(self):
+        result = self.export()
+        _, dataset, paths = dataset_paths(self.root, "HN_001")
+        ids = json.loads((dataset / "dataset.json").read_text())["labels"]
+        image = self.nib.load(paths[1]).get_fdata().transpose(2, 1, 0)
+        for name, expected in (("Thyroid", 14), ("CricoidCartilage", 17),
+                               ("ThyroidCartilage", 22), ("Hyoid", 23),
+                               ("Air", 1), ("Trachea", 24)):
+            self.assertEqual(ids[name], expected)
+            self.assertIn(name, result["included_segments"])
+            self.assertEqual(image.flat[self.names.index(name)], expected)
+
+    def test_combined_air_and_split_datasets_cannot_mix(self):
+        self.names.remove("Trachea")
+        self.export()
+        self.export("HN_002")
+        _, dataset, _ = dataset_paths(self.root, "HN_001")
+        self.assertNotIn("Trachea", json.loads((dataset / "dataset.json").read_text())["labels"])
+        self.names.append("Trachea")
+        with self.assertRaisesRegex(ValueError, "new dataset folder"):
+            self.export("HN_003")
+        self.root = self.root.parent / "Split"
+        self.export()
+        self.names.remove("Trachea")
+        with self.assertRaisesRegex(ValueError, "new dataset folder"):
+            self.export("HN_002")
+
+    def test_preserve_prior_dataset_without_dropping_new_labels(self):
+        self.names.remove("ThyroidCartilage")
+        self.names.remove("Hyoid")
+        self.names.remove("Trachea")
+        self.export()
+        _, dataset, _ = dataset_paths(self.root, "HN_001")
+        path = dataset / "dataset.json"
+        metadata = json.loads(path.read_text())
+        for name in ("ThyroidCartilage", "Hyoid"):
+            del metadata["labels"][name]
+        path.write_text(json.dumps(metadata))
+        self.export("HN_002")
+        self.assertEqual(json.loads(path.read_text())["labels"], metadata["labels"])
+        before = path.read_bytes()
+        self.names.append("Hyoid")
+        with self.assertRaisesRegex(ValueError, "new dataset folder"):
+            self.export("HN_003")
+        self.assertEqual(path.read_bytes(), before)
+
     def test_new_add_update_reuses_mapping_and_preserves_other_patient(self):
         self.export()
         _, dataset, paths = dataset_paths(self.root, "HN_001")

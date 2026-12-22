@@ -671,7 +671,7 @@ def group_total_label(segment_id):
     if segment_id in TOTAL_INDIVIDUAL_LABELS:
         return segment_id
     if name == "trachea":
-        return "Air"
+        return "Trachea"
     if name == "spinalcord":
         return "SpinalCord"
     if name == "brain":

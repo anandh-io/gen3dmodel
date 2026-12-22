@@ -18,9 +18,12 @@ New patient segmentations use this label schema:
 | — | Thyroid | Thyroid gland |
 | — | InternalJugular_L, InternalJugular_R | Left/right internal jugular veins |
 | — | CricoidCartilage | Cricoid cartilage |
+| — | ThyroidCartilage | Thyroid cartilage from `headneck_bones_vessels`, separate from the thyroid gland |
+| — | Hyoid | Hyoid bone from `headneck_bones_vessels` |
 | — | SubclavianArtery_L, SubclavianArtery_R | Left/right subclavian arteries |
 | — | CommonCarotidArtery_L, CommonCarotidArtery_R | Left/right common carotid arteries |
-| — | Air | CT cavity Air and trachea |
+| — | Trachea | TotalSegmentator trachea prediction within the retained airway, dark rose (#A32752) |
+| — | Air | Remaining retained air cavities, teal (#0F766E) |
 | — | GTV | Optional RTSTRUCT auxiliary label |
 
 `Support` remains a reference-only scene segment and is excluded from training
@@ -34,4 +37,10 @@ the old `BodyShell`/`JugularVein_*` names are no longer generated for new
 results. Existing scenes are not renamed automatically.
 
 Processing order remains Body → optional GTV → bone and specialist structures
-→ tissues → Air. Support is reference-only and GTV is auxiliary.
+→ tissues → Air + Trachea. Support is reference-only and GTV is auxiliary.
+
+Air + Trachea uses one task. Both labels share the existing body limits,
+priority rules and small-island cleanup. Each retained voxel belongs to
+exactly one of the two labels. To split an older combined Air segment,
+rerun Air + Trachea and confirm replacement. Save a copy first if you
+need to keep manual edits to the original Air mask.

@@ -29,7 +29,7 @@ def _source_defaults():
 _DEFAULTS = _source_defaults()
 # Each entry is (JSON type, group, description, extra verified/proposed choices).
 _DEFINITIONS = {
-    "tasks": ("array", "input", "Selected output stages. Execution order is Body, optional GTV, Bone/specialist classes, tissues and Air.", {"items": {"type": "string", "enum": ["body", "gtv", "bone", "tissues", "air"]}, "minItems": 1, "uniqueItems": True}),
+    "tasks": ("array", "input", "Selected output stages. Execution order is Body, optional GTV, Bone/specialist classes, tissues and Air + Trachea.", {"items": {"type": "string", "enum": ["body", "gtv", "bone", "tissues", "air"]}, "minItems": 1, "uniqueItems": True}),
     "target": ("string", "input", "Original/2.5 retains native CT; 1/0.5 selects an existing validated interpolated CT.", {"enum": ["original", "2.5", "1", "0.5"]}),
     "speed": ("string", "inference", "Total inference quality; specialist tasks stay normal.", {"enum": ["normal", "fast", "fastest"]}),
     "outer_body": ("integer", "body", "0: Auto-v1 (legacy manual); 2: Auto-v2 (joint smoothing, outward mm shell); 1: Model-v1 (TotalSegmentator).", {"enum": [0, 2, 1]}),
@@ -54,7 +54,7 @@ _DEFINITIONS = {
     "AIR_LENGTH_FROM_TOP_MM": ("number", "air", "Inferior air extent measured from superior body in mm.", {}),
     "AIR_MAX_HU": ("number", "air", "Maximum HU for air candidates.", {}),
     "AIR_OPENING_CLOSE_MM": ("number", "air", "Air opening closure radius in mm; negatives clamp to zero.", {}),
-    "AIR_MIN_ISLAND_VOXELS": ("integer", "air", "Remove six-connected Air islands strictly smaller than this count; zero disables.", {"minimum": 0}),
+    "AIR_MIN_ISLAND_VOXELS": ("integer", "air", "Remove six-connected islands smaller than this count from the combined Air and Trachea mask before splitting. Zero disables cleanup.", {"minimum": 0}),
     "MIN_ISLAND_VOXELS": ("integer", "ownership", "Common minimum connected-component size for all generated segments; zero disables.", {"minimum": 0}),
     "TS_CPU_ONLY": ("boolean", "inference", "CPU-only flag for total inference; does not control specialists or AI body.", {}),
     "SEGMENTATION_NAME": ("string", "output", "Local output segmentation name prefix, not a filesystem path.", {}),

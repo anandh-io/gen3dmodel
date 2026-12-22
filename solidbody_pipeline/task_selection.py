@@ -10,7 +10,7 @@ def plan_tasks(selected, existing_names, tissue_names, confirm):
         raise ValueError("Tissues and Air require Body geometry. Include Body, or select only GTV and/or Bone.")
     outputs = {"body": {"Body", "BodyShell", "Support"}, "gtv": {"GTV"},
                "bone": set(tissue_names) - {"Brain", "SpinalCord", "Lung", "Thyroid"},
-               "tissues": set(tissue_names), "air": {"Air"}}
+               "tissues": set(tissue_names), "air": {"Air", "Trachea"}}
     run, skipped = [], []
     for task in TASK_ORDER:
         if task not in selected:

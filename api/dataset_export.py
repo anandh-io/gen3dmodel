@@ -10,13 +10,17 @@ import time
 import zipfile
 
 
-DATASET_CLASSES = (
+LEGACY_DATASET_CLASSES = (
     "Air", "Body", "Skull", "Mandible", "costal_cartilages",
     "Brain", "SpinalCord", "Eye_L", "Eye_R", "Submandibular_L", "Submandibular_R",
     "Parotid_L", "Parotid_R", "Thyroid", "InternalJugular_L", "InternalJugular_R",
     "CricoidCartilage", "SubclavianArtery_L", "SubclavianArtery_R",
     "CommonCarotidArtery_L", "CommonCarotidArtery_R",
 )
+# Append new IDs so the first 21 remain stable. Older scenes lack both labels.
+NECK_CLASSES = ("ThyroidCartilage", "Hyoid")
+COMBINED_AIR_CLASSES = LEGACY_DATASET_CLASSES + NECK_CLASSES
+DATASET_CLASSES = COMBINED_AIR_CLASSES + ("Trachea",)
 TRAINING_CLASS_ORDER = DATASET_CLASSES
 
 
@@ -161,11 +165,9 @@ def validate_mapping(metadata):
         raise ValueError("Existing class IDs must be unique and consecutive from 0; no IDs were changed.")
     if max(labels.values()) > 65535:
         raise ValueError("Class IDs exceed the supported uint16 range.")
-    if set(labels) != {"background", *TRAINING_CLASS_ORDER}:
-        raise ValueError("This dataset uses a different class schema. Select a new dataset folder for the fixed HAN3D 29-class mapping; existing class IDs were not changed.")
-    missing = set(DATASET_CLASSES) - set(labels)
-    if missing:
-        raise ValueError("Existing mapping is missing classes: " + ", ".join(sorted(missing)))
+    if set(labels) - {"background"} not in (set(TRAINING_CLASS_ORDER), set(COMBINED_AIR_CLASSES),
+                                           set(LEGACY_DATASET_CLASSES)):
+        raise ValueError("This dataset uses a different class schema. Select a new dataset folder. Existing class IDs were not changed.")
     if metadata.get("channel_names") != {"0": "CT"} or metadata.get("file_ending") != ".nii.gz":
         raise ValueError("Expected single-channel CT with file_ending .nii.gz; existing metadata was not changed.")
     return labels
@@ -378,8 +380,16 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             raise ValueError("Duplicate segment names; class mapping would be ambiguous.")
         # Support and optional RTSTRUCT GTV remain auxiliary scene segments,
         # not HAN3D training classes.
+        if (set(names) & set(NECK_CLASSES)) - set(labels):
+            raise ValueError("This dataset predates ThyroidCartilage and Hyoid. Select a new dataset folder to preserve the existing class IDs.")
+        # A legacy scene still stores trachea voxels under Air. Never mix
+        # both meanings of class 1 in one training dataset.
+        if "Trachea" not in names and not (dataset / "dataset.json").exists():
+            labels.pop("Trachea", None)
+        if ("Trachea" in names) != ("Trachea" in labels):
+            raise ValueError("Combined Air and split Air/Trachea cannot share a dataset. Select a new dataset folder.")
         unknown = set(names) - set(labels) - {"Support", "GTV"}
-        missing = set(DATASET_CLASSES) - set(names)
+        missing = set(LEGACY_DATASET_CLASSES) - set(names)
         if unknown or missing or "background" in names:
             raise ValueError("Segment mapping mismatch. Missing: %s; unknown: %s" % (sorted(missing), sorted(unknown)))
         staging = Path(tempfile.mkdtemp(prefix=".dataset-export-", dir=str(root)))

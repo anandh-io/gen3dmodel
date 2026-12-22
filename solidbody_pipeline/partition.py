@@ -6,9 +6,9 @@ from scipy import ndimage as ndi
 from .config import BODY_NAME, FAT_LABEL_NAME, REMOVED_NAME
 from .air_fat import remove_small_air_islands
 
-# Direct TotalSegmentator cartilage output: valid small components must not be
-# removed by the configurable common island threshold.
-ISLAND_CLEANUP_EXEMPT_NAMES = {"costal_cartilages"}
+# Small direct predictions can fall below the general component threshold.
+# Anatomy priority and body clipping still apply to all of these labels.
+ISLAND_CLEANUP_EXEMPT_NAMES = {"costal_cartilages", "ThyroidCartilage", "Hyoid"}
 
 
 def reconcile_support(mask, interior, skin, write, read):
@@ -81,8 +81,9 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     priority = ([body_name] + (["GTV"] if "GTV" in priority else [])
                 + [name for name in priority if name in named_bone_classes]
                 + (["Bone"] if "Bone" in priority else [])
-                + [name for name in priority if name not in (BODY_NAME, "Body", "BodyShell", "GTV", "Bone", "Air", FAT_LABEL_NAME, "Other")
+                + [name for name in priority if name not in (BODY_NAME, "Body", "BodyShell", "GTV", "Bone", "Trachea", "Air", FAT_LABEL_NAME, "Other")
                    and name not in named_bone_classes]
+                + (["Trachea"] if "Trachea" in priority else [])
                 + (["Air"] if "Air" in priority else [])
                 + ([fat_name] if fat_name is not None else []))
     domain = interior | skin
@@ -96,6 +97,8 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         return mask
 
     locked = set(locked_names) & set(names)
+    paired_airway = {"Trachea", "Air"} <= (set(names) - locked)
+    airway_fingerprints = {}
     fingerprints = {}
     clipped_locked = set()
     def fingerprint(mask):
@@ -133,11 +136,16 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         write_mask(name, load(name) & domain)
 
     for name in priority:
-        if name not in names or name in locked:
+        if name not in names or name in locked or (paired_airway and name == "Trachea"):
             continue
         if update:
             update("Assigning exclusive voxel ownership: %s..." % name)
         mask = load(name)
+        # Preserve the former combined Air geometry through both island filters.
+        # A connected airway can have small parts on either side of the split.
+        if paired_airway and name == "Air":
+            trachea_candidate = load("Trachea")
+            mask = mask | trachea_candidate
         candidate = skin if name == body_name else mask if without_body else mask & interior
         for protected in priority[priority.index(name) + 1:]:
             if protected in locked and np.any(candidate & load(protected)):
@@ -167,6 +175,14 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
             filled = int(np.count_nonzero(gaps))
             clean |= gaps
         claimed |= clean
+        if paired_airway and name == "Air":
+            trachea = clean & trachea_candidate
+            clean &= ~trachea_candidate
+            airway_fingerprints["Trachea"] = fingerprint(trachea)
+            airway_fingerprints["Air"] = fingerprint(clean)
+            write_mask("Trachea", trachea)
+            report["classes"]["Trachea"] = {"voxels": int(np.count_nonzero(trachea))}
+            del trachea_candidate, trachea
         write_mask(name, clean)
         report["classes"][name] = {"voxels": int(np.count_nonzero(clean)),
                                    "overlapping_candidates": overlap, "residual_fill_added": filled,
@@ -188,6 +204,8 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if name not in names:
             continue
         mask = load(name)
+        if name in airway_fingerprints and fingerprint(mask) != airway_fingerprints[name]:
+            raise RuntimeError("Airway segment changed during storage: " + name)
         # Island cleanup exemptions never exempt a class or later classes from ownership.
         overlap = int(np.count_nonzero(seen & mask))
         if overlap:

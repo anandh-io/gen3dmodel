@@ -49,6 +49,48 @@ class AirIslandCleanupTests(unittest.TestCase):
         self.assertEqual(report["overlap_voxels"], 0)
         self.assertEqual(report["unassigned_voxels"], 0)
 
+    def test_airway_split_preserves_combined_cleanup_and_priority(self):
+        np = self.np
+        interior = np.ones((1, 1, 35), dtype=bool)
+        skin = np.zeros_like(interior)
+        cavity, predicted, bone = (skin.copy() for _ in range(3))
+        cavity.flat[10:19] = True
+        cavity.flat[24:26] = True
+        predicted.flat[3:12] = True
+        bone.flat[:8] = True
+
+        def run(segments, locked=()):
+            return self.partition(segments.__getitem__, segments.__setitem__, list(segments),
+                                  list(segments), interior, skin, air_minimum_size_voxels=10,
+                                  minimum_island_voxels=8, locked_names=locked)
+
+        legacy = dict(Body=skin, Bone=bone, Air=cavity | predicted, Other=skin)
+        split = dict(Body=skin, Bone=bone, Trachea=predicted, Air=cavity & ~predicted, Other=skin)
+        run(legacy)
+        result = run(split)
+        np.testing.assert_array_equal(split["Trachea"], legacy["Air"] & predicted)
+        np.testing.assert_array_equal(split["Air"], legacy["Air"] & ~predicted)
+        self.assertEqual((split["Trachea"].sum(), split["Air"].sum()), (4, 7))
+        self.assertEqual(result["overlap_voxels"], 0)
+        self.assertEqual(result["unassigned_voxels"], 0)
+        np.testing.assert_array_equal(split["Other"], legacy["Other"])
+        originals = {key: split[key].copy() for key in ("Air", "Trachea")}
+        run(split, locked=originals)
+        for key, expected in originals.items():
+            np.testing.assert_array_equal(split[key], expected)
+
+    def test_air_task_controls_both_distinct_labels(self):
+        from solidbody_pipeline.config import SEGMENT_COLORS
+        from solidbody_pipeline.task_selection import plan_tasks
+        from solidbody_pipeline.totalsegmentator import group_total_label
+        self.assertEqual(group_total_label("trachea"), "Trachea")
+        self.assertNotEqual(SEGMENT_COLORS["Air"], SEGMENT_COLORS["Trachea"])
+        prompts = []
+        result = plan_tasks(["air"], ["Body", "Air", "Trachea"], [],
+                            lambda task, names: prompts.append((task, names)))
+        self.assertEqual(prompts, [("air", ["Air", "Trachea"])])
+        self.assertEqual(result, ([], ["air"]))
+
     def test_zero_disables_filter_and_invalid_threshold_is_rejected(self):
         mask = self.np.ones((1, 1, 1), dtype=bool)
         result, islands, voxels = self.clean(mask, 0)

@@ -156,7 +156,7 @@ class TaskSelector(qt.QToolButton):
         self.checks = {}
         self.task_actions = {}
         for name in ("all",) + self.order:
-            check = qt.QCheckBox("All" if name == "all" else name.title(), self.taskMenu)
+            check = qt.QCheckBox("Air + Trachea" if name == "air" else name.title(), self.taskMenu)
             action = qt.QWidgetAction(self.taskMenu)
             action.setDefaultWidget(check)
             self.taskMenu.addAction(action)
@@ -202,7 +202,7 @@ class TaskSelector(qt.QToolButton):
         self.checks["all"].checked = len(values) == len(self.active_order)
         self.checks["all"].blockSignals(blocked)
         self.setText("All tasks" if len(values) == len(self.active_order) else ", ".join(self.checks[item].text for item in values) or "Select tasks…")
-        self.setToolTip("Order: Body → optional GTV → Bone and specialist structures → tissues → Air")
+        self.setToolTip("Order: Body → optional GTV → Bone and specialist structures → tissues → Air + Trachea")
 
 
 class Panel(qt.QWidget):

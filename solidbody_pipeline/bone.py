@@ -31,7 +31,7 @@ def create_bone_from_totalsegmentator(
     update_progress()
     exact_bone_names = {
         "skull", "mandible", "teeth_upper", "teeth_lower",
-        "sternum", "sacrum", "hyoid",
+        "sternum", "sacrum",
     }
     named_bone_names = {"skull", "mandible"} | {"vertebrae_c%d" % n for n in range(1, 8)}
     bone_name_prefixes = (
@@ -66,6 +66,8 @@ def create_bone_from_totalsegmentator(
         "submandibular_gland_left": "Submandibular_L",
         "submandibular_gland_right": "Submandibular_R",
         "cricoid_cartilage": "CricoidCartilage",
+        "thyroid_cartilage": "ThyroidCartilage",
+        "hyoid": "Hyoid",
         "subclavian_artery_left": "SubclavianArtery_L",
         "subclavian_artery_right": "SubclavianArtery_R",
         "common_carotid_artery_left": "CommonCarotidArtery_L",
@@ -170,7 +172,7 @@ def create_bone_from_totalsegmentator(
     labels_to_import = {
         "craniofacial_structures": sorted(craniofacial_only),
         "headneck_bones_vessels": sorted(
-            {"hyoid"}
+            {"hyoid", "thyroid_cartilage", "cricoid_cartilage"}
             | {
                 "zygomatic_arch_right",
                 "zygomatic_arch_left",
@@ -178,7 +180,6 @@ def create_bone_from_totalsegmentator(
                 "styloid_process_left",
             }
             | jugular_label_names
-            | {"cricoid_cartilage"}
         ),
         "head_glands_cavities": sorted(
             eye_label_names

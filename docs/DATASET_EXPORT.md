@@ -41,23 +41,19 @@ The exporter rejects overlapping masks, unknown segment names, missing required
 classes, transformed inputs, and a CT that differs from the segmentation's recorded
 reference. Harden transforms and finish segmentation before exporting.
 
-For a new dataset, the fixed classes are Background=0 followed by Air, Body,
-Bone, Skull, Mandible, C1-C7, Brain, SpinalCord, Eye_L/Eye_R, Lung,
-Submandibular_L/Submandibular_R, Parotid_L/Parotid_R, Thyroid,
-InternalJugular_L/InternalJugular_R, CricoidCartilage,
-SubclavianArtery_L/SubclavianArtery_R and
-CommonCarotidArtery_L/CommonCarotidArtery_R. Support is reference-only and
-never appears in training labels. GTV remains an optional auxiliary scene
-segment and is not part of the fixed training IDs.
-See [Final classes](FINAL_CLASSES.md) for the complete mapping.
-Old dataset class schemes are rejected; use a new dataset folder rather than
-changing an existing dataset's IDs.
-For an existing HAN3D dataset, its integer class mapping is reused unchanged.
-All 15 required class names must exist. Only single-channel CT `.nii.gz`
-datasets with unique consecutive integer class IDs are supported; incompatible
-metadata is reported rather than rewritten or guessed. Extra metadata fields
-are preserved. Older pre-HAN3D mappings are rejected for new exports so class
-IDs cannot be changed accidentally.
+New datasets use background ID 0 and the existing IDs 1–21 for Air, Body,
+Skull, Mandible, costal_cartilages, Brain, SpinalCord, Eye_L/R, Submandibular_L/R,
+Parotid_L/R, Thyroid, InternalJugular_L/R, CricoidCartilage, SubclavianArtery_L/R
+and CommonCarotidArtery_L/R, in that order. ThyroidCartilage uses ID 22 and
+Hyoid uses ID 23. Trachea uses ID 24. Air keeps ID 1 and excludes Trachea
+in split datasets. Support and optional GTV remain auxiliary scene segments.
+Only visible classes contribute voxels to the training mask.
+
+Existing 21- and 23-class datasets retain their IDs and combined Air masks.
+For split Air and Trachea, choose a new dataset folder. Scenes with combined
+Air cannot be mixed with split scenes in either direction. To convert a scene,
+rerun Air + Trachea in Gen3DModel before exporting. The exporter requires one CT channel, consecutive integer class
+IDs and `.nii.gz` files. Extra metadata fields are preserved.
 
 Existing CT/label pairs are checked for readable voxel data, matching geometry,
 and allowed class values. Missing pairs, missing scenes, and patient subfolders

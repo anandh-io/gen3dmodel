@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 
 class SpecialistTaskOrderTests(unittest.TestCase):
-    def exercise(self, missing=None, empty_optional=False, distinct_eye_voxels=False, costal_cartilage=False, empty_teeth=False):
+    def exercise(self, missing=None, empty_optional=False, distinct_eye_voxels=False, costal_cartilage=False, empty_teeth=False,
+                 neck_masks=False):
         try:
             import numpy as np
             import vtk
@@ -48,6 +49,13 @@ class SpecialistTaskOrderTests(unittest.TestCase):
 
         eye_labels = ("eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right")
         def read_mask(node, label, volume):
+            if neck_masks:
+                mask = np.zeros(shape, dtype=np.uint8)
+                # Separate raw labels plus one deliberate shared candidate.
+                for index in {"thyroid_cartilage": [1, 2], "hyoid": [2, 3],
+                              "cricoid_cartilage": [4]}.get(label, [0]):
+                    mask.flat[index] = 1
+                return mask
             if empty_teeth and label in ("teeth_upper", "teeth_lower"):
                 return np.zeros(shape, dtype=np.uint8)
             if costal_cartilage:
@@ -70,7 +78,8 @@ class SpecialistTaskOrderTests(unittest.TestCase):
             util=SimpleNamespace(arrayFromSegmentBinaryLabelmap=read_mask))
         mapping = SimpleNamespace(class_map={task: {} for task in (
             "craniofacial_structures", "headneck_bones_vessels", "head_glands_cavities")})
-        with patch.object(bone, "run_total_task", side_effect=predict), \
+        with patch.object(bone, "run_moose_tasks", return_value={}), \
+                patch.object(bone, "run_total_task", side_effect=predict), \
                 patch.dict(sys.modules, {"totalsegmentator.map_to_binary": mapping}), \
                 contextlib.redirect_stdout(io.StringIO()):
             try:
@@ -81,6 +90,26 @@ class SpecialistTaskOrderTests(unittest.TestCase):
                 self.assertEqual(calls, ["craniofacial_structures", "headneck_bones_vessels", "head_glands_cavities"])
                 self.assertFalse(any(node is total_source for node in removed), "Bone must not delete the general predictions needed by Tissues")
         return result, outputs
+
+    def test_thyroid_cartilage_and_hyoid_survive_ownership(self):
+        _, outputs = self.exercise(neck_masks=True)
+        import numpy as np
+        from solidbody_pipeline.config import INTERNAL_LABEL_NAMES, VOXEL_CLASS_PRIORITY, SEGMENT_COLORS
+        from solidbody_pipeline.partition import partition_voxels
+
+        names = ("ThyroidCartilage", "Hyoid", "CricoidCartilage")
+        self.assertTrue(set(names).issubset(INTERNAL_LABEL_NAMES))
+        self.assertEqual(len({SEGMENT_COLORS[k] for k in (*names, "Thyroid")}), 4)
+        masks = {k: outputs[k] for k in names}
+        self.assertEqual(np.flatnonzero(masks["ThyroidCartilage"]).tolist(), [1, 2])
+        self.assertEqual(np.flatnonzero(masks["Hyoid"]).tolist(), [2, 3])
+        skin = np.zeros_like(masks["Hyoid"])
+        masks["Body"] = skin.copy()
+        report = partition_voxels(masks.get, masks.__setitem__, list(masks), VOXEL_CLASS_PRIORITY,
+                                  ~skin, skin, fill_gaps=False, minimum_island_voxels=1000)
+        self.assertEqual(report["overlap_voxels"], 0)
+        self.assertEqual(np.flatnonzero(masks["ThyroidCartilage"]).tolist(), [1, 2])
+        self.assertEqual(np.flatnonzero(masks["Hyoid"]).tolist(), [3])
 
     def test_existing_total_costal_cartilage_is_merged_into_bone(self):
         result, outputs = self.exercise(costal_cartilage=True)
