@@ -72,12 +72,38 @@ class DatasetExportTests(unittest.TestCase):
         image = self.nib.load(paths[1]).get_fdata().transpose(2, 1, 0)
         for name, expected in (("Thyroid", 14), ("CricoidCartilage", 17),
                                ("ThyroidCartilage", 22), ("Hyoid", 23),
-                               ("Air", 1), ("Trachea", 24)):
+                               ("Air", 1), ("Trachea", 24), ("Oesophagus", 25)):
             self.assertEqual(ids[name], expected)
             self.assertIn(name, result["included_segments"])
             self.assertEqual(image.flat[self.names.index(name)], expected)
 
+    def test_oesophagus_requires_split_air_mapping(self):
+        self.names.remove("Trachea")
+        with self.assertRaisesRegex(ValueError, "Air [+] Trachea"):
+            self.export()
+
+    def test_oesophagus_keeps_the_existing_24_ids(self):
+        self.names.remove("Oesophagus")
+        self.export()
+        self.export("HN_002")
+        _, dataset, _ = dataset_paths(self.root, "HN_001")
+        metadata = dataset / "dataset.json"
+        before = metadata.read_bytes()
+        labels = json.loads(before)["labels"]
+        self.assertEqual(labels["Trachea"], 24)
+        self.assertNotIn("Oesophagus", labels)
+        self.names.append("Oesophagus")
+        with self.assertRaisesRegex(ValueError, "new dataset folder"):
+            self.export("HN_003")
+        self.assertEqual(metadata.read_bytes(), before)
+        self.root = self.root.parent / "WithOesophagus"
+        self.export()
+        self.names.remove("Oesophagus")
+        with self.assertRaisesRegex(ValueError, "new dataset folder"):
+            self.export("HN_002")
+
     def test_combined_air_and_split_datasets_cannot_mix(self):
+        self.names.remove("Oesophagus")
         self.names.remove("Trachea")
         self.export()
         self.export("HN_002")
@@ -93,6 +119,7 @@ class DatasetExportTests(unittest.TestCase):
             self.export("HN_002")
 
     def test_preserve_prior_dataset_without_dropping_new_labels(self):
+        self.names.remove("Oesophagus")
         self.names.remove("ThyroidCartilage")
         self.names.remove("Hyoid")
         self.names.remove("Trachea")
@@ -223,14 +250,15 @@ class DatasetExportTests(unittest.TestCase):
         self.assertEqual(suggest_patient_number(self.root), 4)
 
     def test_only_visible_segments_have_label_voxels_and_ids_stay_fixed(self):
-        self.hidden = {"Bone", "Brain"}
+        self.hidden = {"Skull", "Brain", "Oesophagus"}
         self.export()
         _, dataset, paths = dataset_paths(self.root, "HN_001")
         image = self.nib.load(str(paths[1])).get_fdata().transpose(2, 1, 0)
         metadata = json.loads((dataset / "dataset.json").read_text())
         for index, name in enumerate(DATASET_CLASSES):
             self.assertEqual(image.flat[index], 0 if name in self.hidden else metadata["labels"][name])
-        self.assertEqual(metadata["labels"]["Bone"], 3)
+        self.assertEqual(metadata["labels"]["Skull"], 3)
+        self.assertEqual(metadata["labels"]["Oesophagus"], 25)
 
     def test_first_export_creates_folders_at_custom_root_and_formats_number(self):
         self.root = Path(self.temp.name) / "DATASET_R"

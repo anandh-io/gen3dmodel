@@ -13,6 +13,22 @@ class GroupedClassTests(unittest.TestCase):
         self.assertEqual(len(set(SEGMENT_COLORS["Bone"])), 1)
         self.assertGreater(SEGMENT_COLORS["OtherOrgans"][0], SEGMENT_COLORS["OtherOrgans"][1])
 
+    def test_oesophagus_uses_total_tissues_and_has_its_own_color(self):
+        from solidbody_pipeline.config import SEGMENT_COLORS, VOXEL_CLASS_PRIORITY
+        from solidbody_pipeline.task_selection import plan_tasks
+        name = group_total_label("esophagus")
+        self.assertEqual(name, "Oesophagus")
+        self.assertIn(name, TS_GROUP_NAMES)
+        self.assertIn(name, INTERNAL_LABEL_NAMES)
+        self.assertEqual(VOXEL_CLASS_PRIORITY.count(name), 1)
+        self.assertLess(VOXEL_CLASS_PRIORITY.index(name), VOXEL_CLASS_PRIORITY.index("Trachea"))
+        self.assertEqual(len({SEGMENT_COLORS[key] for key in (name, "Trachea", "Air")}), 3)
+        prompts = []
+        result = plan_tasks(["bone", "tissues"], ["Body", name], INTERNAL_LABEL_NAMES,
+                            lambda task, names: prompts.append((task, names)))
+        self.assertEqual(prompts, [("tissues", [name])])
+        self.assertEqual(result, (["bone"], ["tissues"]))
+
     def test_source_mapping(self):
         self.assertEqual(group_total_label("brain"), "Brain")
         self.assertEqual(group_total_label("spinal_cord"), "SpinalCord")

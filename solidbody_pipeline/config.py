@@ -35,13 +35,13 @@ AIR_MAX_LATERAL_DISTANCE_MM = 40.0
 AIR_PROFILE_VERSION = "internal-cavity-v11-split-trachea"
 TS_QUALITY = "normal"
 TS_CPU_ONLY = False
-TS_GROUP_NAMES = ["Brain", "SpinalCord", "Thyroid", "Trachea"]
+TS_GROUP_NAMES = ["Brain", "SpinalCord", "Thyroid", "Oesophagus", "Trachea"]
 # ---------------------------------------------------------------------------
 SEGMENTATION_NAME = "SolidBody"
 BODY_NAME = "Body"
 REMOVED_NAME = "Support"
 INTERNAL_LABEL_NAMES = [
-    "Brain", "SpinalCord", "Thyroid", "Skull", "Mandible", "Eye_L", "Eye_R",
+    "Brain", "SpinalCord", "Thyroid", "Oesophagus", "Skull", "Mandible", "Eye_L", "Eye_R",
     "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R",
     "Submandibular_L", "Submandibular_R", "Parotid_L", "Parotid_R",
     "InternalJugular_L", "InternalJugular_R", "CricoidCartilage", "ThyroidCartilage", "Hyoid",
@@ -96,7 +96,7 @@ VOXEL_CLASS_PRIORITY = [
     "Submandibular_R", "Parotid_L", "Parotid_R", "InternalJugular_L",
     "InternalJugular_R", "CricoidCartilage", "ThyroidCartilage", "Hyoid",
     "SubclavianArtery_L", "SubclavianArtery_R",
-    "CommonCarotidArtery_L", "CommonCarotidArtery_R", "Thyroid", "Lung",
+    "CommonCarotidArtery_L", "CommonCarotidArtery_R", "Thyroid", "Oesophagus", "Lung",
     "sacrum", "vertebrae_S1", "costal_cartilages", "sternum",
     "vertebrae_C1", "vertebrae_C2", "vertebrae_C3", "vertebrae_C4", "vertebrae_C5", "vertebrae_C6", "vertebrae_C7",
     "vertebrae_T1", "vertebrae_T2", "vertebrae_T3", "vertebrae_T4", "vertebrae_T5", "vertebrae_T6", "vertebrae_T7", "vertebrae_T8", "vertebrae_T9", "vertebrae_T10", "vertebrae_T11", "vertebrae_T12",
@@ -123,6 +123,7 @@ def _rgb(hex_value):
 SEGMENT_COLORS = {
     # Main grouped classes.
     "Air": _rgb("#0F766E"), "Trachea": _rgb("#A32752"),
+    "Oesophagus": _rgb("#711B9E"),
     "Body": _rgb("#7C2D12"), "BodyShell": _rgb("#7C2D12"),
     "Bone": _rgb("#475569"), "Brain": _rgb("#6D28D9"), "SpinalCord": _rgb("#4338CA"),
     "Eyes": _rgb("#15803D"), "Lung": _rgb("#0284C7"), "Thyroid": _rgb("#A16207"),
@@ -200,7 +201,7 @@ EYE_SOURCE_LABELS = {
     "eye_left", "eye_right", "eye_lens_left", "eye_lens_right",
     "optic_nerve_left", "optic_nerve_right",
 }
-INTERNAL_MAPPING_VERSION = "han3d-headneck-split-trachea-v3"
+INTERNAL_MAPPING_VERSION = "han3d-headneck-oesophagus-v4"
 
 # Set by configured API artifacts before dependent modules import constants.
 # None retains legacy local/GET resume and prediction-cache behavior.

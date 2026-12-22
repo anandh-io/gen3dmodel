@@ -20,7 +20,8 @@ LEGACY_DATASET_CLASSES = (
 # Append new IDs so the first 21 remain stable. Older scenes lack both labels.
 NECK_CLASSES = ("ThyroidCartilage", "Hyoid")
 COMBINED_AIR_CLASSES = LEGACY_DATASET_CLASSES + NECK_CLASSES
-DATASET_CLASSES = COMBINED_AIR_CLASSES + ("Trachea",)
+SPLIT_AIR_CLASSES = COMBINED_AIR_CLASSES + ("Trachea",)
+DATASET_CLASSES = SPLIT_AIR_CLASSES + ("Oesophagus",)
 TRAINING_CLASS_ORDER = DATASET_CLASSES
 
 
@@ -165,8 +166,8 @@ def validate_mapping(metadata):
         raise ValueError("Existing class IDs must be unique and consecutive from 0; no IDs were changed.")
     if max(labels.values()) > 65535:
         raise ValueError("Class IDs exceed the supported uint16 range.")
-    if set(labels) - {"background"} not in (set(TRAINING_CLASS_ORDER), set(COMBINED_AIR_CLASSES),
-                                           set(LEGACY_DATASET_CLASSES)):
+    if set(labels) - {"background"} not in (set(TRAINING_CLASS_ORDER), set(SPLIT_AIR_CLASSES),
+                                           set(COMBINED_AIR_CLASSES), set(LEGACY_DATASET_CLASSES)):
         raise ValueError("This dataset uses a different class schema. Select a new dataset folder. Existing class IDs were not changed.")
     if metadata.get("channel_names") != {"0": "CT"} or metadata.get("file_ending") != ".nii.gz":
         raise ValueError("Expected single-channel CT with file_ending .nii.gz; existing metadata was not changed.")
@@ -384,8 +385,14 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             raise ValueError("This dataset predates ThyroidCartilage and Hyoid. Select a new dataset folder to preserve the existing class IDs.")
         # A legacy scene still stores trachea voxels under Air. Never mix
         # both meanings of class 1 in one training dataset.
-        if "Trachea" not in names and not (dataset / "dataset.json").exists():
-            labels.pop("Trachea", None)
+        if "Oesophagus" in names and "Trachea" not in names:
+            raise ValueError("Run Air + Trachea before exporting Oesophagus to keep dataset class IDs 24 and 25 distinct.")
+        if not (dataset / "dataset.json").exists():
+            for name in ("Oesophagus", "Trachea"):
+                if name not in names:
+                    labels.pop(name, None)
+        if ("Oesophagus" in names) != ("Oesophagus" in labels):
+            raise ValueError("This scene and dataset use different Oesophagus mappings. Select a new dataset folder.")
         if ("Trachea" in names) != ("Trachea" in labels):
             raise ValueError("Combined Air and split Air/Trachea cannot share a dataset. Select a new dataset folder.")
         unknown = set(names) - set(labels) - {"Support", "GTV"}

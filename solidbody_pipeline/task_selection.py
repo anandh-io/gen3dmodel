@@ -2,6 +2,11 @@
 TASK_ORDER = ("body", "gtv", "bone", "tissues", "air")
 
 
+def bone_outputs(tissue_names):
+    # Keep the confirmation and actual replacement lists in sync.
+    return set(tissue_names) - {"Brain", "SpinalCord", "Lung", "Thyroid", "Oesophagus"}
+
+
 def plan_tasks(selected, existing_names, tissue_names, confirm):
     selected = set(selected)
     if not selected or selected - set(TASK_ORDER):
@@ -9,7 +14,7 @@ def plan_tasks(selected, existing_names, tissue_names, confirm):
     if not ({"Body", "BodyShell"} & set(existing_names)) and "body" not in selected and selected - {"gtv", "bone"}:
         raise ValueError("Tissues and Air require Body geometry. Include Body, or select only GTV and/or Bone.")
     outputs = {"body": {"Body", "BodyShell", "Support"}, "gtv": {"GTV"},
-               "bone": set(tissue_names) - {"Brain", "SpinalCord", "Lung", "Thyroid"},
+               "bone": bone_outputs(tissue_names),
                "tissues": set(tissue_names), "air": {"Air", "Trachea"}}
     run, skipped = [], []
     for task in TASK_ORDER:

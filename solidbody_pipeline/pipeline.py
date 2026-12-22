@@ -79,7 +79,7 @@ from .totalsegmentator import group_total_label, run_total_task
 from .progress import elapsed_text, PipelineCancellation
 from .partition import partition_voxels, reconcile_support
 from .config import tasks
-from .task_selection import plan_tasks
+from .task_selection import bone_outputs, plan_tasks
 from .rtstruct import rtstruct_gtv_mask
 
 
@@ -265,7 +265,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
 
     preparation("Preparing selected RTSTRUCT GTV...")
     gtv_input = rtstruct_gtv_mask(slicer, volume) if "gtv" in run_tasks else None
-    task_outputs = {"body": {BODY_NAME, REMOVED_NAME}, "gtv": {"GTV"}, "bone": set(tissue_names),
+    task_outputs = {"body": {BODY_NAME, REMOVED_NAME}, "gtv": {"GTV"}, "bone": bone_outputs(tissue_names),
                     "tissues": set(tissue_names), "air": {AIR_LABEL_NAME, TRACHEA_LABEL_NAME}}
     editable_names = set().union(*(task_outputs[name] for name in run_tasks))
     protected_names = existing_names_for_plan - editable_names

@@ -22,6 +22,7 @@ New patient segmentations use this label schema:
 | — | Hyoid | Hyoid bone from `headneck_bones_vessels` |
 | — | SubclavianArtery_L, SubclavianArtery_R | Left/right subclavian arteries |
 | — | CommonCarotidArtery_L, CommonCarotidArtery_R | Left/right common carotid arteries |
+| — | Oesophagus | TotalSegmentator `total` label `esophagus`, retained by Tissues in dark violet (#711B9E) |
 | — | Trachea | TotalSegmentator trachea prediction within the retained airway, dark rose (#A32752) |
 | — | Air | Remaining retained air cavities, teal (#0F766E) |
 | — | GTV | Optional RTSTRUCT auxiliary label |

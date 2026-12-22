@@ -670,6 +670,8 @@ def group_total_label(segment_id):
         return "costal_cartilages"
     if segment_id in TOTAL_INDIVIDUAL_LABELS:
         return segment_id
+    if name in ("esophagus", "oesophagus"):
+        return "Oesophagus"
     if name == "trachea":
         return "Trachea"
     if name == "spinalcord":
