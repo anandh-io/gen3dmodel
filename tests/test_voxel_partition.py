@@ -109,6 +109,69 @@ class VoxelPartitionTests(unittest.TestCase):
             reconcile_support(self.masks["Support"], self.interior, self.skin,
                               lambda mask: None, lambda: self.masks["Support"])
 
+    def test_thyroid_retains_small_components_after_priority_and_clipping(self):
+        from solidbody_pipeline.config import VOXEL_CLASS_PRIORITY
+        np = self.np
+        skin = np.zeros((1, 1, 1400), dtype=bool)
+        interior = ~skin
+        interior.flat[-1] = False
+        thyroid = skin.copy()
+        for start, size in ((0, 828), (830, 520), (1352, 20), (1374, 7)):
+            thyroid.flat[start:start + size] = True
+        expected = thyroid.copy()
+        cartilage = skin.copy()
+        cartilage.flat[1385] = True
+        thyroid.flat[1385] = True
+        thyroid.flat[-1] = True
+        masks = {"Body": skin.copy(), "ThyroidCartilage": cartilage, "Thyroid": thyroid}
+        report = self.partition(masks.get, masks.__setitem__, list(masks), VOXEL_CLASS_PRIORITY,
+                                interior, skin, fill_gaps=False, minimum_island_voxels=1000)
+        np.testing.assert_array_equal(masks["Thyroid"], expected)
+        self.assertEqual(report["classes"]["Thyroid"]["voxels"], 1375)
+        self.assertEqual(report["classes"]["Thyroid"]["common_small_voxels_removed"], 0)
+        self.assertEqual(report["overlap_voxels"], 0)
+        self.assertEqual(report["outside_voxels"], 0)
+
+    def test_glands_vessels_nerves_and_oesophagus_keep_small_fragments(self):
+        from solidbody_pipeline.config import VOXEL_CLASS_PRIORITY
+        names = ["Oesophagus", "pulmonary_vein", "aorta", "brachiocephalic_trunk",
+                 "superior_vena_cava", "inferior_vena_cava",
+                 "brachiocephalic_vein_left", "brachiocephalic_vein_right"]
+        names += [base + suffix for base in ("Submandibular", "Parotid", "InternalJugular",
+                  "InternalCarotid", "CommonCarotidArtery", "SubclavianArtery", "OpticNerve")
+                  for suffix in ("_L", "_R")]
+        skin = self.np.zeros((1, len(names), 1100), dtype=bool)
+        masks = {"Body": skin.copy()}
+        for i, name in enumerate(names):
+            masks[name] = skin.copy()
+            masks[name][0, i, :1000] = True
+            masks[name][0, i, -2:] = True
+        report = self.partition(masks.get, masks.__setitem__, list(masks), VOXEL_CLASS_PRIORITY,
+                                ~skin, skin, fill_gaps=False, minimum_island_voxels=1000)
+        for name in names:
+            self.assertEqual(report["classes"][name]["common_small_voxels_removed"], 0, name)
+            self.assertEqual(int(masks[name].sum()), 1002, name)
+
+    def test_cleanup_retains_largest_eligible_component_without_reclaiming_voxels(self):
+        skin = self.np.zeros((1, 1, 30), dtype=bool)
+        masks = {name: skin.copy() for name in ("Body", "Skull", "Brain", "Lung", "Air")}
+        masks["Skull"].flat[:5] = True
+        masks["Brain"].flat[:7] = True
+        masks["Brain"].flat[9:13] = True
+        masks["Brain"].flat[14:17] = True
+        masks["Brain"].flat[20:] = True
+        masks["Lung"].flat[:3] = True  # Already owned by Skull.
+        interior = ~skin
+        interior.flat[20:] = False
+        report = self.partition(masks.get, masks.__setitem__, list(masks), list(masks),
+                                interior, skin, fill_gaps=False, minimum_island_voxels=1000)
+        self.assertEqual(self.np.flatnonzero(masks["Brain"]).tolist(), [9, 10, 11, 12])
+        self.assertEqual(report["classes"]["Brain"]["common_small_voxels_removed"], 5)
+        self.assertEqual(report["classes"]["Brain"]["common_small_islands_removed"], 2)
+        self.assertFalse(masks["Lung"].any() or masks["Air"].any())
+        self.assertEqual(report["overlap_voxels"], 0)
+        self.assertEqual(report["outside_voxels"], 0)
+
     def test_small_shell_components_are_preserved_during_island_cleanup(self):
         self.partition(self.masks.get, self.masks.__setitem__, list(self.masks), self.priority,
                        self.interior, self.skin, fill_gaps=False, minimum_island_voxels=1000)

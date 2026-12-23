@@ -12,7 +12,9 @@ New patient segmentations use this label schema:
 | — | Skull, Mandible | Separate craniofacial bone labels |
 | — | C1–C7 | Separate cervical vertebra labels |
 | — | Bone | Remaining bone predictions |
-| — | Eye_L, Eye_R | Left/right eye and optic-nerve labels |
+| — | Eye_L, Eye_R | Left and right eyes |
+| — | EyeLens_L, EyeLens_R | Separate left and right lens predictions |
+| — | OpticNerve_L, OpticNerve_R | Separate left and right optic nerve predictions |
 | — | Submandibular_L, Submandibular_R | Left/right submandibular glands |
 | — | Parotid_L, Parotid_R | Left/right parotid glands |
 | — | Thyroid | Thyroid gland |
@@ -37,6 +39,19 @@ patient and a new compatible dataset mapping.
 `OtherOrgans`, `OtherTissue`, and
 the old `BodyShell`/`JugularVein_*` names are no longer generated for new
 results. Existing scenes are not renamed automatically.
+
+### Island cleanup
+
+The pipeline applies body boundaries and exclusive voxel ownership first.
+The thyroid, parotid and submandibular glands, lenses, optic nerves, oesophagus,
+named blood vessels, hyoid, thyroid cartilage and costal cartilages keep all
+remaining components regardless of size.
+
+For other structures, if every component falls below the threshold, the largest
+surviving component is kept. Both size filters protect Air and Trachea separately
+while measuring connected regions on their combined mask. An empty prediction
+or a label with no eligible voxels after clipping and overlap resolution stays
+empty. Review small predictions against the CT before accepting them.
 
 Processing order remains Body → optional GTV → bone and specialist structures
 → tissues → Air + Trachea. Support is reference-only and GTV is auxiliary.

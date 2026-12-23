@@ -2,15 +2,20 @@
 
 import numpy as np
 import hashlib
-from scipy import ndimage as ndi
 from .config import BODY_NAME, FAT_LABEL_NAME, REMOVED_NAME
-from .air_fat import remove_small_air_islands
+from .air_fat import remove_small_air_islands, remove_small_components
 
 # Small direct predictions can fall below the general component threshold.
 # Anatomy priority and body clipping still apply to all of these labels.
 ISLAND_CLEANUP_EXEMPT_NAMES = {
-    "costal_cartilages", "ThyroidCartilage", "Hyoid",
-    "InternalCarotid_L", "InternalCarotid_R",
+    "costal_cartilages", "Thyroid", "ThyroidCartilage", "Hyoid",
+    "Submandibular_L", "Submandibular_R", "Parotid_L", "Parotid_R",
+    "InternalCarotid_L", "InternalCarotid_R", "InternalJugular_L", "InternalJugular_R",
+    "CommonCarotidArtery_L", "CommonCarotidArtery_R",
+    "SubclavianArtery_L", "SubclavianArtery_R",
+    "brachiocephalic_vein_left", "brachiocephalic_vein_right", "brachiocephalic_trunk",
+    "aorta", "pulmonary_vein", "superior_vena_cava", "inferior_vena_cava", "Oesophagus",
+    "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R",
 }
 
 
@@ -49,17 +54,6 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     if minimum_island_voxels < 0:
         raise ValueError("Common minimum island size must be nonnegative.")
 
-    def remove_small_components(mask, minimum):
-        if minimum <= 1:
-            return mask, 0, 0
-        labels, count = ndi.label(mask, structure=ndi.generate_binary_structure(3, 1))
-        if count == 0:
-            return mask, 0, 0
-        sizes = np.bincount(labels.ravel())
-        keep = sizes >= int(minimum)
-        keep[0] = False
-        small = (sizes[1:] > 0) & (sizes[1:] < int(minimum))
-        return keep[labels], int(np.count_nonzero(small)), int(sizes[1:][small].sum())
     if "GTV" in names and "GTV" not in priority:
         priority = [priority[0], "GTV"] + list(priority[1:])
     unknown = set(names) - set(priority) - {diagnostic_name}
@@ -144,6 +138,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
         if update:
             update("Assigning exclusive voxel ownership: %s..." % name)
         mask = load(name)
+        trachea_candidate = None
         # Preserve the former combined Air geometry through both island filters.
         # A connected airway can have small parts on either side of the split.
         if paired_airway and name == "Air":
@@ -165,12 +160,14 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
             clean = mask & interior & ~claimed
         removed_islands = removed_air_voxels = 0
         if name == "Air":
-            clean, removed_islands, removed_air_voxels = remove_small_air_islands(clean, air_minimum_size_voxels)
+            clean, removed_islands, removed_air_voxels = remove_small_air_islands(
+                clean, air_minimum_size_voxels, trachea_candidate
+            )
         common_removed_islands = common_removed_voxels = 0
         # The saved shell must survive exactly, including disconnected edge fragments.
         if name not in (body_name, diagnostic_name) and name not in ISLAND_CLEANUP_EXEMPT_NAMES:
             clean, common_removed_islands, common_removed_voxels = remove_small_components(
-                clean, minimum_island_voxels
+                clean, minimum_island_voxels, trachea_candidate
             )
         filled = 0
         if name == fat_name and fill_gaps:

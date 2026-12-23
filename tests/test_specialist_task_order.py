@@ -48,7 +48,8 @@ class SpecialistTaskOrderTests(unittest.TestCase):
             outputs[name] = mask.copy()
             return name
 
-        eye_labels = ("eye_left", "eye_right", "optic_nerve_left", "optic_nerve_right")
+        eye_labels = ("eye_left", "eye_right", "eye_lens_left", "eye_lens_right",
+                      "optic_nerve_left", "optic_nerve_right")
         def read_mask(node, label, volume):
             if neck_masks:
                 mask = np.zeros(shape, dtype=np.uint8)
@@ -178,11 +179,32 @@ class SpecialistTaskOrderTests(unittest.TestCase):
         self.assertEqual(result, "Bone")
         self.assertTrue(all(mask.any() for mask in outputs.values()))
 
-    def test_both_optic_nerves_are_merged_into_eyes(self):
-        result, outputs = self.exercise(distinct_eye_voxels=True)
-        self.assertEqual(result, "Bone")
-        self.assertEqual(int(outputs["Eye_L"].sum() + outputs["Eye_R"].sum()), 4)
-        self.assertTrue(outputs["Eye_L"].any() and outputs["Eye_R"].any())
+    def test_lenses_and_optic_nerves_survive_as_separate_small_segments(self):
+        _, outputs = self.exercise(distinct_eye_voxels=True)
+        import numpy as np
+        from solidbody_pipeline.config import VOXEL_CLASS_PRIORITY
+        from solidbody_pipeline.partition import partition_voxels
+
+        names = ("Eye_L", "Eye_R", "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R")
+        masks = {name: outputs[name] for name in names}
+        for index, name in enumerate(names):
+            self.assertEqual(np.flatnonzero(masks[name]).tolist(), [index])
+        skin = np.zeros_like(masks["Eye_L"])
+        masks["Body"] = skin.copy()
+        interior = ~skin
+        interior.flat[6] = False
+        masks["OpticNerve_L"].flat[6] = True  # Outside the body.
+        masks["OpticNerve_R"].flat[3] = True  # Shared candidate with the right lens.
+        report = partition_voxels(masks.get, masks.__setitem__, list(masks), VOXEL_CLASS_PRIORITY,
+                                  interior, skin, fill_gaps=False, minimum_island_voxels=1000)
+        for index, name in enumerate(names[2:], start=2):
+            self.assertEqual(np.flatnonzero(masks[name]).tolist(), [index])
+            self.assertEqual(report["classes"][name]["common_small_voxels_removed"], 0)
+        # Even a non-exempt class keeps its last valid component.
+        for index, name in enumerate(names[:2]):
+            self.assertEqual(np.flatnonzero(masks[name]).tolist(), [index])
+        self.assertEqual(report["overlap_voxels"], 0)
+        self.assertEqual(report["outside_voxels"], 0)
 
 
 if __name__ == "__main__":

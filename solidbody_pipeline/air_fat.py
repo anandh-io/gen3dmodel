@@ -36,18 +36,42 @@ def _parallel_slices(volume, process):
         )
 
 
-def remove_small_air_islands(air_mask, minimum_voxels):
-    """Keep Air components >= minimum size, with Slicer's face connectivity."""
-    if not isinstance(minimum_voxels, (int, np.integer)) or minimum_voxels < 0:
-        raise ValueError("Air minimum island size must be a nonnegative integer.")
+def remove_small_components(mask, minimum_voxels, trachea_mask=None):
+    """Filter face-connected components without erasing a nonempty class."""
     if minimum_voxels <= 1:
-        return air_mask, 0, 0
-    labels, _ = ndi.label(air_mask, structure=ndi.generate_binary_structure(3, 1))
+        return mask, 0, 0
+    labels, count = ndi.label(mask, structure=ndi.generate_binary_structure(3, 1))
+    if count <= 1:
+        return mask, 0, 0
     sizes = np.bincount(labels.ravel())
     keep = sizes >= minimum_voxels
     keep[0] = False
-    small = (sizes[1:] > 0) & (sizes[1:] < minimum_voxels)
-    return keep[labels], int(np.count_nonzero(small)), int(sizes[1:][small].sum())
+    if keep[1:].all():
+        return mask, 0, 0
+
+    # Zero is background. Only voxels that survived clipping and priority
+    # participate, so retaining an island cannot reclaim another label's voxels.
+    if trachea_mask is None:
+        if not keep.any():
+            keep[1 + sizes[1:].argmax()] = True
+    else:
+        # Air and Trachea share connectivity, but each needs a surviving
+        # component. Count the two classes within each combined island.
+        trachea = np.bincount(labels[trachea_mask], minlength=count + 1)
+        for counts in (trachea, sizes - trachea):
+            if counts[1:].any() and not counts[keep].any():
+                keep[1 + counts[1:].argmax()] = True
+
+    removed = ~keep[1:]
+    return keep[labels], int(removed.sum()), int(sizes[1:][removed].sum())
+
+
+def remove_small_air_islands(air_mask, minimum_voxels, trachea_mask=None):
+    """Apply the airway-specific cutoff with the same class protection."""
+    if not isinstance(minimum_voxels, (int, np.integer)) or minimum_voxels < 0:
+        raise ValueError("Air minimum island size must be a nonnegative integer.")
+    return remove_small_components(air_mask, minimum_voxels, trachea_mask)
+
 
 def create_air_mask(
     ct,

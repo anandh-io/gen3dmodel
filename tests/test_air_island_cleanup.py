@@ -79,6 +79,25 @@ class AirIslandCleanupTests(unittest.TestCase):
         for key, expected in originals.items():
             np.testing.assert_array_equal(split[key], expected)
 
+    def test_air_and_trachea_each_survive_both_size_filters(self):
+        skin = self.np.zeros((1, 1, 30), dtype=bool)
+        for large, small in (("Air", "Trachea"), ("Trachea", "Air")):
+            for air_limit, common_limit in ((8, 0), (0, 8), (5, 8), (1000, 1000)):
+                with self.subTest(large=large, air_limit=air_limit, common_limit=common_limit):
+                    masks = {key: skin.copy() for key in ("Body", "Air", "Trachea")}
+                    masks[large].flat[:10] = True
+                    masks[small].flat[12:15] = True
+                    masks[small].flat[20] = True
+                    report = self.partition(masks.get, masks.__setitem__, list(masks), list(masks),
+                                            ~skin, skin, fill_gaps=False,
+                                            air_minimum_size_voxels=air_limit,
+                                            minimum_island_voxels=common_limit)
+                    self.assertEqual(int(masks[large].sum()), 10)
+                    self.assertEqual(self.np.flatnonzero(masks[small]).tolist(), [12, 13, 14])
+                    audit = report["classes"]["Air"]
+                    self.assertEqual(audit["small_air_voxels_removed"] + audit["common_small_voxels_removed"], 1)
+                    self.assertEqual(report["overlap_voxels"], 0)
+
     def test_air_task_controls_both_distinct_labels(self):
         from solidbody_pipeline.config import SEGMENT_COLORS
         from solidbody_pipeline.task_selection import plan_tasks

@@ -432,7 +432,10 @@ def create_bone_from_totalsegmentator(
         "Bone created from selected TotalSegmentator labels: %s"
         % ", ".join(sorted(labels_used))
     )
-    print("Added separate Eye_L/Eye_R segments from the eye and optic-nerve labels.")
+    print("Eye components before voxel cleanup: " + ", ".join(
+        output_name for source, (output_name, _) in eye_output_names.items()
+        if source in eye_labels_found
+    ))
     print("Added separate Parotid_L/Parotid_R segments.")
     print("Added separate InternalJugular_L/InternalJugular_R segments.")
     return bone_id
