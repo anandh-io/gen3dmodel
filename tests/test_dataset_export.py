@@ -73,12 +73,29 @@ class DatasetExportTests(unittest.TestCase):
         for name, expected in (("Thyroid", 14), ("CricoidCartilage", 17),
                                ("ThyroidCartilage", 22), ("Hyoid", 23),
                                ("Air", 1), ("Trachea", 24), ("Oesophagus", 25),
-                               ("InternalCarotid_L", 26), ("InternalCarotid_R", 27)):
+                               ("InternalCarotid_L", 26), ("InternalCarotid_R", 27), ("Brainstem", 28)):
             self.assertEqual(ids[name], expected)
             self.assertIn(name, result["included_segments"])
             self.assertEqual(image.flat[self.names.index(name)], expected)
 
+    def test_brainstem_preserves_prior_dataset(self):
+        self.names.remove("Brainstem")
+        self.export()
+        self.export("HN_002")
+        _, dataset, _ = dataset_paths(self.root, "HN_001")
+        metadata = dataset / "dataset.json"
+        before = metadata.read_bytes()
+        labels = json.loads(before)["labels"]
+        self.assertEqual(labels["Brain"], 6)
+        self.assertEqual(labels["InternalCarotid_R"], 27)
+        self.assertNotIn("Brainstem", labels)
+        self.names.append("Brainstem")
+        with self.assertRaisesRegex(ValueError, "new dataset folder"):
+            self.export("HN_003")
+        self.assertEqual(metadata.read_bytes(), before)
+
     def test_carotid_export_preserves_prior_dataset(self):
+        self.names.remove("Brainstem")
         self.names.remove("InternalCarotid_L")
         with self.assertRaisesRegex(ValueError, "Both internal carotid"):
             self.export()
@@ -102,6 +119,7 @@ class DatasetExportTests(unittest.TestCase):
             self.export()
 
     def test_oesophagus_keeps_the_existing_24_ids(self):
+        self.names.remove("Brainstem")
         self.names.remove("InternalCarotid_L")
         self.names.remove("InternalCarotid_R")
         self.names.remove("Oesophagus")
@@ -124,6 +142,7 @@ class DatasetExportTests(unittest.TestCase):
             self.export("HN_002")
 
     def test_combined_air_and_split_datasets_cannot_mix(self):
+        self.names.remove("Brainstem")
         self.names.remove("InternalCarotid_L")
         self.names.remove("InternalCarotid_R")
         self.names.remove("Oesophagus")
@@ -142,6 +161,7 @@ class DatasetExportTests(unittest.TestCase):
             self.export("HN_002")
 
     def test_preserve_prior_dataset_without_dropping_new_labels(self):
+        self.names.remove("Brainstem")
         self.names.remove("InternalCarotid_L")
         self.names.remove("InternalCarotid_R")
         self.names.remove("Oesophagus")

@@ -4,7 +4,7 @@ TASK_ORDER = ("body", "gtv", "bone", "tissues", "air")
 
 def bone_outputs(tissue_names):
     # Keep the confirmation and actual replacement lists in sync.
-    return set(tissue_names) - {"Brain", "SpinalCord", "Lung", "Thyroid", "Oesophagus"}
+    return set(tissue_names) - {"Brain", "Brainstem", "SpinalCord", "Lung", "Thyroid", "Oesophagus"}
 
 
 def plan_tasks(selected, existing_names, tissue_names, confirm):

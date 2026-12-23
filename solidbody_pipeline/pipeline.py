@@ -83,6 +83,28 @@ from .task_selection import bone_outputs, plan_tasks
 from .rtstruct import rtstruct_gtv_mask
 
 
+def _brainstem_available():
+    """Use TotalSegmentator's local license check without forwarding credentials."""
+    try:
+        from totalsegmentator.config import has_valid_license_offline
+    except ImportError:
+        return False
+    return has_valid_license_offline()[0] == "yes"
+
+
+def _brainstem_mask(slicer, volume, update_progress, higher_order_resampling):
+    # brain_structures runs at normal resolution. Only import the brainstem ID.
+    raw = run_total_task(
+        slicer, volume, "brain_structures", ["brainstem"], update_progress,
+        "normal", TS_CPU_ONLY, higher_order_resampling=higher_order_resampling,
+        required_nonzero_labels=(),
+    )
+    try:
+        return slicer.util.arrayFromSegmentBinaryLabelmap(raw, "brainstem", volume).astype(bool)
+    finally:
+        slicer.mrmlScene.RemoveNode(raw)
+
+
 def _body_segment_id(segmentation):
     """Return the new Body segment or a legacy BodyShell for resume support."""
     return (segmentation.GetSegmentIdBySegmentName(BODY_NAME)
@@ -245,6 +267,10 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         current = existing_segmentation.GetSegmentation()
         existing_names_for_plan = {current.GetNthSegment(i).GetName() for i in range(current.GetNumberOfSegments())}
     tissue_names = [name for name in INTERNAL_LABEL_NAMES if name != "Bone"]
+    if "tissues" in tasks and not _brainstem_available():
+        # Exclude it before planning replacement so an existing mask stays protected.
+        tissue_names.remove("Brainstem")
+        print("Brainstem skipped. Activate a TotalSegmentator license in Slicer for brain_structures.", flush=True)
     run_tasks, skipped_tasks = plan_tasks(
         tasks, existing_names_for_plan, tissue_names,
         lambda task, names: slicer.util.confirmYesNoDisplay(
@@ -418,6 +444,7 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
             "craniofacial_structures": (4, "Skull, jaw and teeth"),
             "headneck_bones_vessels": (5, "Head/neck bones and vessels"),
             "head_glands_cavities": (6, "Head glands, eyes and cavities"),
+            "brain_structures": (6, "Brainstem"),
         }
         stage, title = task_stages.get(task_name, (progress_state["stage"], progress_state["title"]))
         updateProgress("Preparing %s task: %s" % (AI_TITLE, task_name), stage=stage, title=title)
@@ -931,6 +958,13 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                         slicer.mrmlScene.RemoveNode(total_segmentation)
                     del total_segmentation
                     gc.collect()
+
+                if "tissues" in run_tasks and "Brainstem" in tissue_names:
+                    mask = _brainstem_mask(slicer, volume, updateProgress, higher_order_resampling)
+                    if not np.any(mask):
+                        print("brain_structures returned an empty Brainstem mask for this CT.", flush=True)
+                    _add_final_segment("Brainstem", mask, SEGMENT_COLORS["Brainstem"])
+                    del mask
 
                 editor = slicer.modules.segmenteditor.widgetRepresentation().self().editor
                 editor.setSegmentationNode(segmentation)

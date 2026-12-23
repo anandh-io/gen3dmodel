@@ -44,6 +44,28 @@ class VoxelPartitionTests(unittest.TestCase):
         self.assertGreater(report["classes"]["Other"]["residual_fill_added"], 0)
         self.assertFalse((self.masks["Support"] & (self.interior | self.skin)).any())
 
+    def test_brainstem_precedes_general_masks_and_retains_small_components(self):
+        from solidbody_pipeline.config import INTERNAL_LABEL_NAMES, VOXEL_CLASS_PRIORITY
+        from solidbody_pipeline.task_selection import bone_outputs
+
+        self.assertIn("Brainstem", INTERNAL_LABEL_NAMES)
+        self.assertNotIn("Brainstem", bone_outputs(INTERNAL_LABEL_NAMES))
+        self.assertLess(VOXEL_CLASS_PRIORITY.index("Brainstem"), VOXEL_CLASS_PRIORITY.index("Brain"))
+        stem = self.np.zeros_like(self.interior)
+        stem[1, 1, 1] = stem[3, 3, 3] = True
+        brain = self.interior.copy()
+        brain[3] = False
+        cord = self.interior & ~brain
+        masks = {"Body": self.skin.copy(), "Brain": brain, "SpinalCord": cord, "Brainstem": stem}
+        # Simulate a user-supplied order with the specialist mask last.
+        report = self.partition(masks.__getitem__, masks.__setitem__, list(masks), list(masks),
+                                self.interior, self.skin, minimum_island_voxels=3)
+        self.np.testing.assert_array_equal(masks["Brainstem"], stem)
+        self.np.testing.assert_array_equal(masks["Brain"], brain & ~stem)
+        self.np.testing.assert_array_equal(masks["SpinalCord"], cord & ~stem)
+        self.assertEqual(report["overlap_voxels"], 0)
+        self.assertEqual(report["unassigned_voxels"], 0)
+
     def test_shell_wins_and_bone_outside_body_is_removed(self):
         self.masks["Bone"][0, 2, 2] = True
         self.masks["Bone"][4, 4, 4] = True

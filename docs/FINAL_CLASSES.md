@@ -7,7 +7,8 @@ New patient segmentations use this label schema:
 | — | Body | Preserved outer shell |
 | — | Support | Reference-only bed/support mask |
 | — | Lung | Lung predictions |
-| — | Brain | Brain predictions |
+| — | Brain | Brain predictions after exclusive voxel assignment |
+| - | Brainstem | Tissues uses the licensed TotalSegmentator task `brain_structures`. Only the brainstem mask is imported. It takes priority over Brain and SpinalCord. |
 | — | SpinalCord | Spinal cord prediction |
 | — | Skull, Mandible | Separate craniofacial bone labels |
 | — | C1–C7 | Separate cervical vertebra labels |

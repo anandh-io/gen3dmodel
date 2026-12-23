@@ -8,7 +8,7 @@ from .air_fat import remove_small_air_islands, remove_small_components
 # Small direct predictions can fall below the general component threshold.
 # Anatomy priority and body clipping still apply to all of these labels.
 ISLAND_CLEANUP_EXEMPT_NAMES = {
-    "costal_cartilages", "Thyroid", "ThyroidCartilage", "Hyoid",
+    "Brainstem", "costal_cartilages", "Thyroid", "ThyroidCartilage", "Hyoid",
     "Submandibular_L", "Submandibular_R", "Parotid_L", "Parotid_R",
     "InternalCarotid_L", "InternalCarotid_R", "InternalJugular_L", "InternalJugular_R",
     "CommonCarotidArtery_L", "CommonCarotidArtery_R",
@@ -83,6 +83,11 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
                 + (["Trachea"] if "Trachea" in priority else [])
                 + (["Air"] if "Air" in priority else [])
                 + ([fat_name] if fat_name is not None else []))
+    # The specialist mask must precede both general masks even for a custom order.
+    if "Brainstem" in names:
+        first = min(priority.index(name) for name in ("Brainstem", "Brain", "SpinalCord") if name in priority)
+        priority.remove("Brainstem")
+        priority.insert(first, "Brainstem")
     domain = interior | skin
     claimed = skin.copy()
     report = {"classes": {}, "overlap_voxels": 0, "unassigned_voxels": 0, "outside_voxels": 0}

@@ -41,7 +41,7 @@ SEGMENTATION_NAME = "SolidBody"
 BODY_NAME = "Body"
 REMOVED_NAME = "Support"
 INTERNAL_LABEL_NAMES = [
-    "Brain", "SpinalCord", "Thyroid", "Oesophagus", "Skull", "Mandible", "Eye_L", "Eye_R",
+    "Brain", "Brainstem", "SpinalCord", "Thyroid", "Oesophagus", "Skull", "Mandible", "Eye_L", "Eye_R",
     "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R",
     "Submandibular_L", "Submandibular_R", "Parotid_L", "Parotid_R",
     "InternalJugular_L", "InternalJugular_R", "CricoidCartilage", "ThyroidCartilage", "Hyoid",
@@ -93,7 +93,7 @@ VOXEL_CLASS_PRIORITY = [
     # duplicate outputs.
     "C1", "C2", "C3", "C4", "C5", "C6", "C7", "Bone",
     "Eye_L", "Eye_R", "EyeLens_L", "EyeLens_R", "OpticNerve_L", "OpticNerve_R",
-    "Brain", "SpinalCord", "Submandibular_L",
+    "Brainstem", "Brain", "SpinalCord", "Submandibular_L",
     "Submandibular_R", "Parotid_L", "Parotid_R", "InternalJugular_L",
     "InternalJugular_R", "CricoidCartilage", "ThyroidCartilage", "Hyoid",
     "SubclavianArtery_L", "SubclavianArtery_R",
@@ -127,7 +127,7 @@ SEGMENT_COLORS = {
     "Air": _rgb("#0F766E"), "Trachea": _rgb("#A32752"),
     "Oesophagus": _rgb("#711B9E"),
     "Body": _rgb("#7C2D12"), "BodyShell": _rgb("#7C2D12"),
-    "Bone": _rgb("#475569"), "Brain": _rgb("#6D28D9"), "SpinalCord": _rgb("#4338CA"),
+    "Bone": _rgb("#475569"), "Brain": _rgb("#6D28D9"), "Brainstem": _rgb("#00826B"), "SpinalCord": _rgb("#4338CA"),
     "Eyes": _rgb("#15803D"), "Lung": _rgb("#0284C7"), "Thyroid": _rgb("#A16207"),
     "GTV": _rgb("#BE123C"), "OtherOrgans": _rgb("#9A3412"),
     "OtherTissue": _rgb("#854D0E"), "Support": _rgb("#374151"),
@@ -203,7 +203,7 @@ EYE_SOURCE_LABELS = {
     "eye_left", "eye_right", "eye_lens_left", "eye_lens_right",
     "optic_nerve_left", "optic_nerve_right",
 }
-INTERNAL_MAPPING_VERSION = "han3d-headneck-internal-carotids-v5"
+INTERNAL_MAPPING_VERSION = "han3d-headneck-brainstem-v6"
 
 # Set by configured API artifacts before dependent modules import constants.
 # None retains legacy local/GET resume and prediction-cache behavior.

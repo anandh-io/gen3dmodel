@@ -47,6 +47,8 @@ Parotid_L/R, Thyroid, InternalJugular_L/R, CricoidCartilage, SubclavianArtery_L/
 and CommonCarotidArtery_L/R, in that order. ThyroidCartilage uses ID 22 and
 Hyoid uses ID 23. Trachea uses ID 24. Oesophagus uses ID 25.
 InternalCarotid_L and InternalCarotid_R use IDs 26 and 27 respectively.
+Brainstem uses ID 28. Use a new dataset folder when adding Brainstem.
+Existing 27-class datasets continue to accept scenes without Brainstem.
 Air keeps ID 1 and excludes
 Trachea in split datasets. Support and optional GTV remain auxiliary scene segments.
 Only visible classes contribute voxels to the training mask.
