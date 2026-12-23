@@ -41,6 +41,7 @@ from .config import (
     HU_MIN,
     INTERNAL_LABEL_NAMES,
     INTERNAL_MAPPING_VERSION,
+    MANUAL_LABELS,
     OPENING_MM,
     POSTERIOR_CUT_DEPTH_MM,
     REMOVED_NAME,
@@ -1192,6 +1193,13 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
                         expected,
                         slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, current_id, volume)):
                         raise RuntimeError("Protected manual segment changed: %s. Previous results will be restored." % name)
+            # Add empty segments after ownership checks, without allocating full CT masks.
+            if "tissues" in run_tasks:
+                segments = segmentation.GetSegmentation()
+                for name in MANUAL_LABELS:
+                    if not segments.GetSegmentIdBySegmentName(name):
+                        if not segments.AddEmptySegment(name, name, SEGMENT_COLORS[name]):
+                            raise RuntimeError("Could not create manual segment " + name)
             surface_started = time.monotonic()
             segmentation.CreateClosedSurfaceRepresentation()
             print("Gen3DModel timing: final closed-surface generation took %.3f s" % (time.monotonic() - surface_started), flush=True)
@@ -1222,7 +1230,8 @@ def _run_pipeline(outer_body, target, speed, higher_order_resampling, startup_pr
         for segment_index in range(segmentation.GetSegmentation().GetNumberOfSegments()):
             segment_id = segmentation.GetSegmentation().GetNthSegmentID(segment_index)
             segment = segmentation.GetSegmentation().GetSegment(segment_id)
-            segment.SetColor(*SEGMENT_COLORS.get(segment.GetName(), segment_color(segment.GetName())))
+            if segment.GetName() not in MANUAL_LABELS:
+                segment.SetColor(*SEGMENT_COLORS.get(segment.GetName(), segment_color(segment.GetName())))
             if segment.GetName() not in protected_names:
                 display_node.SetSegmentVisibility(segment_id, segment_id != removed_id)
         if existing_segmentation is None:

@@ -78,6 +78,43 @@ class DatasetExportTests(unittest.TestCase):
             self.assertIn(name, result["included_segments"])
             self.assertEqual(image.flat[self.names.index(name)], expected)
 
+    def test_manual_segments_empty_then_painted(self):
+        from api.dataset_export import MANUAL_CLASSES
+        from solidbody_pipeline.config import MANUAL_LABELS
+        self.assertEqual(MANUAL_CLASSES, MANUAL_LABELS)
+        self.names.extend(MANUAL_CLASSES)
+        original = self.slicer.util.arrayFromSegmentBinaryLabelmap
+        def empty_manual(node, name, volume):
+            mask = original(node, name, volume)
+            if name in MANUAL_CLASSES:
+                mask.fill(0)
+            return mask
+
+        with patch.object(self.slicer.util, "arrayFromSegmentBinaryLabelmap", empty_manual):
+            result = self.export()
+            self.assertFalse(set(MANUAL_CLASSES).intersection(result["included_segments"]))
+        _, dataset, _ = dataset_paths(self.root, "HN_001")
+        metadata = dataset / "dataset.json"
+        before = metadata.read_bytes()
+        self.assertNotIn("Cochlea_L", json.loads(before)["labels"])
+        with self.assertRaisesRegex(ValueError, "new dataset folder"):
+            self.export("HN_002")
+        self.assertEqual(metadata.read_bytes(), before)
+
+        self.root = self.root.parent / "Manual"
+        self.export()
+        _, dataset, paths = dataset_paths(self.root, "HN_001")
+        ids = json.loads((dataset / "dataset.json").read_text())["labels"]
+        image = self.nib.load(paths[1]).get_fdata().transpose(2, 1, 0)
+        for value, name in enumerate(MANUAL_CLASSES, 29):
+            self.assertEqual(ids[name], value)
+            self.assertEqual(image.flat[self.names.index(name)], value)
+        self.names.remove("Brainstem")
+        self.export("HN_002")
+        self.root = self.root.parent / "ManualWithoutBrainstem"
+        self.export()
+        self.export("HN_002")
+
     def test_brainstem_preserves_prior_dataset(self):
         self.names.remove("Brainstem")
         self.export()

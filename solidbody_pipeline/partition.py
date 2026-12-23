@@ -2,7 +2,7 @@
 
 import numpy as np
 import hashlib
-from .config import BODY_NAME, FAT_LABEL_NAME, REMOVED_NAME
+from .config import BODY_NAME, FAT_LABEL_NAME, MANUAL_LABELS, REMOVED_NAME
 from .air_fat import remove_small_air_islands, remove_small_components
 
 # Small direct predictions can fall below the general component threshold.
@@ -56,7 +56,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
 
     if "GTV" in names and "GTV" not in priority:
         priority = [priority[0], "GTV"] + list(priority[1:])
-    unknown = set(names) - set(priority) - {diagnostic_name}
+    unknown = set(names) - set(priority) - set(MANUAL_LABELS) - {diagnostic_name}
     if unknown:
         raise RuntimeError("No voxel priority defined for classes: %s" % ", ".join(sorted(unknown)))
     # Legacy results used BodyShell; treat it as the Body class for ownership
@@ -76,10 +76,11 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
     # appear as disconnected remnants.
     named_bone_classes = {"Skull", "Mandible", "C1", "C2", "C3", "C4", "C5", "C6", "C7"}
     priority = ([body_name] + (["GTV"] if "GTV" in priority else [])
+                + [name for name in MANUAL_LABELS if name in names]
                 + [name for name in priority if name in named_bone_classes]
                 + (["Bone"] if "Bone" in priority else [])
                 + [name for name in priority if name not in (BODY_NAME, "Body", "BodyShell", "GTV", "Bone", "Trachea", "Air", FAT_LABEL_NAME, "Other")
-                   and name not in named_bone_classes]
+                   and name not in named_bone_classes and name not in MANUAL_LABELS]
                 + (["Trachea"] if "Trachea" in priority else [])
                 + (["Air"] if "Air" in priority else [])
                 + ([fat_name] if fat_name is not None else []))
@@ -98,7 +99,7 @@ def partition_voxels(read_mask, write_mask, names, priority, interior, skin,
             raise RuntimeError("Class %s does not match the reference CT grid." % name)
         return mask
 
-    locked = set(locked_names) & set(names)
+    locked = (set(locked_names) | set(MANUAL_LABELS)) & set(names)
     paired_airway = {"Trachea", "Air"} <= (set(names) - locked)
     airway_fingerprints = {}
     fingerprints = {}

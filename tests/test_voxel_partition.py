@@ -44,6 +44,24 @@ class VoxelPartitionTests(unittest.TestCase):
         self.assertGreater(report["classes"]["Other"]["residual_fill_added"], 0)
         self.assertFalse((self.masks["Support"] & (self.interior | self.skin)).any())
 
+    def test_manual_segments_survive_tissue_and_bone_replacement(self):
+        from solidbody_pipeline.config import INTERNAL_LABEL_NAMES, MANUAL_LABELS
+        from solidbody_pipeline.task_selection import bone_outputs
+        self.assertTrue(set(MANUAL_LABELS).isdisjoint(INTERNAL_LABEL_NAMES))
+        self.assertTrue(set(MANUAL_LABELS).isdisjoint(bone_outputs(INTERNAL_LABEL_NAMES)))
+        for name in MANUAL_LABELS:
+            self.masks[name] = self.np.zeros_like(self.interior)
+        self.masks["Cochlea_L"][2, 2, 2] = True
+        self.masks["OpticChiasm"][2, 2, 3] = True
+        report = self.run_partition()
+        self.assertTrue(self.masks["Cochlea_L"][2, 2, 2])
+        self.assertTrue(self.masks["OpticChiasm"][2, 2, 3])
+        self.assertFalse(self.masks["Bone"][2, 2, 2])
+        self.assertFalse(self.masks["Brain"][2, 2, 3])
+        self.assertFalse(self.masks["Cochlea_R"].any())
+        self.assertFalse(self.masks["CavernousSinus"].any())
+        self.assertEqual(report["overlap_voxels"], 0)
+
     def test_brainstem_precedes_general_masks_and_retains_small_components(self):
         from solidbody_pipeline.config import INTERNAL_LABEL_NAMES, VOXEL_CLASS_PRIORITY
         from solidbody_pipeline.task_selection import bone_outputs

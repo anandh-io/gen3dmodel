@@ -49,6 +49,11 @@ Hyoid uses ID 23. Trachea uses ID 24. Oesophagus uses ID 25.
 InternalCarotid_L and InternalCarotid_R use IDs 26 and 27 respectively.
 Brainstem uses ID 28. Use a new dataset folder when adding Brainstem.
 Existing 27-class datasets continue to accept scenes without Brainstem.
+Empty manual segments stay in the MRB without changing the training schema.
+When exporting visible manual contours, use a new dataset folder. The export
+reserves ID 28 for Brainstem and assigns IDs 29-32 to Cochlea_L, Cochlea_R,
+OpticChiasm and CavernousSinus, respectively. A missing Brainstem prediction
+contributes no voxels.
 Air keeps ID 1 and excludes
 Trachea in split datasets. Support and optional GTV remain auxiliary scene segments.
 Only visible classes contribute voxels to the training mask.

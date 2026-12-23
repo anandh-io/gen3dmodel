@@ -86,6 +86,8 @@ MOOSE_EXCLUSIVE_LABELS = [
 ]
 INTERNAL_LABEL_NAMES.extend(TOTAL_INDIVIDUAL_LABELS)
 INTERNAL_LABEL_NAMES.extend(MOOSE_EXCLUSIVE_LABELS)
+# Created once for operators. Keep these outside all replaceable inference outputs.
+MANUAL_LABELS = ("Cochlea_L", "Cochlea_R", "OpticChiasm", "CavernousSinus")
 VOXEL_CLASS_PRIORITY = [
     "Body", "Skull", "Mandible",
     # Legacy names remain in the ownership order only so an older scene can
@@ -135,6 +137,8 @@ SEGMENT_COLORS = {
     "Skull": _rgb("#334155"), "Mandible": _rgb("#3F6212"),
     "Eye_L": _rgb("#0891B2"), "Eye_R": _rgb("#075985"),
     "EyeLens_L": _rgb("#0E7490"), "EyeLens_R": _rgb("#155E75"),
+    "Cochlea_L": _rgb("#A32E67"), "Cochlea_R": _rgb("#007999"),
+    "OpticChiasm": _rgb("#A34805"), "CavernousSinus": _rgb("#52780B"),
     "OpticNerve_L": _rgb("#1D4ED8"), "OpticNerve_R": _rgb("#3730A3"),
     "Parotid_L": _rgb("#C2410C"), "Parotid_R": _rgb("#713F12"),
     "Submandibular_L": _rgb("#166534"), "Submandibular_R": _rgb("#14532D"),

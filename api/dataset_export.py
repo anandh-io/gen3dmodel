@@ -26,6 +26,8 @@ INTERNAL_CAROTIDS = ("InternalCarotid_L", "InternalCarotid_R")
 CAROTID_CLASSES = OESOPHAGUS_CLASSES + INTERNAL_CAROTIDS
 DATASET_CLASSES = CAROTID_CLASSES + ("Brainstem",)
 TRAINING_CLASS_ORDER = DATASET_CLASSES
+# This module also runs as a standalone script in Slicer. Keep in sync with config.MANUAL_LABELS.
+MANUAL_CLASSES = ("Cochlea_L", "Cochlea_R", "OpticChiasm", "CavernousSinus")
 
 
 
@@ -169,7 +171,8 @@ def validate_mapping(metadata):
         raise ValueError("Existing class IDs must be unique and consecutive from 0; no IDs were changed.")
     if max(labels.values()) > 65535:
         raise ValueError("Class IDs exceed the supported uint16 range.")
-    schemas = (TRAINING_CLASS_ORDER, CAROTID_CLASSES, OESOPHAGUS_CLASSES, SPLIT_AIR_CLASSES,
+    schemas = (TRAINING_CLASS_ORDER + MANUAL_CLASSES, TRAINING_CLASS_ORDER,
+               CAROTID_CLASSES, OESOPHAGUS_CLASSES, SPLIT_AIR_CLASSES,
                COMBINED_AIR_CLASSES, LEGACY_DATASET_CLASSES)
     if not any(set(labels) == {"background", *schema} for schema in schemas):
         raise ValueError("This dataset uses a different class schema. Select a new dataset folder. Existing class IDs were not changed.")
@@ -398,7 +401,8 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             raise ValueError("Run Tissues to include Oesophagus before exporting the 27-class dataset.")
         if "Brainstem" in names and not carotids:
             raise ValueError("Run Tissues with both internal carotids before exporting Brainstem as class 28.")
-        if not (dataset / "dataset.json").exists():
+        new_dataset = not (dataset / "dataset.json").exists()
+        if new_dataset:
             for name in ("Brainstem", *INTERNAL_CAROTIDS, "Oesophagus", "Trachea"):
                 if name not in names:
                     labels.pop(name, None)
@@ -408,9 +412,10 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             raise ValueError("Combined Air and split Air/Trachea cannot share a dataset. Select a new dataset folder.")
         if carotids != set(labels).intersection(INTERNAL_CAROTIDS):
             raise ValueError("This scene and dataset use different internal carotid mappings. Select a new dataset folder.")
-        if ("Brainstem" in names) != ("Brainstem" in labels):
+        # Manual datasets reserve ID 28 even on sites without the Brainstem license.
+        if ("Brainstem" in names) != ("Brainstem" in labels) and not set(MANUAL_CLASSES).issubset(labels):
             raise ValueError("This scene and dataset use different Brainstem mappings. Select a new dataset folder.")
-        unknown = set(names) - set(labels) - {"Support", "GTV"}
+        unknown = set(names) - set(labels) - set(MANUAL_CLASSES) - {"Support", "GTV"}
         missing = set(LEGACY_DATASET_CLASSES) - set(names)
         if unknown or missing or "background" in names:
             raise ValueError("Segment mapping mismatch. Missing: %s; unknown: %s" % (sorted(missing), sorted(unknown)))
@@ -423,7 +428,11 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         shape = tuple(reversed(ct.shape))
         result = np.zeros(shape, dtype=np.uint16)
         included = []
-        for name, value in labels.items():
+        # Read each mask only once. Empty placeholders keep the previous dataset schema.
+        candidates = dict(labels)
+        for value, name in enumerate(MANUAL_CLASSES, start=len(TRAINING_CLASS_ORDER) + 1):
+            candidates.setdefault(name, value)
+        for name, value in candidates.items():
             segment_id = seg.GetSegmentIdBySegmentName(name)
             if not value or not segment_id:
                 continue
@@ -433,6 +442,16 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
             mask = slicer.util.arrayFromSegmentBinaryLabelmap(segmentation, segment_id, volume).astype(bool)
             if mask.shape != shape:
                 raise ValueError("Segment geometry mismatch: " + name)
+            if name in MANUAL_CLASSES:
+                if not np.any(mask):
+                    continue
+                if name not in labels:
+                    if not new_dataset:
+                        raise ValueError("This dataset predates manual labels. Select a new dataset folder.")
+                    if not carotids:
+                        raise ValueError("Run Tissues with both internal carotids before exporting manual labels.")
+                    labels.setdefault("Brainstem", len(TRAINING_CLASS_ORDER))
+                    labels.update({key: candidates[key] for key in MANUAL_CLASSES})
             if np.any(mask & (result != 0)):
                 raise ValueError("Segments overlap at " + name + ". Run final voxel ownership validation first.")
             result[mask] = value
