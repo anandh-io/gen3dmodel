@@ -47,6 +47,7 @@ INTERNAL_LABEL_NAMES = [
     "InternalJugular_L", "InternalJugular_R", "CricoidCartilage", "ThyroidCartilage", "Hyoid",
     "SubclavianArtery_L", "SubclavianArtery_R",
     "CommonCarotidArtery_L", "CommonCarotidArtery_R",
+    "InternalCarotid_L", "InternalCarotid_R",
 ]
 # TotalSegmentator labels retained as individual outputs. Skull/Mandible are
 # intentionally excluded here and remain owned by craniofacial_structures.
@@ -96,7 +97,8 @@ VOXEL_CLASS_PRIORITY = [
     "Submandibular_R", "Parotid_L", "Parotid_R", "InternalJugular_L",
     "InternalJugular_R", "CricoidCartilage", "ThyroidCartilage", "Hyoid",
     "SubclavianArtery_L", "SubclavianArtery_R",
-    "CommonCarotidArtery_L", "CommonCarotidArtery_R", "Thyroid", "Oesophagus", "Lung",
+    "CommonCarotidArtery_L", "CommonCarotidArtery_R",
+    "InternalCarotid_L", "InternalCarotid_R", "Thyroid", "Oesophagus", "Lung",
     "sacrum", "vertebrae_S1", "costal_cartilages", "sternum",
     "vertebrae_C1", "vertebrae_C2", "vertebrae_C3", "vertebrae_C4", "vertebrae_C5", "vertebrae_C6", "vertebrae_C7",
     "vertebrae_T1", "vertebrae_T2", "vertebrae_T3", "vertebrae_T4", "vertebrae_T5", "vertebrae_T6", "vertebrae_T7", "vertebrae_T8", "vertebrae_T9", "vertebrae_T10", "vertebrae_T11", "vertebrae_T12",
@@ -142,7 +144,7 @@ SEGMENT_COLORS = {
     # Vascular groups.
     "SubclavianArtery_L": _rgb("#B91C1C"), "SubclavianArtery_R": _rgb("#991B1B"),
     "CommonCarotidArtery_L": _rgb("#DC2626"), "CommonCarotidArtery_R": _rgb("#7F1D1D"),
-    "InternalCarotid_L": _rgb("#E11D48"), "InternalCarotid_R": _rgb("#701A1A"),
+    "InternalCarotid_L": _rgb("#0065A4"), "InternalCarotid_R": _rgb("#008042"),
     "heart": _rgb("#A21CAF"), "aorta": _rgb("#EA580C"), "pulmonary_vein": _rgb("#9D174D"),
     "brachiocephalic_trunk": _rgb("#F97316"),
     "brachiocephalic_vein_left": _rgb("#7E22CE"), "brachiocephalic_vein_right": _rgb("#581C87"),
@@ -201,7 +203,7 @@ EYE_SOURCE_LABELS = {
     "eye_left", "eye_right", "eye_lens_left", "eye_lens_right",
     "optic_nerve_left", "optic_nerve_right",
 }
-INTERNAL_MAPPING_VERSION = "han3d-headneck-oesophagus-v4"
+INTERNAL_MAPPING_VERSION = "han3d-headneck-internal-carotids-v5"
 
 # Set by configured API artifacts before dependent modules import constants.
 # None retains legacy local/GET resume and prediction-cache behavior.

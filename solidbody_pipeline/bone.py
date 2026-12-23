@@ -72,6 +72,8 @@ def create_bone_from_totalsegmentator(
         "subclavian_artery_right": "SubclavianArtery_R",
         "common_carotid_artery_left": "CommonCarotidArtery_L",
         "common_carotid_artery_right": "CommonCarotidArtery_R",
+        "internal_carotid_artery_left": "InternalCarotid_L",
+        "internal_carotid_artery_right": "InternalCarotid_R",
     }
     artery_sources = {
         "subclavian_artery_left", "subclavian_artery_right",
@@ -174,6 +176,8 @@ def create_bone_from_totalsegmentator(
         "headneck_bones_vessels": sorted(
             {"hyoid", "thyroid_cartilage", "cricoid_cartilage"}
             | {
+                "internal_carotid_artery_left",
+                "internal_carotid_artery_right",
                 "zygomatic_arch_right",
                 "zygomatic_arch_left",
                 "styloid_process_right",

@@ -45,9 +45,15 @@ New datasets use background ID 0 and the existing IDs 1–21 for Air, Body,
 Skull, Mandible, costal_cartilages, Brain, SpinalCord, Eye_L/R, Submandibular_L/R,
 Parotid_L/R, Thyroid, InternalJugular_L/R, CricoidCartilage, SubclavianArtery_L/R
 and CommonCarotidArtery_L/R, in that order. ThyroidCartilage uses ID 22 and
-Hyoid uses ID 23. Trachea uses ID 24. Oesophagus uses ID 25. Air keeps ID 1 and excludes
+Hyoid uses ID 23. Trachea uses ID 24. Oesophagus uses ID 25.
+InternalCarotid_L and InternalCarotid_R use IDs 26 and 27 respectively.
+Air keeps ID 1 and excludes
 Trachea in split datasets. Support and optional GTV remain auxiliary scene segments.
 Only visible classes contribute voxels to the training mask.
+
+Use a new dataset folder for the 27-class mapping. Existing 25-class datasets
+continue to accept scenes without the internal carotid pair. The specialist
+task creates both segments even when one prediction is empty.
 
 To export Oesophagus, run Tissues and Air + Trachea and select a new dataset
 folder. Existing 24-class datasets remain compatible with scenes from before

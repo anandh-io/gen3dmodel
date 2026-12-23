@@ -37,6 +37,7 @@ class SpecialistTaskOrderTests(unittest.TestCase):
                 self.assertEqual(set(kwargs["required_nonzero_labels"]), {"skull"})
                 self.assertTrue({"teeth_upper", "teeth_lower"}.issubset(labels))
             if task == "headneck_bones_vessels":
+                self.assertTrue({"internal_carotid_artery_left", "internal_carotid_artery_right"}.issubset(labels))
                 self.assertEqual(set(kwargs["required_nonzero_labels"]), {
                     "internal_jugular_vein_left", "internal_jugular_vein_right"})
             if task == "head_glands_cavities":
@@ -53,7 +54,11 @@ class SpecialistTaskOrderTests(unittest.TestCase):
                 mask = np.zeros(shape, dtype=np.uint8)
                 # Separate raw labels plus one deliberate shared candidate.
                 for index in {"thyroid_cartilage": [1, 2], "hyoid": [2, 3],
-                              "cricoid_cartilage": [4]}.get(label, [0]):
+                              "cricoid_cartilage": [4],
+                              "internal_carotid_artery_left": [5, 6, 7],
+                              "internal_carotid_artery_right": [8, 9, 10],
+                              "internal_jugular_vein_left": [5],
+                              "common_carotid_artery_right": [10]}.get(label, [0]):
                     mask.flat[index] = 1
                 return mask
             if empty_teeth and label in ("teeth_upper", "teeth_lower"):
@@ -71,7 +76,8 @@ class SpecialistTaskOrderTests(unittest.TestCase):
             return np.ones(shape, dtype=np.uint8)
 
         removed = []
-        total_source = segment_node(["costal_cartilages"] if costal_cartilage else [])
+        total_source = segment_node(["common_carotid_artery_right"] if neck_masks else
+                                    ["costal_cartilages"] if costal_cartilage else [])
         slicer = SimpleNamespace(
             app=SimpleNamespace(processEvents=lambda: None),
             mrmlScene=SimpleNamespace(RemoveNode=removed.append),
@@ -110,6 +116,29 @@ class SpecialistTaskOrderTests(unittest.TestCase):
         self.assertEqual(report["overlap_voxels"], 0)
         self.assertEqual(np.flatnonzero(masks["ThyroidCartilage"]).tolist(), [1, 2])
         self.assertEqual(np.flatnonzero(masks["Hyoid"]).tolist(), [3])
+
+    def test_internal_carotids_are_separate_and_preserve_vessel_priority(self):
+        _, outputs = self.exercise(neck_masks=True)
+        import numpy as np
+        from solidbody_pipeline.config import INTERNAL_LABEL_NAMES, VOXEL_CLASS_PRIORITY, SEGMENT_COLORS
+        from solidbody_pipeline.partition import partition_voxels
+
+        names = ("InternalCarotid_L", "InternalCarotid_R", "CommonCarotidArtery_R", "InternalJugular_L")
+        self.assertTrue(set(names).issubset(INTERNAL_LABEL_NAMES))
+        self.assertEqual(len({SEGMENT_COLORS[name] for name in names}), 4)
+        masks = {name: outputs[name] for name in names}
+        skin = np.zeros_like(masks["InternalCarotid_L"])
+        masks["Body"] = skin.copy()
+        for name, indices in zip(names, ([5, 6, 7], [8, 9, 10], [10], [5])):
+            self.assertEqual(np.flatnonzero(masks[name]).tolist(), indices)
+        report = partition_voxels(masks.get, masks.__setitem__, list(masks), VOXEL_CLASS_PRIORITY,
+                                  ~skin, skin, fill_gaps=False, minimum_island_voxels=1)
+        self.assertEqual(report["overlap_voxels"], 0)
+        for name, indices in zip(names, ([6, 7], [8, 9], [10], [5])):
+            self.assertEqual(np.flatnonzero(masks[name]).tolist(), indices)
+        _, optional = self.exercise(neck_masks=True, missing="internal_carotid_artery_right")
+        self.assertFalse(optional["InternalCarotid_R"].any())
+        self.assertTrue(optional["InternalCarotid_L"].any())
 
     def test_existing_total_costal_cartilage_is_merged_into_bone(self):
         result, outputs = self.exercise(costal_cartilage=True)

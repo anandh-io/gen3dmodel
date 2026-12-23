@@ -21,7 +21,9 @@ LEGACY_DATASET_CLASSES = (
 NECK_CLASSES = ("ThyroidCartilage", "Hyoid")
 COMBINED_AIR_CLASSES = LEGACY_DATASET_CLASSES + NECK_CLASSES
 SPLIT_AIR_CLASSES = COMBINED_AIR_CLASSES + ("Trachea",)
-DATASET_CLASSES = SPLIT_AIR_CLASSES + ("Oesophagus",)
+OESOPHAGUS_CLASSES = SPLIT_AIR_CLASSES + ("Oesophagus",)
+INTERNAL_CAROTIDS = ("InternalCarotid_L", "InternalCarotid_R")
+DATASET_CLASSES = OESOPHAGUS_CLASSES + INTERNAL_CAROTIDS
 TRAINING_CLASS_ORDER = DATASET_CLASSES
 
 
@@ -166,8 +168,9 @@ def validate_mapping(metadata):
         raise ValueError("Existing class IDs must be unique and consecutive from 0; no IDs were changed.")
     if max(labels.values()) > 65535:
         raise ValueError("Class IDs exceed the supported uint16 range.")
-    if set(labels) - {"background"} not in (set(TRAINING_CLASS_ORDER), set(SPLIT_AIR_CLASSES),
-                                           set(COMBINED_AIR_CLASSES), set(LEGACY_DATASET_CLASSES)):
+    schemas = (TRAINING_CLASS_ORDER, OESOPHAGUS_CLASSES, SPLIT_AIR_CLASSES,
+               COMBINED_AIR_CLASSES, LEGACY_DATASET_CLASSES)
+    if not any(set(labels) == {"background", *schema} for schema in schemas):
         raise ValueError("This dataset uses a different class schema. Select a new dataset folder. Existing class IDs were not changed.")
     if metadata.get("channel_names") != {"0": "CT"} or metadata.get("file_ending") != ".nii.gz":
         raise ValueError("Expected single-channel CT with file_ending .nii.gz; existing metadata was not changed.")
@@ -387,14 +390,21 @@ def export_dataset(root, patient, volume, segmentation, update=False, progress=l
         # both meanings of class 1 in one training dataset.
         if "Oesophagus" in names and "Trachea" not in names:
             raise ValueError("Run Air + Trachea before exporting Oesophagus to keep dataset class IDs 24 and 25 distinct.")
+        carotids = set(names).intersection(INTERNAL_CAROTIDS)
+        if carotids and len(carotids) != 2:
+            raise ValueError("Both internal carotid classes are required. Check the left and right segment names.")
+        if carotids and "Oesophagus" not in names:
+            raise ValueError("Run Tissues to include Oesophagus before exporting the 27-class dataset.")
         if not (dataset / "dataset.json").exists():
-            for name in ("Oesophagus", "Trachea"):
+            for name in (*INTERNAL_CAROTIDS, "Oesophagus", "Trachea"):
                 if name not in names:
                     labels.pop(name, None)
         if ("Oesophagus" in names) != ("Oesophagus" in labels):
             raise ValueError("This scene and dataset use different Oesophagus mappings. Select a new dataset folder.")
         if ("Trachea" in names) != ("Trachea" in labels):
             raise ValueError("Combined Air and split Air/Trachea cannot share a dataset. Select a new dataset folder.")
+        if carotids != set(labels).intersection(INTERNAL_CAROTIDS):
+            raise ValueError("This scene and dataset use different internal carotid mappings. Select a new dataset folder.")
         unknown = set(names) - set(labels) - {"Support", "GTV"}
         missing = set(LEGACY_DATASET_CLASSES) - set(names)
         if unknown or missing or "background" in names:

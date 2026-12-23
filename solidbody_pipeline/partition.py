@@ -8,7 +8,10 @@ from .air_fat import remove_small_air_islands
 
 # Small direct predictions can fall below the general component threshold.
 # Anatomy priority and body clipping still apply to all of these labels.
-ISLAND_CLEANUP_EXEMPT_NAMES = {"costal_cartilages", "ThyroidCartilage", "Hyoid"}
+ISLAND_CLEANUP_EXEMPT_NAMES = {
+    "costal_cartilages", "ThyroidCartilage", "Hyoid",
+    "InternalCarotid_L", "InternalCarotid_R",
+}
 
 
 def reconcile_support(mask, interior, skin, write, read):
